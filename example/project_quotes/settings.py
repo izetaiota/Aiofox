@@ -10,9 +10,9 @@ NEWSPIDER_MODULE = 'spiders'
 
 # DOWNLOAD_DELAY = 0
 # DOWNLOAD_TIMEOUT = 20
-# DOWNLOAD_HANDLER = "aioscpy.core.downloader.http.AioHttpDownloadHandler"
-# SCHEDULER = "aioscpy.core.scheduler.redis.RedisScheduler"
-# SCHEDULER = "aioscpy.core.scheduler.memory.MemoryScheduler"
+# DOWNLOAD_HANDLER = "aiofox.core.downloader.handlers.aiohttp.AioHttpDownloadHandler"
+# SCHEDULER = "aiofox.core.scheduler.redis.RedisScheduler"
+# SCHEDULER = "aiofox.core.scheduler.memory.MemoryScheduler"
 
 
 # SPIDER_IDLE = False
@@ -48,7 +48,7 @@ NEWSPIDER_MODULE = 'spiders'
 # DOWNLOADER_STATS = True
 
 # LOGSTATS_INTERVAL = 60.0
-# STATS_CLASS = 'aioscpy.libs.statscollectors.MemoryStatsCollector'
+# STATS_CLASS = 'aiofox.libs.statscollectors.MemoryStatsCollector'
 # STATS_DUMP = True
 
 # DOWNLOADER_MIDDLEWARES = {

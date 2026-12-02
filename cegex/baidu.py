@@ -1,6 +1,6 @@
 import asyncio
 
-from aioscpy.spider import Spider
+from aiofox.spider import Spider
 from anti_header import Header
 from pprint import pprint, pformat
 
@@ -10,7 +10,7 @@ class BaiduSpider(Spider):
     custom_settings = {
         "SPIDER_IDLE": False,
         'TLS_CIPHERS': True,
-        "DOWNLOAD_HANDLER": "aioscpy.core.downloader.handlers.requests.RequestsDownloadHandler"
+        "DOWNLOAD_HANDLER": "aiofox.core.downloader.handlers.requests.RequestsDownloadHandler"
     }
     start_urls = [f'https://www.baidu.com/?a{i}' for i in range(10)]
 

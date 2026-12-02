@@ -1,6 +1,6 @@
-from aioscpy.spider import Spider
-from aioscpy import call_grace_instance
-from aioscpy.http import FormRequest
+from aiofox.spider import Spider
+from aiofox import call_grace_instance
+from aiofox.http import FormRequest
 
 
 class HttpBinPostSpider(Spider):

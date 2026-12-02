@@ -1,56 +1,52 @@
+# Aiofox
 
-
-![aioscpy](./images/aioscpy.png)
-
-# Aioscpy
-
-一个强大的、高性能的异步Web爬取和抓取框架，基于Python的asyncio生态系统构建。
+一个强大的、高性能的异步 Web 爬取和抓取框架，基于 Python 的 asyncio 生态系统构建。
 
 [英文](../README.md) | 中文
 
 ## 概述
 
-Aioscpy是一个快速的高级web爬行和web抓取框架，用于抓取网站并从其页面提取结构化数据。它受到Scrapy和scrapy_redis的启发，但从头开始设计，充分利用异步编程的全部功能。
+Aiofox 是一个快速的高级 Web 爬取和抓取框架，用于抓取网站并从页面提取结构化数据。本项目 fork 自 [ihandmine/aioscpy](https://github.com/ihandmine/aioscpy)，受到 Scrapy 和 scrapy_redis 的启发，并面向异步编程生态构建。
 
 ### 主要特点
 
-- **完全异步**：基于Python的asyncio，实现高性能并发操作
-- **Scrapy风格的API**：为来自Scrapy的用户提供熟悉的API
-- **分布式爬取**：支持使用Redis进行分布式爬取
-- **多种HTTP后端**：支持aiohttp、httpx和requests
+- **完全异步**：基于 Python 的 asyncio，实现高性能并发操作
+- **Scrapy 风格的 API**：为来自 Scrapy 的用户提供熟悉的 API
+- **分布式爬取**：支持使用 Redis 进行分布式爬取
+- **多种 HTTP 后端**：支持 aiohttp、httpx、requests、pyhttpx 和 curl_cffi
 - **动态变量注入**：强大的依赖注入系统
 - **灵活的中间件系统**：可定制的请求/响应处理管道
 - **强大的数据处理**：用于处理爬取数据的管道
 
 ## 系统要求
 
-- Python 3.8+
-- 支持Linux、Windows、macOS、BSD
+- Python 3.12+
+- 支持 Linux、Windows、macOS、BSD
 
 ## 安装
 
 ### 基本安装
 
 ```shell
-pip install aioscpy
+pip install aiofox
 ```
 
 ### 安装所有依赖
 
 ```shell
-pip install aioscpy[all]
+pip install aiofox[all]
 ```
 
-### 安装特定HTTP后端
+### 安装特定 HTTP 后端
 
 ```shell
-pip install aioscpy[aiohttp,httpx]
+pip install aiofox[aiohttp,httpx]
 ```
 
-### 从最新版本安装
+### 从 GitHub 安装最新版本
 
 ```shell
-pip install git+https://github.com/ihandmine/aioscpy
+pip install git+https://github.com/izetaiota/aiofox
 ```
 
 ## 快速开始
@@ -58,24 +54,35 @@ pip install git+https://github.com/ihandmine/aioscpy
 ### 创建新项目
 
 ```shell
-aioscpy startproject myproject
+aiofox startproject myproject
 cd myproject
 ```
 
 ### 创建爬虫
 
 ```shell
-aioscpy genspider myspider
+aiofox genspider myspider
 ```
 
-这将在`spiders`目录中创建一个基本爬虫。
+这将在 `spiders` 目录中创建一个基本爬虫：
 
-![tree](./images/tree.png)
+```text
+.
+├── __init__.py
+├── aiofox.cfg
+├── middlewares.py
+├── pipelines.py
+├── settings.py
+├── spiders
+│   ├── __init__.py
+│   └── myspider.py
+└── start.py
+```
 
 ### 示例爬虫
 
 ```python
-from aioscpy.spider import Spider
+from aiofox.spider import Spider
 
 
 class QuotesSpider(Spider):
@@ -102,13 +109,13 @@ class QuotesSpider(Spider):
 ### 创建单个爬虫脚本
 
 ```shell
-aioscpy onespider single_quotes
+aiofox onespider single_quotes
 ```
 
 ### 高级爬虫示例
 
 ```python
-from aioscpy.spider import Spider
+from aiofox.spider import Spider
 from anti_header import Header
 from pprint import pprint, pformat
 
@@ -158,19 +165,17 @@ if __name__ == '__main__':
 
 ```shell
 # 从项目中运行爬虫
-aioscpy crawl quotes
+aiofox crawl quotes
 
 # 运行单个爬虫脚本
-aioscpy runspider quotes.py
+aiofox runspider quotes.py
 ```
-
-![run](./images/run.png)
 
 ### 从代码中运行
 
 ```python
-from aioscpy.crawler import call_grace_instance
-from aioscpy.utils.tools import get_project_settings
+from aiofox.crawler import call_grace_instance
+from aiofox.utils.tools import get_project_settings
 
 # 方法1：从目录中加载所有爬虫
 def load_spiders_from_directory():
@@ -190,7 +195,7 @@ if __name__ == '__main__':
 
 ## 配置
 
-Aioscpy可以通过项目中的`settings.py`文件进行配置。以下是最重要的设置：
+Aiofox 可以通过项目中的 `settings.py` 文件进行配置。以下是最重要的设置：
 
 ### 并发设置
 
@@ -221,28 +226,28 @@ DOWNLOAD_TIMEOUT = 20
 RANDOMIZE_DOWNLOAD_DELAY = True
 
 # 使用的HTTP后端
-DOWNLOAD_HANDLER = "aioscpy.core.downloader.handlers.httpx.HttpxDownloadHandler"
+DOWNLOAD_HANDLER = "aiofox.core.downloader.handlers.httpx.HttpxDownloadHandler"
 # 其他选项：
-# DOWNLOAD_HANDLER = "aioscpy.core.downloader.handlers.aiohttp.AioHttpDownloadHandler"
-# DOWNLOAD_HANDLER = "aioscpy.core.downloader.handlers.requests.RequestsDownloadHandler"
+# DOWNLOAD_HANDLER = "aiofox.core.downloader.handlers.aiohttp.AioHttpDownloadHandler"
+# DOWNLOAD_HANDLER = "aiofox.core.downloader.handlers.requests.RequestsDownloadHandler"
 ```
 
 ### 调度器设置
 
 ```python
 # 使用的调度器（基于内存或Redis）
-SCHEDULER = "aioscpy.core.scheduler.memory.MemoryScheduler"
+SCHEDULER = "aiofox.core.scheduler.memory.MemoryScheduler"
 # 分布式爬取：
-# SCHEDULER = "aioscpy.core.scheduler.redis.RedisScheduler"
+# SCHEDULER = "aiofox.core.scheduler.redis.RedisScheduler"
 
 # Redis连接设置（用于Redis调度器）
 REDIS_URI = "redis://localhost:6379"
 QUEUE_KEY = "%(spider)s:queue"
 ```
 
-## 响应API
+## 响应 API
 
-Aioscpy提供了丰富的API来处理响应：
+Aiofox 提供了丰富的 API 来处理响应：
 
 ### 提取数据
 
@@ -272,33 +277,31 @@ yield from response.follow_all(css='a.product::attr(href)', callback=self.parse_
 ## 更多命令
 
 ```shell
-aioscpy -h
+aiofox -h
 ```
 
 ## 分布式爬取
 
-要启用基于Redis的分布式爬取：
+要启用基于 Redis 的分布式爬取：
 
-1. 在设置中配置Redis：
+1. 在设置中配置 Redis：
 
 ```python
-SCHEDULER = "aioscpy.core.scheduler.redis.RedisScheduler"
+SCHEDULER = "aiofox.core.scheduler.redis.RedisScheduler"
 REDIS_URI = "redis://localhost:6379"
 QUEUE_KEY = "%(spider)s:queue"
 ```
 
-2. 在不同的机器上运行多个爬虫实例，全部连接到同一个Redis服务器。
+2. 在不同的机器上运行多个爬虫实例，全部连接到同一个 Redis 服务器。
 
 ## 贡献
 
-请通过创建issue向项目所有者提交您的建议。
+请通过创建 issue 向项目所有者提交您的建议。
 
 ## 感谢
 
-[aiohttp](https://github.com/aio-libs/aiohttp/)
-
-[scrapy](https://github.com/scrapy/scrapy)
-
-[loguru](https://github.com/Delgan/loguru)
-
-[httpx](https://github.com/encode/httpx)
+- [aioscpy](https://github.com/ihandmine/aioscpy)（本项目的上游来源）
+- [aiohttp](https://github.com/aio-libs/aiohttp/)
+- [scrapy](https://github.com/scrapy/scrapy)
+- [loguru](https://github.com/Delgan/loguru)
+- [httpx](https://github.com/encode/httpx)

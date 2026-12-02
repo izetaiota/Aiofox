@@ -1,5 +1,5 @@
-from aioscpy.crawler import call_grace_instance
-from aioscpy.utils.tools import get_project_settings
+from aiofox.crawler import call_grace_instance
+from aiofox.utils.tools import get_project_settings
 
 """start spider method one:
 from cegex.baidu import BaiduSpider

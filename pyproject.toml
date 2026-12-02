@@ -1,0 +1,90 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aiofox"
+dynamic = ["version"]
+description = "An asyncio-based web crawling and scraping framework"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+authors = [
+    { name = "izetaiota", email = "zetaiota95@gmail.com" },
+]
+keywords = [
+    "crawler",
+    "scrapy",
+    "asyncio",
+    "aiohttp",
+    "httpx",
+    "anti-header",
+    "anti-useragent",
+    "python3",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Framework :: AsyncIO",
+    "Operating System :: Unix",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: MacOS",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+]
+dependencies = [
+    "aiohttp",
+    "httpx",
+    "requests",
+    "anti-header",
+    "anti-useragent",
+    "w3lib",
+    "parsel",
+    "PyDispatcher",
+    "redis",
+    "anyio",
+    "ujson",
+    "loguru",
+]
+
+[project.optional-dependencies]
+all = [
+    "cryptography",
+    "httpx[http2]>=0.23.0",
+    "curl_cffi",
+    "pika",
+]
+aiohttp = ["aiohttp", "cryptography"]
+httpx = ["httpx[http2]>=0.23.0"]
+requests = ["requests"]
+curl_cffi = ["curl_cffi"]
+rabbitmq = ["pika"]
+playwright = ["playwright"]
+
+[project.urls]
+Homepage = "https://github.com/izetaiota/aiofox"
+Repository = "https://github.com/izetaiota/aiofox"
+Issues = "https://github.com/izetaiota/aiofox/issues"
+
+[project.scripts]
+aiofox = "aiofox.cmdline:execute"
+
+[tool.setuptools]
+include-package-data = true
+zip-safe = false
+
+[tool.setuptools.dynamic]
+version = { file = "aiofox/VERSION" }
+
+[tool.setuptools.packages.find]
+include = ["aiofox", "aiofox.*"]
+
+[tool.setuptools.package-data]
+aiofox = [
+    "VERSION",
+    "templates/project/*",
+    "templates/project/spiders/*",
+    "templates/spiders/*",
+]

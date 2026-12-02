@@ -1,6 +1,6 @@
-# Aioscpy Tests
+# Aiofox Tests
 
-This directory contains unit tests for the Aioscpy framework.
+This directory contains unit tests for the Aiofox framework.
 
 ## Running the Tests
 
@@ -22,6 +22,7 @@ python -m tests.test_engine_memory_management
 - `test_engine_task_beat.py`: Tests for the task beat optimizations in the ExecutionEngine.
 - `test_httpx_handler.py`: Tests for the improved error handling in the HttpxDownloadHandler.
 - `test_adaptive_concurrency.py`: Tests for the AdaptiveConcurrencyMiddleware.
+- `test_py312_upgrade.py`: Regression tests for Python 3.12 compatibility, packaging, CLI, and core upgrades.
 
 ## Writing New Tests
 

@@ -1,6 +1,6 @@
 import asyncio
 
-from aioscpy.spider import Spider
+from aiofox.spider import Spider
 
 
 class HttpBinSpider(Spider):

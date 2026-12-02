@@ -3,7 +3,7 @@ class ProjectQuotesDownloaderMiddleware:
 
     @classmethod
     def from_crawler(cls, crawler):
-        # This method is used by Aioscpy to create your spiders.
+        # This method is used by Aiofox to create your spiders.
         s = cls()
         crawler.signals.connect(s.spider_opened, signal=signals.spider_opened)
         return s

@@ -1,4 +1,4 @@
-from aioscpy.spider import Spider
+from aiofox.spider import Spider
 from anti_header import Header
 from pprint import pprint, pformat
 

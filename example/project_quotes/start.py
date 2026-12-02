@@ -1,5 +1,5 @@
-from aioscpy import call_grace_instance
-from aioscpy.utils.tools import get_project_settings
+from aiofox import call_grace_instance
+from aiofox.utils.tools import get_project_settings
 
 
 def load_file_to_execute():
