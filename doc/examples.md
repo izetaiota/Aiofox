@@ -8,7 +8,7 @@
 
 分别使用 `FormRequest`（表单 `application/x-www-form-urlencoded`）和 `JsonRequest`（JSON `application/json`）。
 
-> 提示：在内存调度模式下，即便重写了 `start_requests()`，`start_urls` 也应保留非空列表（见 [FAQ 第 3 题](./faq.md#q3-重写了-start_requests-后为什么内存模式报-crawler-not-found-task-exists-in-spiderstart_urls)）。
+> 提示：在内存调度模式下，即便重写了 `start_requests()`，`start_urls` 也应保留非空列表（见 [FAQ 第 3 题](./faq.md)）。
 
 ```python
 from aiofox import call_grace_instance
@@ -129,53 +129,50 @@ DOWNLOADER_MIDDLEWARES = {
 
 ## 3. 状态码检测与异常自动重试中间件
 
-通过返回修改后的 `Request` 即可让引擎将请求重新送回调度队列；配合 `meta["retry_times"]` 限制最大重试次数：
+重试已经内置：`aiofox.libs.downloadermiddlewares.retry.RetryMiddleware`（权重 550）默认开启。响应状态码命中 `RETRY_HTTP_CODES`，或下载抛出超时 / 连接类异常时，它按指数退避自动重试，并遵循 429 / 503 响应的 `Retry-After`。一般只需要调整配置：
 
 ```python
-import asyncio
-from aiofox.exceptions import ConnectionError, TimeoutError
+# settings.py
+RETRY_ENABLED = True
+RETRY_TIMES = 3                       # 每个请求最多重试 3 次
+RETRY_HTTP_CODES = [408, 429, 500, 502, 503, 504, 522, 524]
+RETRY_PRIORITY_ADJUST = -1            # 重试请求的优先级调整
+RETRY_BACKOFF_BASE = 1.0              # 第 1 次重试前等待 1 秒，之后 2、4、8 … 秒
+RETRY_BACKOFF_MAX = 30.0              # 单次等待上限
+RETRY_MAX_AFTER = 60.0                # 服务器要求的等待超过该值时放弃
+```
+
+重试请求自动带 `dont_filter = True`（不会被去重过滤），已重试次数记录在 `request.meta["retry_times"]`；单个请求可用 `meta["dont_retry"] = True` 关闭重试。详细说明见[配置手册 §2.9](./settings.md)。
+
+内置规则覆盖不到的业务逻辑（例如被 403 拦截后换代理重试）再自己写中间件。此时重新调度的是**同一个 URL**，必须设置 `dont_filter = True`，否则会被去重过滤器丢弃：
+
+```python
+import random
+
+PROXIES = ["http://127.0.0.1:7890", "http://127.0.0.1:7891"]
 
 
-class RetryMiddleware:
-    RETRY_HTTP_CODES = {429, 500, 502, 503, 504}
-    MAX_RETRY_TIMES = 3
+class BlockRetryMiddleware:
+    """被 403 拦截时换一个代理再试，最多 2 次（内置重试不处理 403，二者互不冲突）。"""
 
-    async def _retry(self, request, reason, spider):
-        retries = request.meta.get("retry_times", 0) + 1
-        if retries <= self.MAX_RETRY_TIMES:
-            spider.logger.warning(
-                "Retrying {url} ({n}/{m}) due to {reason}",
-                url=request.url,
-                n=retries,
-                m=self.MAX_RETRY_TIMES,
-                reason=reason,
-            )
-            await asyncio.sleep(min(2 ** retries, 10))
-            retry_req = request.copy()
-            retry_req.meta["retry_times"] = retries
-            retry_req.dont_filter = True
-            return retry_req
-        spider.logger.error("Gave up retrying {url} after {m} tries", url=request.url, m=self.MAX_RETRY_TIMES)
-        return None
+    MAX_TIMES = 2
 
     async def process_response(self, request, response, spider):
-        if response.status in self.RETRY_HTTP_CODES:
-            retry_req = await self._retry(request, f"HTTP {response.status}", spider)
-            if retry_req is not None:
-                return retry_req
-        return response
-
-    async def process_exception(self, request, exception, spider):
-        if isinstance(exception, (TimeoutError, ConnectionError)):
-            return await self._retry(request, type(exception).__name__, spider)
-        return None
+        retries = request.meta.get("block_retries", 0)
+        if response.status != 403 or retries >= self.MAX_TIMES:
+            return response
+        retry = request.copy()
+        retry.meta["block_retries"] = retries + 1
+        retry.meta["proxy"] = random.choice(PROXIES)
+        retry.dont_filter = True  # 同一个 URL 重新入队，跳过去重
+        return retry
 ```
 
 在 `settings.py` 中注册：
 
 ```python
 DOWNLOADER_MIDDLEWARES = {
-    "myproject.middlewares.RetryMiddleware": 550,
+    "myproject.middlewares.BlockRetryMiddleware": 540,
 }
 ```
 
@@ -183,7 +180,43 @@ DOWNLOADER_MIDDLEWARES = {
 
 ## 4. 自定义 Item Pipeline 数据落盘（JSONL）
 
-在项目 `pipelines.py` 中实现 `open_spider` / `process_item` / `close_spider`：
+### 4.1 优先使用内置导出
+
+JSON Lines / CSV 落盘不需要写 Pipeline：内置的 `FeedExporter` 扩展会把通过全部 Pipeline 的 Item 写入导出目标。
+
+```shell
+aiofox crawl quotes -o quotes.jsonl   # 追加写入 JSON Lines（.json / .jsonl / .jl / .ndjson 均为 JSON Lines）
+aiofox crawl quotes -O quotes.csv     # 覆盖写入 CSV
+```
+
+需要固定字段顺序、按爬虫名或时间命名文件时，在 `settings.py` 中配置 `FEEDS`：
+
+```python
+FEEDS = {
+    "%(name)s-%(time)s.jsonl": {"format": "jsonlines"},
+    "quotes.csv": {"format": "csv", "overwrite": True, "fields": ["text", "author", "tags"]},
+}
+```
+
+### 4.2 用 `Item` 声明字段
+
+用 `aiofox.item.Item` 代替裸字典，字段名、类型与必填约束在进入 Pipeline 之前就会被校验：
+
+```python
+from aiofox.item import Field, Item
+
+
+class QuoteItem(Item):
+    text = Field(py_type=str, required=True)   # 必填：为 None 时抛出 ItemValidationError
+    author = Field(py_type=str)
+    tags = Field(py_type=list, default=list)   # 每个 Item 独立的可变默认值
+```
+
+校验失败的 Item 触发 `item_error`、不会被导出；详见[核心组件指南 §4](./components.md)。
+
+### 4.3 自定义 Pipeline
+
+写入数据库、调用接口等内置导出覆盖不到的场景，仍在项目 `pipelines.py` 中实现 `open_spider` / `process_item` / `close_spider`：
 
 ```python
 import json
@@ -356,3 +389,44 @@ sign = exec_js_func(
     cmd_path="node",
 )
 ```
+
+---
+
+## 9. 抓取 JS 渲染页面（Playwright）
+
+只需给需要执行 JavaScript 的请求加上 `meta["playwright"] = True`，其余请求照常走 HTTP 下载器，两种请求可以在同一个回调里产出 Item：
+
+```python
+from aiofox.http import Request
+from aiofox.spider import Spider
+
+
+class JsQuotesSpider(Spider):
+    name = "js_quotes"
+    start_urls = ["https://quotes.toscrape.com/js/"]  # 内容由页面脚本生成，纯 HTTP 抓到的是空列表
+
+    async def start_requests(self):
+        yield Request(self.start_urls[0], meta={"playwright": True})
+
+    async def parse(self, response):
+        # response 已是浏览器执行完脚本后的 DOM
+        for quote in response.css("div.quote"):
+            yield {"text": quote.css("span.text::text").get(),
+                   "author": quote.css("small.author::text").get()}
+        next_page = response.css("li.next a::attr(href)").get()
+        if next_page is not None:
+            yield response.follow(next_page, meta={"playwright": True})
+```
+
+```shell
+pip install "aiofox[playwright]" && playwright install chromium
+aiofox runspider js_quotes.py -o quotes.jsonl -L INFO
+```
+
+仓库中的完整混合示例 `example/hybrid_quotes.py` 同时抓取静态列表（HTTP）、作者页（HTTP）与 JS 列表（浏览器）并导出 JSONL：共 70 个请求、250 条 Item，作者页的重复链接被去重过滤 50 次。
+
+```shell
+aiofox runspider example/hybrid_quotes.py -o quotes.jsonl -L INFO
+```
+
+会话隔离（`session_id`）、等待页面渲染（`playwright_wait_for` / `playwright_wait_until`）、资源拦截、并发控制与崩溃恢复见 [Playwright 浏览器渲染](./playwright.md)。

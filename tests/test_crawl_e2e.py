@@ -1,0 +1,517 @@
+"""End-to-end crawls against a local HTTP server.
+
+They exercise the real engine, scheduler, dupefilter, retry middleware and
+feed exporter together. Every crawl waits for the engine's 5s heartbeat to
+notice idleness, so each test takes a few seconds.
+"""
+import asyncio
+import importlib.util
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from collections import defaultdict
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest.mock import patch
+
+from aiofox import call_grace_instance
+from aiofox.exceptions import DropItem, NotConfigured
+from aiofox.http import Request
+from aiofox.item import Field, Item
+from aiofox.settings import Settings
+from aiofox.spider import Spider
+
+LIST_PAGE = b"""<html><body>
+<a href="/a">a</a><a href="/b">b</a><a href="/a">a again</a>
+<a href="/flaky">flaky</a><a href="/ok">ok</a>
+</body></html>"""
+PAGE = b'<html><body><h1>%s</h1></body></html>'
+# empty until its inline script runs: only a browser renders it
+SPA_PAGE = b"""<html><body><div id="app"></div><img src="/pixel.png"><script>
+const params = new URLSearchParams(location.search);
+if (params.get('set')) document.cookie = 'sess=' + params.get('set') + '; path=/';
+const session = (document.cookie.match(/sess=(\\w+)/) || [null, 'none'])[1];
+document.getElementById('app').textContent = 'js-rendered:' + session;
+</script></body></html>"""
+# still empty when the `load` event fires: its markup comes from a request answered later
+SPA_LATE_PAGE = b"""<html><body><div id="app"></div><script>
+fetch('/late.json').then(function (r) { return r.json(); }).then(function (d) {
+    document.getElementById('app').innerHTML = '<span>' + d.message + '</span>';
+});
+</script></body></html>"""
+PNG_1X1 = bytes.fromhex(
+    '89504e470d0a1a0a0000000d49484452'
+    '00000001000000010802000000907753'
+    'de0000000c4944415478da63f8cfc000'
+    '0003010100f70341430000000049454e'
+    '44ae426082')
+
+
+def playwright_available():
+    return importlib.util.find_spec('playwright') is not None
+
+
+class _Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.hits = defaultdict(int)
+        self.lock = threading.Lock()
+
+
+class _Handler(BaseHTTPRequestHandler):
+    protocol_version = 'HTTP/1.1'
+
+    def _respond(self, status, body, headers=None, content_type='text/html; charset=utf-8'):
+        self.send_response(status)
+        self.send_header('Content-Type', content_type)
+        self.send_header('Content-Length', str(len(body)))
+        for name, value in (headers or {}).items():
+            self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        with self.server.lock:
+            self.server.hits[self.path] += 1
+            hit = self.server.hits[self.path]
+        path, _, query = self.path.partition('?')
+        if path == '/list':
+            body = LIST_PAGE
+        elif path == '/spa':
+            body = SPA_PAGE
+        elif path == '/spa-late':
+            body = SPA_LATE_PAGE
+        elif path == '/late.json':
+            time.sleep(1)  # after the `load` event: only an explicit wait gets the markup
+            self._respond(200, b'{"message": "late data"}', content_type='application/json')
+            return
+        elif path == '/pixel.png':
+            self._respond(200, PNG_1X1, content_type='image/png')
+            return
+        elif path == '/flaky':
+            # the first two attempts are told to slow down, the third succeeds
+            if hit <= 2:
+                self._respond(503, b'slow down', {'Retry-After': '1'})
+                return
+            body = PAGE % b'flaky'
+        elif path == '/fail':
+            self._respond(500, b'boom')
+            return
+        elif path in ('/a', '/b', '/ok'):
+            body = PAGE % path.encode()[1:]
+        else:
+            self._respond(404, b'not found')
+            return
+        self._respond(200, body)
+
+    def log_message(self, *args):
+        pass
+
+
+class _CrawlCase(unittest.IsolatedAsyncioTestCase):
+
+    def setUp(self):
+        self.server = _Server(('127.0.0.1', 0), _Handler)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.base = f'http://127.0.0.1:{self.server.server_port}'
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=5)
+
+    def hits(self, path):
+        return self.server.hits[path]
+
+    async def crawl(self, spidercls, start_urls=None, spider_kwargs=None, **settings):
+        """Run *spidercls* through a real CrawlerProcess; return (crawler, process)."""
+        settings.setdefault('LOG_LEVEL', 'ERROR')
+        settings.setdefault('RETRY_BACKOFF_BASE', 0)
+        process = call_grace_instance("crawler_process", Settings(settings))
+        crawler = process.create_crawler(
+            spidercls, start_urls=start_urls or [], **(spider_kwargs or {}))
+        process.crawl(crawler)
+        await asyncio.wait_for(process.run(), timeout=90)
+        return crawler, process
+
+
+class PageItem(Item):
+    url = Field(py_type=str, required=True)
+    title = Field(py_type=str)
+
+
+class DropBPipeline:
+    """Drops every item whose URL ends with /b."""
+
+    async def process_item(self, item, spider):
+        if item.get('url', '').endswith('/b'):
+            raise DropItem("no b's please")
+        return item
+
+
+# -- spiders -----------------------------------------------------------------
+
+
+class ListSpider(Spider):
+    name = 'e2e_list'
+    custom_settings = {'SPIDER_IDLE': False}
+    visited = None
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.visited = []
+
+    async def parse(self, response):
+        self.visited.append(response.url)
+        for href in response.css('a::attr(href)').getall():
+            yield response.follow(href, self.parse)
+
+
+class ItemSpider(Spider):
+    name = 'e2e_items'
+    custom_settings = {'SPIDER_IDLE': False}
+    visited = None
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.visited = []
+
+    async def parse(self, response):
+        self.visited.append(response.url)
+        item = PageItem()
+        item['url'] = response.url
+        item['title'] = response.css('h1::text').get()
+        yield item
+        for href in response.css('a::attr(href)').getall():
+            yield response.follow(href, self.parse)
+
+
+class FailSpider(Spider):
+    name = 'e2e_fail'
+    custom_settings = {'SPIDER_IDLE': False}
+    visited = None
+    failures = None
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.visited = []
+        self.failures = []
+
+    async def parse(self, response):
+        self.visited.append(response.status)
+        yield  # callbacks are async generators: a bare yield returns no request and no item
+
+    async def errback(self, failure):
+        self.failures.append(type(failure).__name__)
+        yield
+
+
+class AdaptiveSpider(ListSpider):
+    name = 'e2e_adaptive'
+    custom_settings = {
+        'SPIDER_IDLE': False,
+        'ADAPTIVE_CONCURRENCY_ENABLED': True,
+        'ADAPTIVE_CONCURRENCY_WINDOW_SIZE': 5,
+        'ADAPTIVE_CONCURRENCY_ADJUSTMENT_INTERVAL': 1,
+        'ADAPTIVE_CONCURRENCY_MAX_REQUESTS': 64,
+    }
+
+
+class BrowserMissingSpider(Spider):
+    name = 'e2e_browser_missing'
+    custom_settings = {'SPIDER_IDLE': False}
+    visited = None
+    failures = None
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.visited = []
+        self.failures = []
+
+    async def start_requests(self):
+        yield self.di.get('request')(f'{self.start_urls[0]}/ok')
+        yield self.di.get('request')(
+            f'{self.start_urls[0]}/list', meta={'playwright': True}, errback=self.errback)
+
+    async def parse(self, response):
+        self.visited.append(response.url)
+        yield
+
+    async def errback(self, failure):
+        self.failures.append(failure)
+        yield
+
+
+class PlainCallbackSpider(Spider):
+    """Callbacks written as plain coroutines, without any ``yield``."""
+
+    name = 'e2e_plain_callback'
+    custom_settings = {'SPIDER_IDLE': False}
+    visited = None
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.visited = []
+
+    async def parse(self, response):
+        self.visited.append(response.url)
+        return {'url': response.url}
+
+
+# -- tests -------------------------------------------------------------------
+
+
+class TestCrawlEndToEnd(_CrawlCase):
+
+    async def test_dedupe_retry_and_crawl_complete(self):
+        crawler, _ = await self.crawl(ListSpider, [f'{self.base}/list'], SPIDER_IDLE=False)
+        stats = crawler.stats.get_stats()
+        spider = crawler.spider
+
+        # /a is linked twice but downloaded once: the dupefilter dropped the second one
+        self.assertEqual(self.hits('/a'), 1)
+        self.assertEqual(self.hits('/b'), 1)
+        self.assertEqual(stats.get('dupefilter/filtered'), 1)
+        # /flaky answered 503 twice, then 200 on the retried third attempt
+        self.assertEqual(self.hits('/flaky'), 3)
+        self.assertEqual(stats.get('retry/count'), 2)
+        self.assertEqual(stats.get('retry/status_code_count/503'), 2)
+        self.assertIn(f'{self.base}/flaky', spider.visited)
+        self.assertEqual(stats.get('response_received_count'), 5)
+        self.assertEqual(stats.get('finish_reason'), 'finished')
+
+    async def test_retry_gives_up_after_max_times(self):
+        crawler, _ = await self.crawl(
+            FailSpider, [f'{self.base}/fail'], SPIDER_IDLE=False, RETRY_TIMES=2)
+        stats = crawler.stats.get_stats()
+        # 1 attempt + 2 retries, then the request is abandoned
+        self.assertEqual(self.hits('/fail'), 3)
+        self.assertEqual(stats.get('retry/count'), 2)
+        self.assertEqual(stats.get('retry/max_reached'), 1)
+
+    async def test_feed_export_and_dropped_items(self):
+        tmpdir = tempfile.mkdtemp()
+        jsonl = os.path.join(tmpdir, 'items.jsonl')
+        csv = os.path.join(tmpdir, 'items.csv')
+        crawler, _ = await self.crawl(
+            ItemSpider,
+            [f'{self.base}/list'],
+            SPIDER_IDLE=False,
+            ITEM_PIPELINES={f'{__name__}.DropBPipeline': 300},
+            FEEDS={
+                jsonl: {'format': 'jsonlines', 'overwrite': True},
+                csv: {'format': 'csv', 'overwrite': True},
+            },
+        )
+        stats = crawler.stats.get_stats()
+
+        with open(jsonl, encoding='utf-8') as f:
+            lines = [json.loads(line) for line in f if line.strip()]
+        exported = sorted(line['url'] for line in lines)
+        # /b was scraped, then dropped by the pipeline, so it never reaches the feeds
+        self.assertEqual(exported, sorted([
+            f'{self.base}/list', f'{self.base}/a', f'{self.base}/flaky', f'{self.base}/ok']))
+        self.assertNotIn(f'{self.base}/b', exported)
+        titles = {line['url']: line['title'] for line in lines}
+        self.assertEqual(titles[f'{self.base}/a'], 'a')
+        self.assertIsNone(titles[f'{self.base}/list'])  # the list page has no <h1>
+        self.assertEqual(stats.get('item_scraped_count'), 4)
+        self.assertEqual(stats.get('item_dropped_count'), 1)
+        self.assertEqual(stats.get(f'feedexport/success_count/{jsonl}'), 4)
+        self.assertEqual(stats.get(f'feedexport/success_count/{csv}'), 4)
+
+        with open(csv, encoding='utf-8', newline='') as f:
+            rows = f.read().splitlines()
+        self.assertEqual(rows[0], 'url,title')
+        self.assertEqual(len(rows), 5)
+
+    async def test_feed_append_keeps_existing_lines(self):
+        tmpdir = tempfile.mkdtemp()
+        jsonl = os.path.join(tmpdir, 'items.jsonl')
+        with open(jsonl, 'w', encoding='utf-8') as f:
+            f.write('{"old": true}\n')
+        await self.crawl(
+            ItemSpider, [f'{self.base}/list'], SPIDER_IDLE=False,
+            FEEDS={jsonl: {'format': 'jsonlines'}})
+        with open(jsonl, encoding='utf-8') as f:
+            lines = [json.loads(line) for line in f if line.strip()]
+        self.assertEqual(lines[0], {'old': True})
+        self.assertEqual(len(lines), 6)
+
+    async def test_adaptive_concurrency_runs_on_frozen_settings(self):
+        crawler, _ = await self.crawl(
+            AdaptiveSpider, [f'{self.base}/list'], SPIDER_IDLE=False)
+        stats = crawler.stats.get_stats()
+        # enabling the middleware used to abort the crawl with a TypeError
+        self.assertEqual(stats.get('response_received_count'), 5)
+        self.assertEqual(stats.get('finish_reason'), 'finished')
+        downloader = crawler.engine.downloader
+        self.assertIsInstance(downloader.total_concurrency, int)
+        self.assertGreaterEqual(downloader.total_concurrency, 1)
+
+    async def test_browser_request_without_playwright_fails_cleanly(self):
+        # simulate a machine without Playwright whatever this one has installed
+        with patch.dict(sys.modules, {'playwright.async_api': None}):
+            crawler, _ = await self.crawl(
+                BrowserMissingSpider, [self.base], SPIDER_IDLE=False)
+        stats = crawler.stats.get_stats()
+        spider = crawler.spider
+        # the HTTP request completed; the browser one failed with a clear error and
+        # was not retried
+        self.assertEqual(spider.visited, [f'{self.base}/ok'])
+        self.assertEqual(len(spider.failures), 1)
+        self.assertIn('Playwright is not installed', str(spider.failures[0]))
+        self.assertNotIn('retry/count', stats)
+        # the browser request never fell back to the HTTP handler
+        self.assertEqual(self.hits('/list'), 0)
+        # the browser handler was created lazily and closed with the downloader
+        self.assertIsNone(crawler.engine.downloader.browser_handler.pool._browser)
+
+    async def test_callback_without_yield_is_supported(self):
+        crawler, _ = await self.crawl(PlainCallbackSpider, [f'{self.base}/a'], SPIDER_IDLE=False)
+        stats = crawler.stats.get_stats()
+        # a callback without `yield` used to make the scraper loop on it forever
+        self.assertEqual(crawler.spider.visited, [f'{self.base}/a'])
+        self.assertEqual(stats.get('item_scraped_count'), 1)
+        self.assertEqual(stats.get('finish_reason'), 'finished')
+        self.assertNotIn('spider_exceptions/AttributeError', stats)
+
+
+class HybridSpider(Spider):
+    """The same URL fetched through HTTP and through the browser pool."""
+
+    name = 'e2e_hybrid'
+    custom_settings = {'SPIDER_IDLE': False}
+    base_url = None
+    results = None
+    flags = None
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.results = {}
+        self.flags = {}
+
+    def record(self, key, response):
+        self.results[key] = response.css('#app::text').get()
+        self.flags[key] = list(response.flags)
+
+    async def start_requests(self):
+        spa = self.base_url + '/spa'
+        yield Request(spa, meta={'playwright': True}, callback=self.browser)
+        yield Request(spa, dont_filter=True, callback=self.http)
+        yield Request(spa + '?set=alpha', meta={'playwright': True, 'session_id': 'alpha'},
+                      callback=self.login)
+        yield Request(spa, meta={'playwright': True, 'session_id': 'beta'},
+                      dont_filter=True, callback=self.session_beta)
+        yield Request(spa, meta={'playwright': True, 'playwright_block_resources': False},
+                      dont_filter=True, callback=self.unblocked)
+
+    async def browser(self, response):
+        self.record('browser', response)
+        yield
+
+    async def http(self, response):
+        self.record('http', response)
+        yield
+
+    async def login(self, response):
+        self.record('login', response)
+        # the second request of the session only starts once the first one set its cookie
+        yield Request(self.base_url + '/spa', meta={'playwright': True, 'session_id': 'alpha'},
+                      dont_filter=True, callback=self.session_alpha)
+
+    async def session_alpha(self, response):
+        self.record('alpha', response)
+        yield
+
+    async def session_beta(self, response):
+        self.record('beta', response)
+        yield
+
+    async def unblocked(self, response):
+        self.record('unblocked', response)
+        yield
+
+
+@unittest.skipUnless(playwright_available(), "Playwright is not installed (pip install aiofox[playwright])")
+class TestHybridCrawlWithBrowser(_CrawlCase):
+    """Real-browser crawl; needs `playwright install chromium` as well."""
+
+    async def test_http_and_browser_requests_share_one_spider(self):
+        try:
+            crawler, _ = await self.crawl(
+                HybridSpider, [self.base], spider_kwargs={'base_url': self.base})
+        except NotConfigured as exc:  # pragma: no cover - depends on the machine
+            self.skipTest(str(exc))
+        spider = crawler.spider
+
+        # the page is empty without JavaScript and rendered by the browser
+        self.assertIsNone(spider.results['http'])
+        self.assertEqual(spider.results['browser'], 'js-rendered:none')
+        self.assertNotIn('playwright', spider.flags['http'])
+        self.assertIn('playwright', spider.flags['browser'])
+
+        # session contexts keep their cookies and stay isolated from each other
+        self.assertEqual(spider.results['login'], 'js-rendered:alpha')
+        self.assertEqual(spider.results['alpha'], 'js-rendered:alpha')
+        self.assertEqual(spider.results['beta'], 'js-rendered:none')
+
+        # images are blocked by default; only the request that opted out loaded one
+        self.assertEqual(spider.results['unblocked'], 'js-rendered:none')
+        self.assertEqual(self.hits('/pixel.png'), 1)
+
+        stats = crawler.stats.get_stats()
+        self.assertEqual(stats.get('response_received_count'), 6)
+        self.assertEqual(stats.get('finish_reason'), 'finished')
+        # the browser was launched for this crawl only and shut down with it
+        self.assertFalse(crawler.engine.downloader.browser_handler.pool.connected)
+
+
+class LateSpider(Spider):
+    """The same late-rendered page, waited for in three different ways."""
+
+    name = 'e2e_late'
+    custom_settings = {'SPIDER_IDLE': False}
+    base_url = None
+    seen = None
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.seen = {}
+
+    async def start_requests(self):
+        url = self.base_url + '/spa-late'
+        yield Request(url, dont_filter=True, meta={'playwright': True, 'way': 'load'})
+        yield Request(url, dont_filter=True, meta={
+            'playwright': True, 'way': 'selector', 'playwright_wait_for': '#app span'})
+        yield Request(url, dont_filter=True, meta={
+            'playwright': True, 'way': 'networkidle', 'playwright_wait_until': 'networkidle'})
+
+    async def parse(self, response):
+        self.seen[response.meta['way']] = response.css('#app span::text').get()
+        yield
+
+
+@unittest.skipUnless(playwright_available(), "Playwright is not installed (pip install aiofox[playwright])")
+class TestLateMarkupWithBrowser(_CrawlCase):
+    """Real-browser crawl; needs `playwright install chromium` as well."""
+
+    async def test_markup_after_load_is_caught_by_waits_only(self):
+        try:
+            crawler, _ = await self.crawl(
+                LateSpider, [self.base], spider_kwargs={'base_url': self.base})
+        except NotConfigured as exc:  # pragma: no cover - depends on the machine
+            self.skipTest(str(exc))
+        # at `load` the data request is still pending; both waits see the rendered markup
+        self.assertEqual(crawler.spider.seen, {
+            'load': None, 'selector': 'late data', 'networkidle': 'late data'})
+
+
+if __name__ == '__main__':
+    unittest.main()

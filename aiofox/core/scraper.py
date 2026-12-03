@@ -1,4 +1,5 @@
 import asyncio
+import inspect
 import traceback
 
 from collections import deque
@@ -88,6 +89,11 @@ class Scraper:
             await asyncio.sleep(2)
 
     async def _scrape(self, result, request, spider):
+        if result is None:
+            # nothing reached the scraper (e.g. the download task was cancelled
+            # before any middleware, hook or handler produced an output)
+            self.slot.finish_response(request, result)
+            return request, result
         if not isinstance(result, (self.di.get('response'), Exception, BaseException)):
             raise TypeError(f"Incorrect type: expected Response or Failure, got {type(result)}: {result!r}")
         try:
@@ -136,6 +142,13 @@ class Scraper:
     async def handle_spider_output(self, result, request, response, spider):
         if not result:
             return
+        if not hasattr(result, '__anext__'):
+            # Not an async generator: the callback is a plain coroutine (no
+            # yield) or a sync function. Run it and use its return value as
+            # the whole output; iterating a non-generator used to loop forever.
+            if inspect.iscoroutine(result):
+                result = await result
+            result = self._wrap_output(result)
 
         while True:
             try:
@@ -143,23 +156,45 @@ class Scraper:
             except StopAsyncIteration:
                 break
             except Exception as e:
+                # a generator that raised is finished: there is nothing left to iterate
                 await self.handle_spider_error(e, request, response, spider)
+                break
             else:
                 await self._process_spidermw_output(res, request, response, spider)
+
+    def _wrap_output(self, value):
+        request_cls = self.di.get('request')
+        if value is None:
+            outputs = []
+        elif isinstance(value, (request_cls, dict)):
+            outputs = [value]
+        elif isinstance(value, (list, tuple)):
+            outputs = list(value)
+        else:
+            raise TypeError(
+                f"Spider callback must yield or return a Request, an item or None, "
+                f"got {type(value).__name__}")
+
+        async def _outputs():
+            for output in outputs:
+                yield output
+        return _outputs()
 
     async def _process_spidermw_output(self, output, request, response, spider):
         async with self.concurrent_items_semaphore:
             if isinstance(output, self.di.get('request')):
                 await self.crawler.engine.crawl(request=output, spider=spider)
             elif isinstance(output, dict):
+                self.slot.itemproc_size += 1
                 try:
-                    self.slot.itemproc_size += 1
                     item = await self.itemproc.process_item(output, spider)
-                    process_item_method = getattr(spider, 'process_item', None)
+                    process_item_method = getattr(spider, "process_item", None)
                     if process_item_method:
                         item = await self.call_helper(process_item_method, item)
                 except Exception as e:
-                    self.logger.error(f"process_spidermw_output: {traceback.format_exc()}")
+                    item = e
+                finally:
+                    self.slot.itemproc_size -= 1
                 await self._itemproc_finished(output, item, request, response, spider)
             elif output is None:
                 pass
@@ -184,27 +219,27 @@ class Scraper:
             raise spider_exception
 
     async def _itemproc_finished(self, output, item, request, response, spider):
-        self.slot.itemproc_size -= 1
-        if isinstance(output, (Exception, BaseException)):
-            if isinstance(output, self.di.get('exceptions').DropItem):
-                logkws = self.logformatter.dropped(item, output, response, spider)
+        # ``item`` is the pipeline result: the (possibly modified) item, or the
+        # exception raised while processing ``output``
+        if isinstance(item, (Exception, BaseException)):
+            if isinstance(item, self.di.get("exceptions").DropItem):
+                logkws = self.logformatter.dropped(output, item, response, spider)
                 if logkws is not None:
                     level, message, kwargs = self.di.get("log").logformatter_adapter(logkws)
-                    if type(output).__name__ not in ['CancelledError']:
+                    if type(item).__name__ not in ['CancelledError']:
                         self.logger.log(level, message, **kwargs)
-                        self.logger.error(traceback.format_exc())
                 await self.signals.send_catch_log_coroutine(
-                    signal=signals.item_dropped, item=item, response=response,
-                    spider=spider, exception=output)
+                    signal=signals.item_dropped, item=output, response=response,
+                    spider=spider, exception=item)
             else:
-                logkws = self.logformatter.item_error(item, output, response, spider)
+                logkws = self.logformatter.item_error(output, item, response, spider)
                 level, message, kwargs = self.di.get("log").logformatter_adapter(logkws)
-                if type(output).__name__ not in ['CancelledError']:
+                if type(item).__name__ not in ['CancelledError']:
                     self.logger.log(level, message, **kwargs)
-                    self.logger.error(traceback.format_exc())
+                    self.logger.error(''.join(traceback.format_exception(item)))
                 await self.signals.send_catch_log_coroutine(
-                    signal=signals.item_error, item=item, response=response,
-                    spider=spider, failure=output)
+                    signal=signals.item_error, item=output, response=response,
+                    spider=spider, failure=item)
         else:
             logkws = self.logformatter.scraped(output, response, spider)
             if logkws is not None:

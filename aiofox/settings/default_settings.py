@@ -19,6 +19,34 @@ DOWNLOAD_DELAY = 0
 DOWNLOAD_TIMEOUT = 20
 RANDOMIZE_DOWNLOAD_DELAY = True
 
+# Retry settings
+RETRY_ENABLED = True
+RETRY_TIMES = 2  # maximum number of retries per request
+RETRY_HTTP_CODES = [408, 429, 500, 502, 503, 504, 522, 524]
+RETRY_PRIORITY_ADJUST = -1
+RETRY_BACKOFF_BASE = 1.0  # seconds to wait before the first retry; 0 disables the backoff
+RETRY_BACKOFF_MAX = 30.0  # upper bound of the exponential backoff
+RETRY_MAX_AFTER = 60.0  # a Retry-After above this many seconds is not honored
+
+# Duplicate filter settings
+DUPEFILTER_CLASS = 'aiofox.dupefilters.MemoryDupeFilter'  # None disables duplicate filtering
+DUPEFILTER_DEBUG = False
+DUPEFILTER_LOGCOUNT = 60  # duplicates logged per crawl when DUPEFILTER_DEBUG is False
+
+# Playwright (browser) settings; only used by requests with meta["playwright"] = True
+PLAYWRIGHT_HANDLER = "aiofox.core.downloader.handlers.playwright.PlaywrightDownloadHandler"
+PLAYWRIGHT_BROWSER_TYPE = "chromium"
+PLAYWRIGHT_HEADLESS = True
+PLAYWRIGHT_LAUNCH_ARGS = []
+PLAYWRIGHT_MAX_PAGES = 4  # browser pages in flight, across every domain
+PLAYWRIGHT_MAX_CONTEXTS = 8  # browser contexts kept alive by the pool
+PLAYWRIGHT_CONTEXT_MAX_USES = 50  # recycle a pooled context after this many pages
+PLAYWRIGHT_CONTEXT_IDLE_TIMEOUT = 60  # seconds before an unused pooled context is recycled
+PLAYWRIGHT_PAGE_TIMEOUT = 30  # seconds to wait for a page to load
+PLAYWRIGHT_WAIT_UNTIL = "load"  # goto() stop condition: load / domcontentloaded / networkidle / commit
+PLAYWRIGHT_BLOCK_RESOURCES = ["image", "media", "font"]  # resource types blocked in browser mode
+PLAYWRIGHT_MAX_RESTARTS = 1  # browser relaunches after a crash, per request
+
 # Memory optimization settings
 GC_ENABLED = True
 GC_FREQUENCY = 10  # Run garbage collection every 10 heartbeats
@@ -99,16 +127,22 @@ QUEUE_KEY = '%(spider)s:requests'
 EXTENSIONS_BASE = {
     'aiofox.libs.extensions.corestats.CoreStats': 0,
     'aiofox.libs.extensions.logstats.LogStats': 0,
+    'aiofox.libs.extensions.feedexport.FeedExporter': 500,
 
 }
 
 DOWNLOADER_MIDDLEWARES_BASE = {
     # Engine side
     'aiofox.middleware.adaptive_concurrency.AdaptiveConcurrencyMiddleware': 500,
+    'aiofox.libs.downloadermiddlewares.retry.RetryMiddleware': 550,
     'aiofox.libs.downloadermiddlewares.stats.DownloaderStats': 850,
     # Downloader side
 }
 DOWNLOADER_STATS = True
+
+# Feed export settings
+FEED_ENABLED = True
+FEEDS = {}
 
 LOGSTATS_INTERVAL = 60.0
 STATS_CLASS = 'aiofox.libs.statscollectors.MemoryStatsCollector'

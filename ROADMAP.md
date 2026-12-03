@@ -1,0 +1,137 @@
+# Aiofox Roadmap
+
+> **Aiofox — Hybrid HTTP & Playwright Scraping Framework**
+>
+> An asyncio-native Python scraping framework built on an **HTTP-first** principle: fast lightweight HTTP requests by default, with an on-demand Playwright browser pool for dynamic pages. Rather than replicating Scrapy's entire legacy ecosystem, Aiofox focuses on clean, high-throughput **hybrid scraping**.
+
+[README](./README.md) • [中文文档](./doc/README_ZH.md) • [Changelog](./CHANGELOG.md)
+
+---
+
+## Version Overview
+
+| Track | Target | Focus |
+|---|---|---|
+| `v0.1.0` | Released baseline | Package rebrand (`aioscpy` → `aiofox`), Python 3.12+ upgrade, modern HTTP/Redis/logging foundations & documentation |
+| `v0.1.x` | MVP (implemented, unreleased) | End-to-end **hybrid HTTP + Playwright** loop, duplicate filter, domain concurrency slots, retry, Item/export & streamlined CLI |
+| `v0.2.x` | Stable Beta | Reliability for small-to-medium production: Redis dupe filter, resume, Playwright interaction helpers, `aiofox shell`, full typing |
+| `v0.3.x ~ v1.0.0` | Production & Ecosystem | Proxy pool health checks, observability (Prometheus / optional Web UI plugin), distributed sharding, Docker & community templates |
+
+---
+
+## ✅ Completed Baseline｜v0.1.0
+
+Already shipped in the current codebase:
+
+- [x] Python 3.12+ asyncio core engine (`anyio`, batched `task_beat`, periodic `heart_beat` GC, downloader/scraper backpressure)
+- [x] 5 pluggable HTTP backends (`httpx >= 0.28`, `aiohttp >= 3.10`, `requests`, `curl_cffi`, `pyhttpx`) with per-request `proxy` & `TLS_CIPHERS`
+- [x] Plugin-style Middleware, Item Pipeline, Extension & 15-Signal architecture + lightweight DI (`call_grace_instance`)
+- [x] Distributed `RedisScheduler` (`redis.asyncio` ZSET priority queue) + synchronous Redis producer queue & RabbitMQ queue utility
+- [x] `AdaptiveConcurrencyMiddleware` (runtime slot decoupling landed with the `v0.1.x` work below)
+- [x] PEP 621 `pyproject.toml`, `CHANGELOG.md`, 30 passing unit tests, and full `doc/` suite (Quick Start, Architecture, Settings, Components, Examples, API Reference, FAQ, Migration)
+
+---
+
+## 🟢 MVP｜v0.1.x
+
+**Goal:** Run a complete hybrid HTTP / Playwright crawl inside a single `Spider`, with reliable basic scheduling, duplicate filtering, retries, and structured data export.
+
+> **Status (2026-12-03):** implemented on `main`, not released yet. What shipped is listed in the [Changelog](./CHANGELOG.md); the browser pipeline is documented in [doc/playwright.md](./doc/playwright.md). Requests opt in explicitly with `meta["playwright"] = True`; an automatic HTTP-to-browser fallback rule is not built.
+
+### Core Hybrid Scheduler (Differentiated Feature)
+- [x] **Browser pool reuse & automatic recycle**: manage long-lived Playwright browser instances and recycle idle/over-used contexts without frequent cold starts; isolate browser concurrency from the HTTP slot so slow page renders never block HTTP throughput
+- [x] **Unified request routing**: route requests via `meta["playwright"] = True` (HTTP by default)
+- [x] **Default resource blocking**: block `image` / `media` / `font` in browser mode by default (override per request via `meta["playwright_block_resources"]`)
+- [x] **Session isolation**: bind requests via `meta["session_id"]` to isolated browser contexts (independent cookies & storage)
+- [x] **Resilient exception handling**: capture browser crashes (auto-recreate pool instance), page timeouts, and clean task fallback
+
+### Basic Scheduler & Flow Control
+- [x] **In-memory duplicate filter** (`MemoryDupeFilter`): wire `Request.dont_filter` and URL/method/body fingerprinting into the scheduler
+- [x] **Per-domain concurrency slots**: refactor single global downloader slot into `dict[domain, Slot]` with per-domain concurrency & delay limits
+- [x] **Built-in retry mechanism**: `RetryMiddleware` distinguishing retryable errors (timeout, connection error, 5xx, 429) with exponential backoff
+- [x] **Mutable runtime concurrency**: decouple dynamic concurrency updates (`AdaptiveConcurrencyMiddleware`) from frozen `Settings`
+
+### Data Model & Export
+- [x] **Item model**: lightweight `Item` definition with basic field validation (while remaining compatible with plain `dict`)
+- [x] **Built-in export pipelines**: JSONL & CSV exporters wired directly to CLI `-o` / `-O` / `-t`
+
+### Minimal CLI
+- [x] Add concise `aiofox new` (project template alias for `startproject`) and `aiofox run` (auto-detect project spider name or standalone `.py` file), retaining existing `startproject` / `crawl` / `runspider` for backward compatibility — shipped as `aiofox/commands/new.py` and `aiofox/commands/run.py`
+
+### Documentation & Examples
+- [x] Add `doc/playwright.md` and two end-to-end runnable examples: **static HTTP page** + **SPA dynamic page** — shipped as `doc/playwright.md`, `example/single_quotes.py` (static HTTP) and `example/hybrid_quotes.py` (static and JS pages in one spider)
+
+---
+
+## 🟡 Stable Enhancement｜v0.2.x
+
+**Goal:** Production-ready reliability and developer ergonomics for small-to-medium workloads.
+
+### Persistence & Resume
+- [ ] `RedisDupeFilter` (pairing with existing `RedisScheduler`)
+- [ ] Task status persistence and resume crawl after interruption
+
+### Middleware & Caching
+- [ ] Built-in opt-in request/response helper middlewares: UA / header rotation, status-code & redirect interception, cache hook
+- [ ] Opt-in local development cache (`HTTPCACHE_ENABLED = False` by default) to avoid re-fetching or re-rendering during parser development
+
+### Browser Capabilities
+- [ ] Page interaction wrappers (`playwright_screenshot`, `playwright_screenshot_path`, `playwright_page_action`: click, scroll, form fill) and a per-request browser timeout. Waiting for a selector (`playwright_wait_for`) and the navigation stop condition (`playwright_wait_until`) shipped with `v0.1.x`
+- [ ] Basic browser fingerprint configuration (`UA`, viewport, `playwright_cookies`)
+- [ ] Per-context proxy binding (`playwright_proxy`)
+
+### Pipeline Extensions
+- [ ] File / image download pipeline (deduplication & auto rename)
+- [ ] Reference pipelines for MongoDB and MySQL
+
+### Debugging & Engineering Quality
+- [ ] Interactive debug shell (`aiofox shell`)
+- [ ] Request snapshot & verbose request/response inspection logging
+- [ ] Complete Python 3.12 type annotations across `aiofox/`
+- [x] Integration test suite on a local HTTP server, including real-browser Playwright tests (skipped when no browser is installed)
+
+---
+
+## 🔵 Ecosystem & Advanced｜v0.3.x ~ v1.0.0
+
+**Goal:** Align with mainstream production scraping expectations while keeping the core lean.
+
+### Anti-Crawling & Proxy Pool
+- [ ] Proxy pool (`http` / `https` / `socks5`) with health checks, auto-eviction of dead proxies, and rotation (`doc/anti-block.md`)
+- [ ] Extended fingerprint configuration integration (TLS, WebGL) — configuration integration only, **no built-in captcha bypass**
+- [ ] Anti-crawl detection markers (detect captcha / ban signals and expose diversion hooks for user-defined handling)
+
+### Observability
+- [ ] Structured runtime metrics: success/failure rates, per-domain latency, active concurrency
+- [ ] Optional Prometheus metrics exporter & CLI progress stats
+- [ ] Optional lightweight Web UI monitor (delivered as an independent plugin / extra)
+
+### Distributed Crawling
+- [ ] Multi-node task sharding and status synchronization built on minimal `BaseQueue` / `BaseDupeFilter` abstractions
+
+### Community & Deployment
+- [ ] Expanded scenario examples: login flows, pagination, AJAX APIs, proxy pools, distributed setups
+- [ ] GitHub Issue & PR templates, CI workflows (pytest/unittest, lint, build checks)
+- [ ] Official Dockerfile and deployment examples
+
+### Extra Features
+- [ ] Pluggable cache backends (local disk / Redis)
+- [ ] Refined AutoThrottle (adaptive delay & concurrency based on latency)
+- [ ] Third-party middleware & pipeline plugin templates
+
+---
+
+## ⚠️ Design Tradeoffs
+
+- **Keep async simple**: do not mechanically copy Scrapy's entire legacy ecosystem
+- **HTTP first**: browser rendering is strictly an on-demand auxiliary capability
+- **Ethical & transparent anti-block boundaries**: no built-in captcha solver or Cloudflare bypass; provide detection hooks, diversion, and fingerprint configuration only
+- **Stability over flashiness**: ship rock-solid core scheduling and clean error recovery before adding advanced features
+
+---
+
+## 📋 Open Questions for Discussion
+
+1. **Default cache behavior**: keep caching **opt-in (`False` by default)** for production safety while offering one-flag local caching for development? *(Current lean: opt-in)*
+2. **Web UI packaging**: keep Web UI as an **independent plugin / optional extra** (`aiofox[ui]` or `aiofox-ui`) rather than bundling web server dependencies into core? *(Current lean: independent plugin)*
+3. **Distributed backend boundary**: ship built-in **Memory + Redis** behind minimal `BaseQueue` / `BaseDupeFilter` interfaces so users can plug in Kafka / RabbitMQ / SQL cleanly? *(Current lean: minimal abstraction + built-in Memory & Redis)*

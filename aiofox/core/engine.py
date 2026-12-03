@@ -232,8 +232,8 @@ class ExecutionEngine:
             co = '<logstats: %(spname)s> pid: %(pid)s, transferring: %(transfer)s, queue: %(queue)s, active: %(active)s, ingress: %(ingress)s, scraper-active: %(sactive)s, scraper-queue: %(squeue)s, scraper-size: %(size)s' % {
                 'spname': spider.name,
                 'pid': os.getpid(),
-                'transfer': len(self.downloader.slot.transferring),
-                'queue': len(self.downloader.slot.queue),
+                'transfer': self.downloader.transferring_count(),
+                'queue': self.downloader.queue_count(),
                 'active': len(self.downloader.active),
                 'ingress': len(self.slot.inprogress),
                 'sactive': len(self.scraper.slot.active),

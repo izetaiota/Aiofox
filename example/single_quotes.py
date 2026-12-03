@@ -16,13 +16,8 @@ class SingleQuotesSpider(Spider):
         request.headers = Header(url=request.url, platform='windows', connection=True).random
         return request
 
-    async def process_response(self, request, response):
-        if response.status in [404, 503]:
-            return request
-        return response
-
-    async def process_exception(self, request, exc):
-        raise exc
+    # Timeouts, connection errors and 5xx / 429 responses are retried
+    # automatically by the built-in RetryMiddleware (see RETRY_* settings).
 
     async def parse(self, response):
 

@@ -73,6 +73,11 @@ class DropItem(Exception):
     pass
 
 
+class ItemValidationError(Exception):
+    """Raised when an Item fails validation (missing required field or wrong type)"""
+    pass
+
+
 class NotSupported(Exception):
     """Indicates a feature or method is not supported"""
     pass

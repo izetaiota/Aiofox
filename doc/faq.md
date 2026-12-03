@@ -68,17 +68,24 @@ if not self.spider.start_urls and "memory" in self.settings['SCHEDULER']:
 
 **解决**：
 - 业务动态状态不要回写到 `crawler.settings`，改为存放在 Spider 实例属性、中间件实例属性或 `request.meta` 中；
-- 若在单元测试或插件中测试动态调参逻辑，可先用 `settings.copy()` 生成未冻结副本。
+- 若在单元测试或插件中测试动态调参逻辑，可先用 `settings.copy()` 生成未冻结副本；
+- 需要在运行期调整并发时，调用 `crawler.engine.downloader.set_total_concurrency(n)`：它直接修改运行中的下载器（全局上限与各域名 Slot 的并发一起按比例缩放），不涉及 `Settings`；内置的自适应并发中间件就是这样实现的。
 
 ---
 
-## Q6：执行 `aiofox crawl quotes -o out.json` 为什么没有生成 `out.json` 文件？
+## Q6：`-o` / `-O` 导出是怎么工作的？为什么 `out.json` 里的数据不全，或者不是 JSON 数组？
 
 **原因**：
-`aiofox/commands/__init__.py` 的 `BaseRunSpiderCommand` 目前仅解析了 `-o` / `-O` / `-t` 参数，底层尚未实现 Scrapy 式的 Feed Export 文件导出器。
+`-o` / `-O` / `-t` 由 `BaseRunSpiderCommand` 转换成 `FEEDS` 配置，交给内置的 `FeedExporter` 扩展：它监听 `item_scraped`，把**通过全部 Pipeline 的 Item** 逐条写入目标文件。
+
+- 导出文件在爬虫启动时就创建。最终没有数据，通常是 Item 被 Pipeline 以 `DropItem` 丢弃或处理出错（触发 `item_error`），也可能是 `FEED_ENABLED = False` 关闭了导出。
+- `.json` / `.jsonl` / `.jl` / `.ndjson` 扩展名对应的都是 **JSON Lines**（每行一个 JSON 对象），不是 JSON 数组——这样才能边抓边写、多次追加。
 
 **解决**：
-通过自定义 `ItemPipeline`（推荐，见 [示例手册：JSONL 落盘](./examples.md#4-自定义-item-pipeline-数据落盘jsonl)）或在单文件爬虫的 `process_item(self, item)` 中自行写入文件/数据库。
+- `-o FILE` 追加写入，`-O FILE` 覆盖写入；CSV 追加时不会重复写表头。
+- 输出到标准输出（`-o -`）或扩展名无法识别时，用 `-t jsonlines`（别名 `json` / `jsonl` / `ndjson`）或 `-t csv` 指定格式。
+- 需要固定字段顺序、按爬虫名 / 时间命名文件（`%(name)s` / `%(time)s`）时，直接在 `settings.py` 中配置 `FEEDS`，见[配置手册 §2.12](./settings.md)。
+- 仍需自定义落盘逻辑（写数据库等）时，继续使用 `ItemPipeline`（推荐，见 [示例手册：JSONL 落盘](./examples.md#4-自定义-item-pipeline-数据落盘jsonl)）或在单文件爬虫的 `process_item(self, item)` 中自行写入。
 
 ---
 
@@ -142,5 +149,81 @@ elapsed = (datetime.now(timezone.utc) - stats.get_value("start_time")).total_sec
    观察 `<logstats: ...> transferring / queue / active / ingress / scraper-active / scraper-queue / scraper-size`：
    - `active` 长期等于 `CONCURRENT_REQUESTS` → 下载慢或目标站响应慢，可适当提高 `CONCURRENT_REQUESTS_PER_DOMAIN` 或检查代理延迟；
    - `scraper-size` 接近 `SCRAPER_SLOT_MAX_ACTIVE_SIZE`（默认 5 MB）→ 解析或 Pipeline 写入过慢，需优化 `process_item` 为异步非阻塞或提高 `CONCURRENT_ITEMS`。
+   - `queue` 持续有积压而 `transferring` 不高 → 是各域名 Slot 的并发上限（`CONCURRENT_REQUESTS_PER_DOMAIN`）或 `DOWNLOAD_DELAY` 在限速，属于按域名隔离的预期行为，见 Q14。
 2. **调整内存回收频率**：确认 `GC_ENABLED = True`，内存敏感场景可将 `GC_FREQUENCY` 从 `10` 调小（如 `5`）。
 3. **CPU 热点剖析**：使用 `aiofox crawl <spider> --profile run.prof`，再用 `python -m pstats run.prof` 分析耗时函数。
+
+---
+
+## Q12：重新调度同一个 URL（手动重试 / 重复抓取）时，请求被悄悄丢掉了？
+
+**原因**：
+调度器入队前会经过去重过滤器（默认 `MemoryDupeFilter`），指纹由 HTTP 方法 + 规范化 URL + 请求体计算。在 `process_response` 里 `return request`（或 `request.copy()`）把失败请求原样送回调度器的旧写法，现在会被判定为重复而丢弃——统计项 `dupefilter/filtered` 会增加，`DUPEFILTER_DEBUG = True` 时能看到 DEBUG 日志。
+
+**解决**：
+- 超时、连接错误与 429 / 5xx 已由内置 `RetryMiddleware` 自动处理（见 Q13），通常不再需要手动重试；
+- 确需手动重新调度时设置 `dont_filter`：
+
+  ```python
+  async def process_response(self, request, response, spider):
+      if response.status == 403:
+          retry = request.copy()
+          retry.dont_filter = True
+          return retry
+      return response
+  ```
+
+- 需要周期性重复抓取同一页面时，在构造 `Request` 时传 `dont_filter=True`；整个爬虫都不需要去重则设置 `DUPEFILTER_CLASS = None`。
+
+---
+
+## Q13：失败的请求为什么被自动重试了？怎么关闭或调整？
+
+**原因**：
+内置 `RetryMiddleware`（权重 550）默认开启（`RETRY_ENABLED = True`）：响应状态码在 `RETRY_HTTP_CODES`（默认 408 / 429 / 500 / 502 / 503 / 504 / 522 / 524）内，或下载抛出超时 / 连接类异常时，最多重试 `RETRY_TIMES`（默认 2）次。每次重试按指数退避等待（`RETRY_BACKOFF_BASE × 2^(n-1)`，上限 `RETRY_BACKOFF_MAX`），429 / 503 带 `Retry-After` 时取较大值。重试请求带 `dont_filter = True`，不会被去重过滤。
+
+**解决**：
+- 关闭全部重试：`RETRY_ENABLED = False`；关闭单个请求：`Request(url, meta={"dont_retry": True})`；
+- 调整次数与间隔：`RETRY_TIMES`、`RETRY_BACKOFF_BASE`、`RETRY_BACKOFF_MAX`、`RETRY_HTTP_CODES`；
+- 观察重试情况：统计项 `retry/count`、`retry/max_reached`、`retry/status_code_count/<code>`、`retry/exception_type_count/<异常>`；
+- 自己实现重试中间件时，在 `DOWNLOADER_MIDDLEWARES` 中把 `"aiofox.libs.downloadermiddlewares.retry.RetryMiddleware"` 设为 `None`，避免两套逻辑叠加。
+
+---
+
+## Q14：`CONCURRENT_REQUESTS` 调得很大，对单个站点为什么还是只有 8 个并发？
+
+**原因**：
+下载器按**主机名**划分 Slot，每个 Slot 的并发受 `CONCURRENT_REQUESTS_PER_DOMAIN`（默认 8）限制，`DOWNLOAD_DELAY` 也按 Slot 计时；`CONCURRENT_REQUESTS` 只是全局上限。
+
+**解决**：
+- 单站点提速：提高 `CONCURRENT_REQUESTS_PER_DOMAIN`（或用非 0 的 `CONCURRENT_REQUESTS_PER_IP` 覆盖）；
+- 多域名天然并行：不同主机各有独立额度、互不排队；想让一组主机共用同一额度（例如同一站点的多个子域名），给这些请求设置相同的 `meta["download_slot"]`；
+- 运行期动态调整：开启 `ADAPTIVE_CONCURRENCY_ENABLED`，中间件通过 `Downloader.set_total_concurrency()` 调整运行中的下载器，各 Slot 并发按比例缩放，不修改已冻结的 `Settings`（见 Q5）。
+
+---
+
+## Q15：`-L WARNING`、`--nolog`、`--logfile` 现在生效吗？
+
+生效。`CrawlerProcess` 启动时会按**最终配置**（项目 `settings.py`、`-s NAME=VALUE`、命令行选项）重新配置 logger：
+
+- `-L LEVEL` / `-s LOG_LEVEL=LEVEL`：控制台与文件日志的级别；
+- `--nolog`：等价于 `LOG_ENABLED = False`，移除全部日志处理器；
+- `--logfile FILE`：等价于 `LOG_FILE = True` + `LOG_FILENAME = FILE`，日志同时输出到控制台与该文件。
+
+直接创建 `Crawler`（未经 `CrawlerProcess`）的脚本不会触发这次重配置，只会使用导入 `aiofox.utils.log` 时的配置。
+
+---
+
+## Q16：使用 `meta["playwright"] = True` 后请求报 `NotConfigured`，提示 Playwright 不可用？
+
+**原因**：
+浏览器下载是按需加载的：第一个带 `meta["playwright"] = True` 的请求出现时才导入 Playwright 并启动浏览器。两种提示分别对应：`Playwright is not installed`——当前环境没有安装 `playwright` 包；`Playwright has no browser binary installed`——装了包但没有下载浏览器内核。
+
+**解决**：
+
+```bash
+pip install aiofox[playwright]
+python -m playwright install chromium
+```
+
+网络受限时可先设置 `PLAYWRIGHT_DOWNLOAD_HOST` 指向镜像再执行第二条命令。该失败会作为这一个请求的下载异常上报（ERROR 日志，并进入 `process_exception` / `errback` 链），其余 HTTP 请求不受影响。浏览器进程崩溃时框架会自动重启浏览器并重试当前请求（`PLAYWRIGHT_MAX_RESTARTS`）；页面超时与网络错误会被转换成 `TimeoutError` / `ConnectionError`，由内置重试处理（见 Q13）。详见 [Playwright 浏览器渲染](./playwright.md)。

@@ -12,20 +12,76 @@ for path in (ROOT_DIR, TESTS_DIR):
 from test_engine_memory_management import TestEngineMemoryManagement
 from test_engine_task_beat import TestEngineTaskBeat
 from test_httpx_handler import TestHttpxHandler
-from test_adaptive_concurrency import TestAdaptiveConcurrencyMiddleware
+from test_adaptive_concurrency import (
+    TestAdaptiveConcurrencyMiddleware,
+    TestAdaptiveConcurrencyWithRealDownloader,
+)
 from test_py312_upgrade import TestPy312Upgrade
+from test_downloader_slots import TestDownloaderRoutingAndConcurrency, TestDownloaderSlots
+from test_dupefilter import (
+    TestDupefilterFromCrawler,
+    TestMemoryDupeFilter,
+    TestRequestFingerprint,
+    TestSchedulerDupeFiltering,
+)
+from test_retry_middleware import TestRetryMiddleware
+from test_playwright_pool import TestBrowserPool, TestPlaywrightDownloadHandler
+from test_feed_export import (
+    TestCliFeedOptions,
+    TestExporters,
+    TestFeedExporter,
+    TestItem,
+    TestPipelineIntegration,
+)
+from test_cli_commands import (
+    TestCliLoggingOptions,
+    TestCommandsAreRegistered,
+    TestNewCommand,
+    TestRunCommand,
+)
+
+# End-to-end crawls come last: every one of them waits for the engine's 5s idle heartbeat.
+# The browser ones skip themselves when Playwright or its browser is not installed.
+from test_crawl_e2e import TestCrawlEndToEnd, TestHybridCrawlWithBrowser, TestLateMarkupWithBrowser
+
+
+TEST_CASES = (
+    TestEngineMemoryManagement,
+    TestEngineTaskBeat,
+    TestHttpxHandler,
+    TestAdaptiveConcurrencyMiddleware,
+    TestAdaptiveConcurrencyWithRealDownloader,
+    TestPy312Upgrade,
+    TestDownloaderSlots,
+    TestDownloaderRoutingAndConcurrency,
+    TestRequestFingerprint,
+    TestMemoryDupeFilter,
+    TestSchedulerDupeFiltering,
+    TestDupefilterFromCrawler,
+    TestRetryMiddleware,
+    TestBrowserPool,
+    TestPlaywrightDownloadHandler,
+    TestItem,
+    TestExporters,
+    TestFeedExporter,
+    TestCliFeedOptions,
+    TestPipelineIntegration,
+    TestNewCommand,
+    TestRunCommand,
+    TestCliLoggingOptions,
+    TestCommandsAreRegistered,
+    TestCrawlEndToEnd,
+    TestHybridCrawlWithBrowser,
+    TestLateMarkupWithBrowser,
+)
 
 
 def run_tests():
     """Run all the tests."""
     loader = unittest.TestLoader()
     test_suite = unittest.TestSuite()
-
-    test_suite.addTests(loader.loadTestsFromTestCase(TestEngineMemoryManagement))
-    test_suite.addTests(loader.loadTestsFromTestCase(TestEngineTaskBeat))
-    test_suite.addTests(loader.loadTestsFromTestCase(TestHttpxHandler))
-    test_suite.addTests(loader.loadTestsFromTestCase(TestAdaptiveConcurrencyMiddleware))
-    test_suite.addTests(loader.loadTestsFromTestCase(TestPy312Upgrade))
+    for test_case in TEST_CASES:
+        test_suite.addTests(loader.loadTestsFromTestCase(test_case))
 
     runner = unittest.TextTestRunner(verbosity=2)
     result = runner.run(test_suite)

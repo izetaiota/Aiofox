@@ -94,7 +94,21 @@ class CrawlerProcess:
         self.bootstrap_failed = False
         self._group = []
         install_shutdown_handlers(self._signal_shutdown)
+        self._configure_logging(settings)
         self.di.get("log").std_log_aiofox_info(settings)
+
+    def _configure_logging(self, settings):
+        """Apply the final LOG_* settings to the logger.
+
+        The logger is first configured when ``aiofox.utils.log`` is imported,
+        from the project settings alone; command line options such as
+        ``--loglevel``, ``--logfile`` and ``--nolog`` are only known here.
+        """
+        log = self.di.get("log")
+        if not settings.getbool('LOG_ENABLED', True):
+            log.logger.remove()
+        else:
+            log.LogFormatter.get_logger(log.logger, settings=settings)
 
     def crawl(self, crawler_or_spidercls: Union[Type[Spider], Crawler], *args, **kwargs) -> Crawler:
         crawler = self.create_crawler(crawler_or_spidercls, *args, **kwargs)

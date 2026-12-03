@@ -5,6 +5,8 @@ from typing import Any, Dict
 
 from aiofox.utils.common import arglist_to_dict
 from aiofox.exceptions import UsageError
+from aiofox.libs.extensions.feedexport import (
+    feed_format_from_file_uri, normalize_feed_format)
 
 
 class AiofoxCommand:
@@ -58,7 +60,7 @@ class AiofoxCommand:
         """
         group = parser.add_argument_group(title='Global Options')
         group.add_argument("--logfile", metavar="FILE",
-                           help="log file. if omitted stderr will be used")
+                           help="also write logs to FILE")
         group.add_argument("-L", "--loglevel", metavar="LEVEL", default=None,
                            help=f"log level (default: {self.settings['LOG_LEVEL']})")
         group.add_argument("--nolog", action="store_true",
@@ -79,7 +81,8 @@ class AiofoxCommand:
 
         if opts.logfile:
             self.settings.set('LOG_ENABLED', True, priority='cmdline')
-            self.settings.set('LOG_FILE', opts.logfile, priority='cmdline')
+            self.settings.set('LOG_FILE', True, priority='cmdline')
+            self.settings.set('LOG_FILENAME', opts.logfile, priority='cmdline')
 
         if opts.loglevel:
             self.settings.set('LOG_ENABLED', True, priority='cmdline')
@@ -120,6 +123,38 @@ class BaseRunSpiderCommand(AiofoxCommand):
             opts.spargs = arglist_to_dict(opts.spargs)
         except ValueError:
             raise UsageError("Invalid -a value, use -a NAME=VALUE", print_help=False)
+        self._update_feeds(opts, self.settings)
+
+    def _update_feeds(self, opts, settings):
+        """Turn -o / -O / -t into FEEDS entries, merged with the feeds already configured."""
+        outputs = list(getattr(opts, 'output', None) or [])
+        overwrites = list(getattr(opts, 'overwrite_output', None) or [])
+        output_format = getattr(opts, 'output_format', None)
+
+        if output_format and not (outputs or overwrites):
+            raise UsageError('Cannot use -t/--output-format without -o or -O.')
+        if output_format:
+            output_format = normalize_feed_format(output_format)
+        if len(set(outputs + overwrites)) != len(outputs + overwrites):
+            raise UsageError('No duplicate output/overwrite values are allowed.')
+        files = outputs + overwrites
+        if '-' in files and len(files) > 1:
+            raise UsageError('Only one output can be set to stdout ("-").')
+
+        feeds = settings.getdict('FEEDS')
+        for fname, overwrite in ([(o, False) for o in outputs]
+                                 + [(o, True) for o in overwrites]):
+            feed_format = output_format
+            if not feed_format:
+                if fname == '-':
+                    raise UsageError(
+                        'The output format must be given with -t when writing to stdout ("-").')
+                feed_format = feed_format_from_file_uri(fname)
+                if not feed_format:
+                    raise UsageError(
+                        f"Unrecognized output format for '{fname}'; specify it with -t/--output-format.")
+            feeds[fname] = {**feeds.get(fname, {}), 'format': feed_format, 'overwrite': overwrite}
+        settings.set('FEEDS', feeds, priority='cmdline')
 
 
 class AiofoxHelpFormatter(argparse.HelpFormatter):

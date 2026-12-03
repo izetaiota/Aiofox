@@ -15,4 +15,8 @@ class ItemPipelineManager(MiddlewareManager):
             self.methods['process_item'].append(pipe.process_item)
 
     async def process_item(self, item, spider):
+        validate = getattr(item, 'validate', None)
+        if callable(validate):
+            # raises ItemValidationError, which the scraper reports as an item error
+            validate()
         return await self._process_chain('process_item', item, spider)

@@ -1,0 +1,204 @@
+import io
+import os
+import tempfile
+import types
+import unittest
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
+
+from aiofox import call_grace_instance
+from aiofox.commands import new, run, startproject
+from aiofox.exceptions import UsageError
+from aiofox.settings import Settings
+from aiofox.spider import Spider
+from aiofox.utils.log import LogFormatter, logger
+
+
+class _SpiderA(Spider):
+    name = 'a'
+
+
+class _SpiderB(Spider):
+    name = 'b'
+
+
+PROJECT_FILES = ('aiofox.cfg', 'settings.py', 'middlewares.py', 'pipelines.py', 'start.py',
+                 'spiders/__init__.py')
+
+
+class _TempCwd(unittest.TestCase):
+
+    def setUp(self):
+        self.cwd = os.getcwd()
+        self.tmpdir = tempfile.mkdtemp()
+        os.chdir(self.tmpdir)
+
+    def tearDown(self):
+        os.chdir(self.cwd)
+
+
+class TestNewCommand(_TempCwd):
+    """`aiofox new` is a shortcut for `aiofox startproject`."""
+
+    def command(self, module):
+        command = module.Command()
+        command.settings = Settings(module.Command.default_settings)
+        return command
+
+    def test_creates_a_project(self):
+        self.command(new).run(['fresh', 'fresh_dir'], None)
+        for name in PROJECT_FILES:
+            self.assertTrue(os.path.exists(os.path.join('fresh_dir', name)), name)
+        with open('fresh_dir/aiofox.cfg', encoding='utf-8') as f:
+            self.assertIn('project = fresh', f.read())
+
+    def test_same_result_as_startproject(self):
+        self.command(new).run(['via_new'], None)
+        self.command(startproject).run(['via_startproject'], None)
+        for name in PROJECT_FILES:
+            with open(os.path.join('via_new', name), 'rb') as a, \
+                    open(os.path.join('via_startproject', name), 'rb') as b:
+                # the two projects differ only by their name (and its CamelCase form)
+                self.assertEqual(a.read().replace(b'ViaNew', b'X').replace(b'via_new', b'X'),
+                                 b.read().replace(b'ViaStartproject', b'X')
+                                  .replace(b'via_startproject', b'X'), name)
+
+    def test_refuses_to_overwrite_an_existing_project(self):
+        self.command(new).run(['fresh'], None)
+        again = self.command(new)
+        again.run(['fresh'], None)
+        self.assertEqual(again.exitcode, 1)
+
+
+class TestRunCommand(unittest.TestCase):
+
+    def command(self, **settings):
+        command = run.Command()
+        command.settings = Settings(settings)
+        command.crawler_process = MagicMock()
+        command.crawler_process.bootstrap_failed = False
+        return command
+
+    def test_runs_a_standalone_file_like_runspider(self):
+        module = types.ModuleType('fake_spiders')
+        module.SpiderA = _SpiderA
+        _SpiderA.__module__ = 'fake_spiders'
+        with tempfile.TemporaryDirectory() as tmpdir:
+            spider_file = os.path.join(tmpdir, 'spider.py')
+            open(spider_file, 'w').close()
+            command = self.command()
+            with patch.object(run, '_import_file', return_value=module):
+                command.run([spider_file], SimpleNamespace(spargs={'x': '1'}))
+        command.crawler_process.crawl.assert_called_once_with(_SpiderA, x='1')
+        command.crawler_process.start.assert_called_once_with()
+        self.assertEqual(command.exitcode, 0)
+
+    def test_project_with_a_single_spider_runs_without_arguments(self):
+        command = self.command(NEWSPIDER_MODULE='spiders')
+        with patch.object(run.DependencyInjection, 'load_all_spider',
+                          return_value={'only': _SpiderA}) as load:
+            command.run([], SimpleNamespace(spargs={}))
+        load.assert_called_once_with('./spiders')
+        command.crawler_process.crawl.assert_called_once_with(_SpiderA)
+
+    def test_project_with_several_spiders_needs_a_name(self):
+        spiders = {'b': _SpiderB, 'a': _SpiderA}
+        with patch.object(run.DependencyInjection, 'load_all_spider', return_value=spiders):
+            command = self.command(NEWSPIDER_MODULE='spiders')
+            with self.assertRaises(UsageError) as caught:
+                command.run([], SimpleNamespace(spargs={}))
+            self.assertIn('a, b', str(caught.exception))
+            command.crawler_process.crawl.assert_not_called()
+
+            command = self.command(NEWSPIDER_MODULE='spiders')
+            command.run(['b'], SimpleNamespace(spargs={}))
+        command.crawler_process.crawl.assert_called_once_with(_SpiderB)
+
+    def test_unknown_spider_name(self):
+        with patch.object(run.DependencyInjection, 'load_all_spider', return_value={'a': _SpiderA}):
+            command = self.command(NEWSPIDER_MODULE='spiders')
+            with self.assertRaises(UsageError):
+                command.run(['zzz'], SimpleNamespace(spargs={}))
+
+    def test_project_without_spiders(self):
+        with patch.object(run.DependencyInjection, 'load_all_spider', return_value={}):
+            command = self.command(NEWSPIDER_MODULE='spiders')
+            with self.assertRaises(UsageError):
+                command.run([], SimpleNamespace(spargs={}))
+
+    def test_outside_a_project(self):
+        command = self.command()
+        with self.assertRaises(UsageError) as caught:
+            command.run([], SimpleNamespace(spargs={}))
+        self.assertIn('No active project', str(caught.exception))
+
+    def test_missing_file(self):
+        command = self.command()
+        with self.assertRaises(UsageError):
+            command.run(['does_not_exist.py'], SimpleNamespace(spargs={}))
+
+    def test_too_many_arguments(self):
+        with self.assertRaises(UsageError):
+            self.command().run(['a', 'b'], SimpleNamespace(spargs={}))
+
+
+class TestCliLoggingOptions(unittest.TestCase):
+    """-L / --logfile / --nolog take effect when the crawler process starts."""
+
+    def setUp(self):
+        # put the shared logger back the way the other tests expect it
+        self.addCleanup(LogFormatter.get_logger, logger, settings=Settings({'LOG_LEVEL': 'CRITICAL'}))
+
+    @staticmethod
+    def options(**kwargs):
+        options = dict(set=[], logfile=None, loglevel=None, nolog=False, pidfile=None,
+                       spargs=[], output=None, overwrite_output=None, output_format=None)
+        options.update(kwargs)
+        return SimpleNamespace(**options)
+
+    def start_process(self, **kwargs):
+        command = run.Command()
+        command.settings = Settings()
+        command.process_options([], self.options(**kwargs))
+        return call_grace_instance('crawler_process', command.settings)
+
+    def test_logfile_logs_to_the_given_file(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            logfile = os.path.join(tmpdir, 'run.log')
+            self.start_process(logfile=logfile, loglevel='CRITICAL')
+            logger.critical('written to the log file')
+            with open(logfile, encoding='utf-8') as f:
+                self.assertIn('written to the log file', f.read())
+            # release the file before the temporary directory goes away
+            LogFormatter.get_logger(logger, settings=Settings({'LOG_LEVEL': 'CRITICAL'}))
+
+    def test_loglevel_filters_the_console_output(self):
+        output = io.StringIO()
+        with patch('sys.stdout', new=output):
+            self.start_process(loglevel='WARNING')
+            logger.info('hidden at WARNING level')
+            logger.warning('shown at WARNING level')
+        self.assertNotIn('hidden', output.getvalue())
+        self.assertIn('shown', output.getvalue())
+
+    def test_nolog_silences_the_console(self):
+        output = io.StringIO()
+        with patch('sys.stdout', new=output):
+            self.start_process(nolog=True)
+            logger.critical('silenced')
+        self.assertEqual(output.getvalue(), '')
+
+
+class TestCommandsAreRegistered(unittest.TestCase):
+
+    def test_new_and_run_are_available(self):
+        from aiofox.cmdline import _get_commands_dict
+        commands = _get_commands_dict(Settings(), inproject=False)
+        self.assertIn('new', commands)
+        self.assertIn('run', commands)
+        self.assertIsInstance(commands['new'], startproject.Command)
+        self.assertIsInstance(commands['run'], run.Command)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -36,12 +36,21 @@ aiofox version     # AIOFOX 0.1.0
 | `tests/test_httpx_handler.py` | `HttpxDownloadHandler` 成功请求、bytes `content=`、代理（str/dict）与异常映射 |
 | `tests/test_adaptive_concurrency.py` | `AdaptiveConcurrencyMiddleware` 耗时统计、动态调并发与上下限保护 |
 | `tests/test_py312_upgrade.py` | Python 3.12 升级、打包元数据、`CoreStats` UTC、`AioHttpDownloadHandler`、`AsyncRedis.aclose`、`cmdline`、`find_spec`、`AIOFOX_*` 环境变量与 `aiofox.cfg` 回归测试 |
+| `tests/test_downloader_slots.py` | 按域名划分的下载 Slot、浏览器 Slot 与页面并发上限、`download_slot` 分组、Slot 延迟、运行期并发调整与请求路由 |
+| `tests/test_dupefilter.py` | 请求指纹、`MemoryDupeFilter`、调度器去重（`dont_filter`、统计、关闭时在途请求回队） |
+| `tests/test_retry_middleware.py` | `RetryMiddleware` 的状态码 / 异常重试、指数退避、`Retry-After` 与放弃规则 |
+| `tests/test_playwright_pool.py` | 用假 Playwright 测试 `BrowserPool` 与 `PlaywrightDownloadHandler`：上下文复用与回收、崩溃重启、会话上下文、资源拦截、等待与错误映射 |
+| `tests/test_feed_export.py` | `Item` / `Field` 校验、JSON Lines / CSV 导出器、`FeedExporter` 与 CLI 导出选项 |
+| `tests/test_cli_commands.py` | `aiofox new`、`aiofox run` 与 `-L` / `--logfile` / `--nolog` 日志选项 |
+| `tests/test_crawl_e2e.py` | 通过真实 `CrawlerProcess` 对本地 HTTP 服务做端到端抓取（去重、重试、导出、自适应并发、普通回调），以及真实浏览器抓取 |
 
 运行全部测试（建议开启 `-W default` 检查弃用警告）：
 
 ```shell
 python -W default -m tests.run_tests
 ```
+
+全套约 80 秒：端到端抓取每个都要等待引擎 5 秒心跳判定空闲。其中两个真实浏览器用例需要 `pip install "aiofox[playwright]" && python -m playwright install chromium`，未安装时自动跳过，其余用例不依赖 Playwright。
 
 运行单个测试文件：
 
@@ -79,6 +88,9 @@ aiofox crawl quotes
 # 3. 切换为 AioHttpDownloadHandler 验证
 AIOFOX_DOWNLOAD_HANDLER="aiofox.core.downloader.handlers.aiohttp.AioHttpDownloadHandler" \
   python -W default example/single_quotes.py
+
+# 4. HTTP 与浏览器混合抓取，并导出 JSON Lines（需 pip install "aiofox[playwright]" 与 chromium）
+aiofox runspider example/hybrid_quotes.py -o quotes.jsonl -L INFO
 ```
 
 ---
@@ -103,8 +115,8 @@ python -m pstats crawl.prof
 ```
 
 - `transferring`：正在网络传输中的请求数
-- `queue`：下载 Slot 排队待发请求数
-- `active`：已进入下载器但尚未进入传输的请求数（达到 `CONCURRENT_REQUESTS` 触发背压）
+- `queue`：各下载 Slot 中排队待发的请求数之和
+- `active`：已进入下载器但尚未完成的请求数（`transferring + queue`，达到 `CONCURRENT_REQUESTS` 触发背压）
 - `ingress`：引擎层面正在流转中的请求总数
 - `scraper-size`：解析器中积压的响应体总字节数（超过 `SCRAPER_SLOT_MAX_ACTIVE_SIZE` 触发背压）
 

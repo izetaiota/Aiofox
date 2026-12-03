@@ -36,8 +36,8 @@ pip install -e .
 | `pip install "aiofox[requests]"` | `requests` | `RequestsDownloadHandler` |
 | `pip install "aiofox[curl_cffi]"` | `curl_cffi` | 使用浏览器 TLS 指纹模拟的 `CurlCffiDownloadHandler` |
 | `pip install "aiofox[rabbitmq]"` | `pika` | 使用 RabbitMQ 队列模块 |
-| `pip install "aiofox[playwright]"` | `playwright` | 预留的 Playwright 浏览器扩展可选依赖 |
-| `pip install "aiofox[all]"` | `cryptography`, `httpx[http2]>=0.23.0`, `curl_cffi`, `pika` | 安装全部 HTTP 后端与消息队列依赖 |
+| `pip install "aiofox[playwright]"` | `playwright` | 渲染 JS 页面的浏览器下载后端（装完还需执行 `playwright install chromium` 下载浏览器内核，见 [Playwright 浏览器渲染](./playwright.md)） |
+| `pip install "aiofox[all]"` | `cryptography`, `httpx[http2]>=0.23.0`, `curl_cffi`, `pika` | 安装全部 HTTP 后端与消息队列依赖（不含 `playwright`，浏览器内核体积较大，按需单独安装） |
 
 ### 1.3 验证安装
 
@@ -59,10 +59,12 @@ Aiofox 安装后会注册命令行入口 `aiofox`（也可通过 `python -m aiof
 | 命令 | 语法 | 需要项目目录 | 说明 |
 |---|---|---|---|
 | `startproject` | `aiofox startproject <project_name> [project_dir]` | 否 | 生成标准 Aiofox 项目脚手架 |
+| `new` | `aiofox new <project_name> [project_dir]` | 否 | `startproject` 的快捷写法 |
 | `genspider` | `aiofox genspider [options] <name>` | 否（项目内写入 `spiders/`） | 根据模板生成爬虫（默认 `basic` 模板） |
 | `onespider` | `aiofox onespider [options] <name>` | 否 | 生成可独立运行的单文件爬虫（默认 `crawl` 模板） |
 | `crawl` | `aiofox crawl [options] <spider>` | **是** | 在项目目录中按 `Spider.name` 启动爬虫 |
 | `runspider` | `aiofox runspider [options] <spider_file>` | 否 | 直接运行单个 `.py` 爬虫文件，无需创建项目 |
+| `run` | `aiofox run [options] [<spider_file> \| <spider>]` | 否 | 传入 `.py` 文件时等同 `runspider`；传入爬虫名时等同 `crawl`；在只有一个爬虫的项目目录中不带参数可直接运行 |
 | `version` | `aiofox version [-v]` | 否 | 打印当前 Aiofox 版本号 |
 
 ### 2.2 常用选项
@@ -78,14 +80,19 @@ Aiofox 安装后会注册命令行入口 `aiofox`（也可通过 `python -m aiof
 | `--profile FILE` | 使用 `cProfile` 采集性能数据并写入 `FILE` |
 | `--pidfile FILE` | 将当前进程 PID 写入 `FILE` |
 
-**爬虫运行命令专属选项（`crawl` / `runspider`）**：
+**爬虫运行命令专属选项（`crawl` / `runspider` / `run`）**：
 
 | 选项 | 说明 |
 |---|---|
 | `-a NAME=VALUE` | 传入 Spider 初始化参数（可重复），注入到 Spider 实例属性中 |
-| `-o FILE`, `--output FILE` | 输出项选项（参数解析已预留） |
-| `-O FILE`, `--overwrite-output FILE` | 覆盖输出选项（参数解析已预留） |
-| `-t FORMAT`, `--output-format FORMAT` | 输出格式选项（参数解析已预留） |
+| `-o FILE`, `--output FILE` | 把通过 Pipeline 的 Item **追加**写入 `FILE`（可重复）。格式按扩展名推断：`.json` / `.jsonl` / `.jl` / `.ndjson` 为 JSON Lines，`.csv` 为 CSV；`-` 表示标准输出 |
+| `-O FILE`, `--overwrite-output FILE` | 同 `-o`，但覆盖已有文件 |
+| `-t FORMAT`, `--output-format FORMAT` | 指定导出格式（`jsonlines` 或 `csv`）；扩展名无法推断或输出到标准输出时必填 |
+
+```shell
+aiofox crawl quotes -o quotes.jsonl -O quotes.csv
+aiofox runspider single_quotes.py -o - -t jsonlines   # 导出到标准输出
+```
 
 **代码生成命令专属选项（`genspider` / `onespider`）**：
 
@@ -216,13 +223,8 @@ class SingleQuotesSpider(Spider):
         ).random
         return request
 
-    async def process_response(self, request, response):
-        if response.status in (404, 503):
-            return request  # 返回 Request 会重新调度重试
-        return response
-
-    async def process_exception(self, request, exc):
-        raise exc
+    # Timeouts, connection errors and 5xx / 429 responses are retried
+    # automatically by the built-in RetryMiddleware (RETRY_* settings).
 
     async def parse(self, response):
         for quote in response.css("div.quote"):
@@ -267,8 +269,8 @@ if __name__ == "__main__":
 除在 `settings.py` 中配置全局中间件和 Pipeline 外，Aiofox 还支持直接在 Spider 类上定义以下同步或异步方法（特别适合单文件脚本）：
 
 - `process_request(self, request)`：在下载器中间件之后、真正发起 HTTP 请求之前执行。返回 `None` 或 `Request` 继续下载，返回 `Response` 直接短路返回。
-- `process_response(self, request, response)`：在下载器中间件 `process_response` 之后执行。返回 `Response` 进入解析，返回 `Request` 重新入队。
-- `process_exception(self, request, exc)`：在下载异常且中间件 `process_exception` 之后执行。
+- `process_response(self, request, response)`：在下载器中间件 `process_response` 之后执行。返回 `Response` 进入解析，返回 `Request` 重新入队——需先设置 `request.dont_filter = True`，否则会被去重过滤器判定为重复而丢弃；若某个中间件已经返回了 `Request`（如内置重试），本钩子不会再被调用。
+- `process_exception(self, request, exc)`：下载抛出异常且**没有**中间件把它转换成 `Response` / `Request` 时执行。超时、连接错误与 429 / 5xx 已由内置 `RetryMiddleware` 处理，一般无需再手动重试。
 - `process_item(self, item)`：在全局 `ITEM_PIPELINES` 处理完 Item 之后执行。
 
 > 注意：`SPIDER_IDLE` 默认配置在 `default_settings.py` 中为 `False`（队列空闲即自动关闭爬虫）；但在 `Spider.spider_idle()` 中若未显式设置或设为 `True`，会抛出 `DontCloseSpider` 使爬虫常驻等待（常用于 Redis 分布式消费模式）。
@@ -283,7 +285,7 @@ if __name__ == "__main__":
 
 - **`Request(url, callback=None, method='GET', headers=None, body=None, json=None, cookies=None, meta=None, encoding='utf-8', priority=0, dont_filter=False, errback=None, flags=None, cb_kwargs=None)`**
   - `priority`：整数优先级，数值越大在 Redis 优先级队列中越先被取出（内部按 `-priority` 存入 ZSET）。
-  - `meta`：字典，用于传递请求上下文、代理（`proxy`）、TLS 指纹开关（`TLS_CIPHERS`）等参数。
+  - `meta`：字典，用于传递请求上下文：代理（`proxy`）、TLS 指纹开关（`TLS_CIPHERS`）、浏览器渲染开关（`playwright`，见 [Playwright 浏览器渲染](./playwright.md)）、浏览器会话隔离（`session_id`）、下载 Slot 分组键（`download_slot`）、关闭重试（`dont_retry`）等。
   - `cb_kwargs`：额外关键字参数字典，会解包传入 `callback(response, **cb_kwargs)`。
   - `copy()` / `replace(**kwargs)`：复制或基于当前请求构造新请求。
 - **`FormRequest(url, formdata={...}, ...)`**：当传入 `formdata` 且未指定 `method` 时自动设为 `POST`，并设置 `Content-Type: application/x-www-form-urlencoded`。
@@ -354,6 +356,7 @@ req = Request(**kwargs)
 | 路径 | 说明 |
 |---|---|
 | `example/single_quotes.py` | 单文件爬虫完整示例：展示 `anti_header` 请求头、分页跟进与 Spider 级钩子 |
+| `example/hybrid_quotes.py` | HTTP 与浏览器混合抓取：列表页走 HTTP、详情页走 Playwright 渲染，带会话隔离与 JSONL 导出（见 [Playwright 浏览器渲染](./playwright.md)） |
 | `example/project_quotes/` | 标准项目模式完整示例（含 `aiofox.cfg`、`settings.py`、`spiders/quotes.py`、`start.py`） |
 | `cegex/baidu.py` | 切换 `RequestsDownloadHandler` 与 `TLS_CIPHERS` 的演示脚本 |
 | `cegex/httpbin.py` | 异步解析 JSON（`await response.json`）与并发控制示例 |

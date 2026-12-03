@@ -24,6 +24,16 @@ Aiofox 内置 5 种下载器后端，均位于 `aiofox/core/downloader/handlers/
   - 在 `HttpxDownloadHandler` 中也支持字典格式（如 `{"http://": "http://...", "https://": "http://..."}`），会自动转换为 `httpx.AsyncHTTPTransport` 挂载到 `mounts`。
 - `request.meta["TLS_CIPHERS"]`：布尔值，为 `True` 时仅为当前请求启用随机 TLS 加密套件（或在 `CurlCffiDownloadHandler` 中随机选择内置浏览器 `impersonate` 指纹）。
 - `request.meta["allow_redirects"]`：在 `RequestsDownloadHandler` 中控制是否允许重定向（默认 `True`）。
+- `request.meta["playwright"]`：为 `True` 时该请求改走 Playwright 浏览器渲染（见 [1.3 节](#13-playwright-浏览器处理器按请求自动路由)）。
+- `request.meta["playwright_block_resources"]`：覆盖浏览器模式下拦截的资源类型（`False` 不拦截，列表指定类型），仅对浏览器请求生效。
+- `request.meta["playwright_wait_until"]` / `request.meta["playwright_wait_for"]`：浏览器请求的导航停止条件（`load` / `domcontentloaded` / `networkidle` / `commit`）与需要等待出现的 CSS 选择器，用于在 `load` 之后才渲染完成的页面。
+- `request.meta["session_id"]`：为 `True`/字符串时把浏览器请求绑定到独立的浏览器上下文（独立 Cookie 与存储），仅对浏览器请求生效。
+- `request.meta["download_slot"]`：自定义下载 Slot 的分组键（默认按主机名划分），让不同主机共用同一个并发 / 延迟额度。
+- `request.meta["dont_retry"]`：为 `True` 时关闭内置重试；`retry_times` 由 `RetryMiddleware` 维护，记录当前请求已重试的次数。
+
+### 1.3 Playwright 浏览器处理器（按请求自动路由）
+
+除上表 5 种 HTTP 后端外，`aiofox.core.downloader.handlers.playwright.PlaywrightDownloadHandler` 负责 JS 渲染页面。它**不通过 `DOWNLOAD_HANDLER` 选择**：`Downloader` 在发送每个请求前检查 `meta["playwright"]`，为真时路由到浏览器处理器，否则交给 HTTP 后端。浏览器处理器与其浏览器池在第一个浏览器请求出现时才创建，未使用时没有任何开销。完整说明见 [Playwright 浏览器渲染](./playwright.md)。
 
 ---
 
@@ -71,6 +81,18 @@ if method:
     queue.finish(method)
 ```
 
+### 2.4 请求去重过滤（DupeFilter）
+
+`MemoryScheduler` 与 `RedisScheduler` 在入队前都会调用 `DUPEFILTER_CLASS` 指定的去重过滤器（默认 `aiofox.dupefilters.MemoryDupeFilter`）：
+
+- **指纹算法**：`request_fingerprint()` 对「HTTP 方法 + 规范化 URL（查询参数排序、去掉 fragment）+ 请求体（`json` / `body`）」计算 SHA1，请求头、Cookie 与 `meta` 不参与。
+- **跳过去重**：`Request.dont_filter = True` 的请求直接入队；内置 `RetryMiddleware` 产生的重试请求自动带该标记。
+- **被过滤的请求**：`enqueue_request()` 返回 `False`，引擎发送 `request_dropped` 信号，统计项 `dupefilter/filtered` 加 1，并按 `DUPEFILTER_DEBUG` / `DUPEFILTER_LOGCOUNT` 输出 DEBUG 日志。
+- **关闭去重**：`DUPEFILTER_CLASS = None`。
+- **自定义过滤器**：继承 `aiofox.dupefilters.BaseDupeFilter` 并实现 `request_seen(request) -> bool`（返回 `True` 表示重复），可选实现 `open()` / `close(reason)` / `log(request, spider)`。
+
+> 指纹集合保存在过滤器实例所在的进程内：使用 `RedisScheduler` 多机部署时，各进程只知道自己调度过的请求（跨进程共享的 `RedisDupeFilter` 属于后续路线图）。
+
 ---
 
 ## 3. 下载器中间件（Downloader Middlewares）
@@ -86,10 +108,13 @@ if method:
   - 抛出异常（含 `IgnoreRequest`）：进入 `process_exception` 链。
 - `process_response(self, request, response, spider)`：**按权重从大到小**执行。
   - 返回 `Response`：继续传递给前一个中间件，最终送往 `Scraper`。
-  - 返回 `Request`：停止后续 `process_response`，将请求重新送回调度器。
+  - 返回 `Request`：停止后续 `process_response`，将请求重新送回调度器。**调度器会对其做去重**：重新调度一个已抓取过的请求必须设置 `dont_filter = True`。中间件一旦返回 `Request`，Spider 上的 `process_response` 钩子不会再被调用。
 - `process_exception(self, request, exception, spider)`：**按权重从大到小**执行。
   - 返回 `None`：继续调用下一个 `process_exception`。
-  - 返回 `Response` 或 `Request`：中止异常传递链，转由引擎按响应或重新调度处理。
+  - 返回 `Response` 或 `Request`：中止异常传递链，转由引擎按响应或重新调度处理；此时 Spider 上的 `process_exception` 钩子不会再被调用。
+  - 全部中间件都未处理时，异常继续交给 Spider 的 `process_exception` 钩子（若定义），否则作为下载失败记录日志。
+
+> 浏览器请求（`meta["playwright"] = True`）与 HTTP 请求走**同一条**下载中间件链：重试、统计、自适应并发对两者同样生效。
 
 ### 3.2 自定义中间件示例
 
@@ -108,11 +133,6 @@ class CustomHeaderMiddleware:
         request.headers["X-Custom-Source"] = spider.name
         return None
 
-    async def process_response(self, request, response, spider):
-        if response.status == 429:
-            return request.copy()
-        return response
-
     def spider_opened(self, spider):
         spider.logger.info("CustomHeaderMiddleware ready for %s" % spider.name)
 ```
@@ -127,10 +147,23 @@ DOWNLOADER_MIDDLEWARES = {
 }
 ```
 
+需要在中间件里自行重新调度请求时（例如把请求改写后重新入队），记得设置 `dont_filter`，否则会被去重过滤器丢弃：
+
+```python
+async def process_response(self, request, response, spider):
+    if response.status == 403:  # 429 / 5xx / 超时已由内置 RetryMiddleware 处理
+        retry = request.copy()
+        retry.dont_filter = True
+        retry.meta["retry_times"] = request.meta.get("retry_times", 0) + 1
+        return retry
+    return response
+```
+
 ### 3.3 内置下载器中间件
 
-1. **`AdaptiveConcurrencyMiddleware`（权重 500）**：当 `ADAPTIVE_CONCURRENCY_ENABLED = True` 时，记录请求耗时滑动窗口，周期性按 `target_response_time / avg_response_time` 在 `[MIN, MAX]` 之间动态更新 `CONCURRENT_REQUESTS`。
-2. **`DownloaderStats`（权重 850）**：受 `DOWNLOADER_STATS` 控制，统计请求数、各 HTTP 方法计数、请求/响应字节数及各状态码数量。
+1. **`AdaptiveConcurrencyMiddleware`（权重 500）**：当 `ADAPTIVE_CONCURRENCY_ENABLED = True` 时，记录请求耗时滑动窗口，周期性按 `target_response_time / avg_response_time` 在 `[MIN, MAX]` 之间计算并发数，并通过 `Downloader.set_total_concurrency()` 直接作用于运行中的下载器（全局上限与各 Slot 并发同时调整，不修改已冻结的 `Settings`）。
+2. **`RetryMiddleware`（权重 550，`aiofox.libs.downloadermiddlewares.retry`）**：响应状态码在 `RETRY_HTTP_CODES` 内，或下载抛出超时 / 连接类异常时，按指数退避（`RETRY_BACKOFF_BASE × 2^(n-1)`，上限 `RETRY_BACKOFF_MAX`）重试，最多 `RETRY_TIMES` 次；429 / 503 响应会遵循 `Retry-After`（不超过 `RETRY_MAX_AFTER`）。统计项：`retry/count`、`retry/max_reached`、`retry/status_code_count/<code>`、`retry/exception_type_count/<module.Exception>`。受 `RETRY_ENABLED` 控制。
+3. **`DownloaderStats`（权重 850）**：受 `DOWNLOADER_STATS` 控制，统计请求数、各 HTTP 方法计数、请求/响应字节数及各状态码数量。
 
 ---
 
@@ -164,6 +197,30 @@ ITEM_PIPELINES = {
 }
 ```
 
+Pipeline 的处理结果：
+
+- 正常返回 `item`：继续交给下一个 Pipeline，全部通过后触发 `item_scraped`，并交给 `FeedExporter` 导出（见 [5.1 节](#51-内置扩展)）。
+- 抛出 `DropItem`：记录 DEBUG 日志并触发 `item_dropped`，**不会**被导出。
+- 抛出其他异常：触发 `item_error`，该 Item 同样不会被导出，爬虫继续运行。
+
+### 4.1 `Item` 数据模型与字段校验
+
+Spider 也可以 `yield` 一个 `aiofox.item.Item` 子类的实例，用来声明字段、类型与默认值：
+
+```python
+from aiofox.item import Field, Item
+
+
+class QuoteItem(Item):
+    text = Field(py_type=str, required=True)
+    author = Field(py_type=str, default="anonymous")
+    tags = Field(py_type=list, default=list)
+```
+
+- 未声明的键无法赋值（`KeyError`），与 `py_type` 不匹配的非 `None` 值会被拒绝（`TypeError`）；`default` 为可调用对象时每个 Item 各调用一次，否则深拷贝一份。
+- `item.validate()` 检查必填字段（`required=True`）是否为 `None`、字段类型是否匹配、是否混入未声明的键，有问题时抛出 `aiofox.exceptions.ItemValidationError`。
+- `ItemPipelineManager` 在调用第一个 Pipeline 之前会对带 `validate()` 方法的 Item 自动执行校验，校验失败的 Item 按 Pipeline 异常处理（触发 `item_error`，不导出），无需在每个 Pipeline 里重复校验。普通 `dict` 不受影响。
+
 ---
 
 ## 5. 扩展（Extensions）与信号系统（Signals）
@@ -172,6 +229,7 @@ ITEM_PIPELINES = {
 
 - **`CoreStats`**（`aiofox.libs.extensions.corestats.CoreStats`）：监听 `spider_opened` / `spider_closed` / `item_scraped` / `item_dropped` / `response_received`，自动记录 UTC 起止时间（`datetime.now(timezone.utc)`）、耗时、抓取数、丢弃原因分布等统计。
 - **`LogStats`**（`aiofox.libs.extensions.logstats.LogStats`）：每隔 `LOGSTATS_INTERVAL` 秒输出一次当前爬取速率（pages/min 与 items/min）。
+- **`FeedExporter`**（`aiofox.libs.extensions.feedexport.FeedExporter`）：监听 `item_scraped`，把通过 Pipeline 的 Item 写入 `FEEDS` 配置的导出目标（JSON Lines / CSV，本地文件或标准输出）。CLI 的 `-o` / `-O` / `-t` 会写入同一配置；每个成功写入的 Item 计入统计项 `feedexport/success_count/<uri>`。受 `FEED_ENABLED` 控制，配置项见[配置手册 §2.12](./settings.md)。
 
 ### 5.2 全局信号一览（`aiofox/signals.py`）
 
@@ -186,7 +244,7 @@ ITEM_PIPELINES = {
 | `spider_closed` | Spider 关闭时（携带 `spider`, `reason`） |
 | `spider_error` | Spider 回调抛出未捕获异常时（携带 `failure`, `response`, `spider`） |
 | `request_scheduled` | 请求入队时 |
-| `request_dropped` | 请求被丢弃时 |
+| `request_dropped` | 请求被丢弃时（如被去重过滤器判定为重复，携带 `request`, `spider`） |
 | `request_reached_downloader` | 请求进入下载器时 |
 | `request_left_downloader` | 请求离开下载器时 |
 | `response_received` | 收到响应进入引擎时（携带 `response`, `request`, `spider`） |
@@ -207,6 +265,7 @@ ITEM_PIPELINES = {
 | `StopDownload(fail=True)` | 主动中止响应体下载 |
 | `IgnoreRequest` | 中间件主动忽略请求，不计为下载错误日志 |
 | `DropItem` | Pipeline 主动丢弃某个 Item |
+| `ItemValidationError` | `Item.validate()` 发现必填字段缺失时抛出 |
 | `DontCloseSpider` | 在 `spider_idle` 信号处理函数中抛出，阻止引擎自动关闭爬虫 |
 | `CloseSpider(reason='cancelled')` | 在 Spider 回调中抛出以主动结束当前爬虫 |
 | `NotConfigured` | 组件/扩展在 `from_crawler` 中抛出表示当前配置下不启用自身 |

@@ -1,3 +1,4 @@
+import os
 import sys
 import socket
 import unicodedata
@@ -57,6 +58,24 @@ def _strip_level_icon(formatter: str) -> str:
     return formatter.replace("{level.icon} ", "").replace("{level.icon}", "")
 
 
+def _log_file_path(settings):
+    """Path of the log file, or ``None`` when logs are not written to a file.
+
+    ``LOG_FILE`` is a flag. For convenience a path assigned to it is used as
+    the file name instead of ``LOG_FILENAME``.
+    """
+    value = settings.get("LOG_FILE", False)
+    if isinstance(value, (str, os.PathLike)):
+        value = os.fspath(value).strip()
+        if value.lower() in ("false", "0", "no", "off", ""):
+            return None
+        if value.lower() not in ("true", "1", "yes", "on"):
+            return value
+    elif not value:
+        return None
+    return settings.get("LOG_FILENAME", f"{settings.get('BOT_NAME', 'aiofox')}.log")
+
+
 def set_log_config(formatter: str, settings):
     use_console_icon = _get_bool_setting(settings, "LOG_ICON", True) and _supports_unicode_icons(sys.stdout)
     console_formatter = formatter if use_console_icon else _strip_level_icon(formatter)
@@ -81,11 +100,12 @@ def set_log_config(formatter: str, settings):
             ]
         }
     }
-    if settings.get('LOG_FILE', False):
+    log_file = _log_file_path(settings)
+    if log_file:
         use_file_icon = _get_bool_setting(settings, "LOG_FILE_ICON", False)
         file_formatter = formatter if use_file_icon else _strip_level_icon(formatter)
         _log_config['default']['handlers'].append({
-            "sink": settings.get('LOG_FILENAME', __file__),
+            "sink": log_file,
             "format": file_formatter,
             "level": settings.get('LOG_LEVEL', "DEBUG"),
             "rotation": settings.get("LOG_ROTATION", '1 week'),
