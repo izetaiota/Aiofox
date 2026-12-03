@@ -64,9 +64,9 @@ rabbitmq = ["pika"]
 playwright = ["playwright"]
 
 [project.urls]
-Homepage = "https://github.com/izetaiota/aiofox"
-Repository = "https://github.com/izetaiota/aiofox"
-Issues = "https://github.com/izetaiota/aiofox/issues"
+Homepage = "https://github.com/izetaiota/Aiofox"
+Repository = "https://github.com/izetaiota/Aiofox"
+Issues = "https://github.com/izetaiota/Aiofox/issues"
 
 [project.scripts]
 aiofox = "aiofox.cmdline:execute"

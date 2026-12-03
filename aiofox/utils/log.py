@@ -1,5 +1,6 @@
 import sys
 import socket
+import unicodedata
 import warnings
 import aiofox
 
@@ -10,13 +11,62 @@ from aiofox.exceptions import AiofoxDeprecationWarning
 from aiofox.utils.tools import get_project_settings
 
 
+DEFAULT_LOG_LEVELS = [
+    dict(name="TRACE",    icon="🔍", color="<cyan><bold>"),
+    dict(name="DEBUG",    icon="🐞", color="<blue><bold>"),
+    dict(name="INFO",     icon="💡", color="<bold>"),
+    dict(name="SUCCESS",  icon="✅", color="<green><bold>"),
+    dict(name="WARNING",  icon="⚠️", color="<yellow><bold>"),
+    dict(name="ERROR",    icon="❌", color="<red><bold>"),
+    dict(name="CRITICAL", icon="🔥", color="<RED><bold>"),
+]
+
+
+def _get_bool_setting(settings, key: str, default: bool) -> bool:
+    if hasattr(settings, "getbool"):
+        return settings.getbool(key, default)
+    return bool(settings.get(key, default))
+
+
+def _supports_unicode_icons(stream=None) -> bool:
+    stream = sys.stdout if stream is None else stream
+    encoding = getattr(stream, "encoding", None) or ""
+    if not encoding:
+        return False
+    try:
+        "".join(level["icon"] for level in DEFAULT_LOG_LEVELS).encode(encoding)
+        return True
+    except (LookupError, UnicodeEncodeError):
+        return False
+
+
+def _normalize_level_icon(icon: str) -> str:
+    """Pad narrow-base VS16 emoji (e.g. '⚠️') on Windows so terminals that
+    advance 1 cell for a 2-cell glyph don't crowd or overlap the next token."""
+    if (
+        sys.platform == "win32"
+        and len(icon) >= 2
+        and icon.endswith("\ufe0f")
+        and unicodedata.east_asian_width(icon[0]) != "W"
+    ):
+        return icon + " "
+    return icon
+
+
+def _strip_level_icon(formatter: str) -> str:
+    return formatter.replace("{level.icon} ", "").replace("{level.icon}", "")
+
+
 def set_log_config(formatter: str, settings):
+    use_console_icon = _get_bool_setting(settings, "LOG_ICON", True) and _supports_unicode_icons(sys.stdout)
+    console_formatter = formatter if use_console_icon else _strip_level_icon(formatter)
+
     _log_config = {
         "default": {
             "handlers": [
                 {
                     "sink": sys.stdout,
-                    "format": formatter,
+                    "format": console_formatter,
                     "level": settings.get('LOG_LEVEL', "TRACE")
                 }
             ],
@@ -26,20 +76,17 @@ def set_log_config(formatter: str, settings):
                 'type': 'None'
             },
             "levels": [
-                dict(name="TRACE", icon="✏️", color="<cyan><bold>"),
-                dict(name="DEBUG", icon="❄️", color="<blue><bold>"),
-                dict(name="INFO", icon="♻️", color="<bold>"),
-                dict(name="SUCCESS", icon="✔️", color="<green><bold>"),
-                dict(name="WARNING", icon="⚠️", color="<yellow><bold>"),
-                dict(name="ERROR", icon="❌️", color="<red><bold>"),
-                dict(name="CRITICAL", icon="☠️", color="<RED><bold>"),
+                {**level, "icon": _normalize_level_icon(level["icon"])}
+                for level in DEFAULT_LOG_LEVELS
             ]
         }
     }
     if settings.get('LOG_FILE', False):
+        use_file_icon = _get_bool_setting(settings, "LOG_FILE_ICON", False)
+        file_formatter = formatter if use_file_icon else _strip_level_icon(formatter)
         _log_config['default']['handlers'].append({
             "sink": settings.get('LOG_FILENAME', __file__),
-            "format": formatter,
+            "format": file_formatter,
             "level": settings.get('LOG_LEVEL', "DEBUG"),
             "rotation": settings.get("LOG_ROTATION", '1 week'),
             "retention": settings.get("LOG_RETENTION", '30 days'),
@@ -51,26 +98,26 @@ def set_log_config(formatter: str, settings):
 class LogFormatter:
     simple_formatter = '<green>{time:YYYY-MM-DD HH:mm:ss}</green> ' \
                        '[<cyan>{name}</cyan>] ' \
-                       '<level>{level.icon}{level}</level>: ' \
-                       '<level>{message}</level> '
+                       '<level>{level.icon} {level: <8}</level>: ' \
+                       '<level>{message}</level>'
 
     default_formatter = '<green>{time:YYYY-MM-DD HH:mm:ss,SSS}</green> | ' \
                         '[<cyan>{extra[log_name]}</cyan>] <cyan>{module}</cyan>:<cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> | ' \
                         '<red>{extra[host]}</red> | ' \
-                        '<level>{level.icon}{level: <5}</level> | ' \
+                        '<level>{level.icon} {level: <8}</level> | ' \
                         '<level>{level.no}</level> | ' \
                         '<level>{extra[type]}</level> | ' \
-                        '<level>{message}</level> '
+                        '<level>{message}</level>'
 
     kafka_formatter = '{time:YYYY-MM-DD HH:mm:ss,SSS}| ' \
                       '[{extra[log_name]}] {module}:{name}:{function}:{line} | ' \
                       '{extra[host]} | ' \
                       '{process} | ' \
                       '{thread} | ' \
-                      '{level: <5} | ' \
+                      '{level: <8} | ' \
                       '{level.no} | ' \
                       '{extra[type]}| ' \
-                      '{message} '
+                      '{message}'
 
     @classmethod
     def setter_log_handler(cls, log, callback=None):
@@ -78,8 +125,8 @@ class LogFormatter:
         log.add(callback, format=cls.kafka_formatter)
 
     @classmethod
-    def get_logger(cls, log, name=None):
-        settings = get_project_settings()
+    def get_logger(cls, log, name=None, settings=None):
+        settings = get_project_settings() if settings is None else settings
         log_config = set_log_config(cls.simple_formatter, settings)
         config = log_config.pop('default', {})
         if name:

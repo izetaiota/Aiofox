@@ -1,4 +1,4 @@
-from asyncio import iscoroutinefunction
+from inspect import iscoroutinefunction
 
 from aiofox.exceptions import _InvalidOutput
 from aiofox.utils.common import build_component_list

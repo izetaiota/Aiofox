@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 245" width="1120" height="245" role="img" aria-label="AIOFOX - Hybrid HTTP &amp; Playwright Scraping Framework">
+  <defs>
+    <!-- Exact 5-stop vertical orange-to-red gradient matching reference -->
+    <linearGradient id="aiofoxGrad" x1="0" y1="24" x2="0" y2="173" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fbac19"/>
+      <stop offset="25%" stop-color="#f88523"/>
+      <stop offset="50%" stop-color="#f85922"/>
+      <stop offset="75%" stop-color="#f73422"/>
+      <stop offset="100%" stop-color="#fc171b"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Clean flat white background (watermark removed) -->
+  <rect width="1120" height="245" fill="#ffffff"/>
+
+  <!-- AIOFOX Custom Italic Tech Wordmark (all glyphs in global space for seamless gradient) -->
+  <g fill="url(#aiofoxGrad)">
+    <!-- A -->
+    <path d="M 32 173 L 158 31 C 162.5 26 167 24 174 24 L 214 24 C 223 24 227.5 28 230 36 L 269.5 168 C 270.5 171.5 268.5 173 265 173 L 112 173 L 143 140 L 216 140 L 192 62 L 91 173 Z"/>
+
+    <!-- I -->
+    <path d="M 309 24 L 366 24 L 320 173 L 277 173 L 319 36 Z"/>
+
+    <!-- O (first) -->
+    <path fill-rule="evenodd" d="M 424.5 24 L 517.0 24 C 545.7 24 563.7 41.0 557.3 62 L 534.1 137 C 528.0 156.9 506.9 173 487.0 173 L 378.5 173 C 354.2 173 339.5 156.9 345.6 137 L 368.8 62 C 375.2 41.0 400.2 24 424.5 24 Z M 432.0 58 L 497.0 58 C 507.5 58 513.6 65.6 510.8 75 L 495.9 123 C 493.0 132.4 482.2 140 471.7 140 L 406.7 140 C 396.2 140 390.0 132.4 392.9 123 L 407.8 75 C 410.6 65.6 421.5 58 432.0 58 Z"/>
+
+    <!-- F -->
+    <path d="M 537.0 173 L 571.3 62 C 577.7 41.0 601.8 24 625.0 24 L 736.5 24 L 729.1 48 C 727.4 53.5 721.5 58 716.0 58 L 635.5 58 C 625.3 58 614.6 65.6 611.8 75 L 608.7 85 L 712.7 85 L 702.8 117 L 598.8 117 L 581.5 173 Z"/>
+
+    <!-- O (second) -->
+    <path fill-rule="evenodd" d="M 795.5 24 L 881.0 24 C 911.4 24 930.7 41.0 924.3 62 L 901.1 137 C 895.0 156.9 874.3 173 855.0 173 L 747.5 173 C 723.2 173 708.5 156.9 714.6 137 L 737.8 62 C 744.2 41.0 770.1 24 795.5 24 Z M 800.5 58 L 865.0 58 C 875.5 58 881.6 65.6 878.8 75 L 863.9 123 C 861.0 132.4 850.2 140 839.7 140 L 775.2 140 C 764.7 140 758.5 132.4 761.4 123 L 776.3 75 C 779.1 65.6 790.0 58 800.5 58 Z"/>
+
+    <!-- X -->
+    <path d="M 926 24 L 980 24 L 1011 65 L 1054 24 L 1109 24 L 1035 95 L 1093 173 L 1037 173 L 1001 124 L 950 173 L 894 173 L 976 94 Z"/>
+  </g>
+
+  <!-- Subtitle: clean upright sans-serif in deep burnt orange, flush with wordmark -->
+  <text x="33" y="225.5"
+        font-family="'Segoe UI', 'Inter', 'Helvetica Neue', Arial, sans-serif"
+        font-size="40"
+        font-weight="400"
+        textLength="1070"
+        lengthAdjust="spacing"
+        fill="#c84e09">HYBRID HTTP &amp; PLAYWRIGHT SCRAPING FRAMEWORK</text>
+</svg>

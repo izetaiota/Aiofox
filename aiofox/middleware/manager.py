@@ -1,6 +1,6 @@
 import pprint
 
-from asyncio import iscoroutinefunction
+from inspect import iscoroutinefunction
 from collections import defaultdict, deque
 
 from aiofox.exceptions import NotConfigured
