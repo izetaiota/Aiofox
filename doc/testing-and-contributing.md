@@ -35,7 +35,8 @@ aiofox version     # AIOFOX 0.2.0
 | `tests/test_engine_memory_management.py` | `ExecutionEngine.heart_beat` 定期 GC 与异常处理 |
 | `tests/test_engine_task_beat.py` | `ExecutionEngine.task_beat` 批量拉取、活跃/空闲节拍与背压 |
 | `tests/test_engine_request_tracking.py` | 引擎把请求记为「在途」直到结果被处理完（持久化调度器据此在关闭时归还未完成请求）、调度器 `release` 与解析器输出处理 |
-| `tests/test_httpx_handler.py` | `HttpxDownloadHandler` 成功请求、bytes `content=`、代理（str/dict）与异常映射 |
+| `tests/test_httpx_handler.py` | 用替身替换 httpx：`HttpxDownloadHandler` 发出的请求参数（请求体、Cookie、重定向）、按代理与加密套件借出和收回客户端（在途各占一个、空闲上限、代理数上限）、异常映射与 `close()` |
+| `tests/test_handler_connections.py` | 四个 HTTP 处理器对本地服务的连接计数（12 个请求只占 1 个连接，并发时在途各占一个）、`DOWNLOAD_KEEP_ALIVE = False`、请求级 Cookie 不串到下一个请求、库自己跟随重定向时的 Cookie、`DOWNLOAD_TLS_VERIFY` 与 `close()` |
 | `tests/test_adaptive_concurrency.py` | `AdaptiveConcurrencyMiddleware` 耗时统计、动态调并发与上下限保护 |
 | `tests/test_py312_upgrade.py` | Python 3.12 升级、打包元数据、`CoreStats` UTC、`AioHttpDownloadHandler`、`AsyncRedis.aclose`、`cmdline`、`find_spec`、`AIOFOX_*` 环境变量与 `aiofox.cfg` 回归测试 |
 | `tests/test_downloader_slots.py` | 按域名划分的下载 Slot、浏览器 Slot 与页面并发上限、`download_slot` 分组、Slot 延迟、运行期并发调整、请求路由与 `DOWNLOAD_HANDLER` 设置（含无项目环境） |

@@ -124,7 +124,7 @@ Scrapy 的 Item / ItemLoader、校验、清洗、多条 Pipeline 链（入库、
 | Cloudflare / 人机验证识别 | ❌ 无 | **只做检测与分流，不内置破解验证** |
 | 错误分类：封禁、验证码、网络波动、页面结构变更 | 🟡 只有基础异常类型（`TimeoutError`、`ConnectionError`、`DownloadError`、`IgnoreRequest`） | 封禁 / 验证码 / 波动 / 结构变更分类 |
 | 监控指标：成功率、失败率、每个域名耗时、代理错误统计 | 🟡 `CoreStats` + `LogStats` + 内存 Stats：请求 / 响应计数、状态码分布、item 数、总耗时；没有按域名的统计，也没有代理错误统计 | 按域名指标、代理统计、Prometheus 指标 |
-| 会话保持 | 🟡 部分实现（v0.1.x）：浏览器侧 `session_id` 独立上下文已实现；HTTP 侧无会话池，也不支持代理 / 指纹绑定。基线 `a367b42`：❌ 无会话池；httpx 后端每请求新建客户端（无连接复用），aiohttp 后端开启 `REQUESTS_SESSION_STATS` 后全局共享一个会话 | HTTP 会话隔离池：独立 Cookie、指纹、代理绑定；浏览器会话持久化（`storage_state`） |
+| 会话保持 | 🟡 部分实现（v0.3.x）：浏览器侧 `session_id` 独立上下文已实现；HTTP 侧默认复用连接（`DOWNLOAD_KEEP_ALIVE`，Cookie 不跨请求保留，`CookiesMiddleware` 负责跨请求携带），但没有会话池，也不支持代理 / 指纹与会话的绑定。基线 `a367b42`：❌ 无会话池；httpx 后端每请求新建客户端（无连接复用），aiohttp 后端开启 `REQUESTS_SESSION_STATS` 后全局共享一个会话 | HTTP 会话隔离池：独立 Cookie、指纹、代理绑定；浏览器会话持久化（`storage_state`） |
 
 ---
 

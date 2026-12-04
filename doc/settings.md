@@ -84,8 +84,9 @@ Aiofox 使用带优先级的 `Settings` 对象，数值越高优先级越高：
 | 配置项 | 默认值 | 说明 |
 |---|---|---|
 | `DOWNLOAD_HANDLER` | `"aiofox.core.downloader.handlers.httpx.HttpxDownloadHandler"` | HTTP 下载后端类路径，详见 [核心组件指南](./components.md) |
-| `REQUESTS_SESSION_STATS` | `False` | 仅对 `AioHttpDownloadHandler` 生效：`True` 时复用持久 `ClientSession`，`False` 时每次请求独立 Session |
-| `TLS_CIPHERS` | `False` | 为 `True` 时启用随机 TLS 加密套件（`anti_useragent.utils.cipers.generate_cipher`）或 `curl_cffi` 浏览器指纹模拟 |
+| `DOWNLOAD_KEEP_ALIVE` | `True` | httpx / aiohttp / requests / curl_cffi 处理器在请求之间复用连接，到爬虫结束时才关闭；`False` 时每个请求新建并随即关闭。请求头、请求体、Cookie、超时、重定向仍按请求传递，详见[核心组件指南 1.2 节](./components.md) |
+| `DOWNLOAD_TLS_VERIFY` | `True` | 是否校验 HTTPS 证书，对 httpx / aiohttp / requests / curl_cffi 处理器生效。`False` 时跳过校验，并在首次请求前记一条 WARNING；对浏览器请求不生效 |
+| `TLS_CIPHERS` | `False` | 为 `True` 时启用随机 TLS 加密套件（`anti_useragent.utils.cipers.generate_cipher`）或 `curl_cffi` 浏览器指纹模拟；httpx / aiohttp 处理器开启后按 4 个加密套件各留一组客户端，请求随机选一组 |
 
 ### 2.6 调度器与分布式队列配置
 

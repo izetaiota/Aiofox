@@ -22,6 +22,8 @@ ADAPTIVE_CONCURRENCY_ADJUSTMENT_INTERVAL = 10  # seconds
 DOWNLOAD_DELAY = 0
 DOWNLOAD_TIMEOUT = 20
 RANDOMIZE_DOWNLOAD_DELAY = True
+DOWNLOAD_KEEP_ALIVE = True  # the HTTP handlers keep their connections open between requests
+DOWNLOAD_TLS_VERIFY = True  # verify TLS certificates; False for the ones that cannot be verified
 
 # Retry settings
 RETRY_ENABLED = True
@@ -75,7 +77,6 @@ DOWNLOAD_HANDLER = "aiofox.core.downloader.handlers.httpx.HttpxDownloadHandler"
 # DOWNLOAD_HANDLER = "aiofox.core.downloader.handlers.requests.RequestsDownloadHandler"
 # SCHEDULER = "aiofox.core.scheduler.redis.RedisScheduler"
 SCHEDULER = "aiofox.core.scheduler.memory.MemoryScheduler"
-REQUESTS_SESSION_STATS = False
 
 SPIDER_IDLE = False
 

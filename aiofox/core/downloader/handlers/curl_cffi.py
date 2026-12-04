@@ -1,15 +1,13 @@
 from __future__ import annotations
 
-import asyncio
 import random
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from curl_cffi.requests import AsyncSession
 
-from anti_header import Headers
-
 from aiofox.core.downloader.handlers._errors import raise_download_error
+from aiofox.core.downloader.handlers._utils import request_headers
 
 if TYPE_CHECKING:
     from aiofox.crawler import Crawler
@@ -19,6 +17,13 @@ if TYPE_CHECKING:
 
 
 class CurlCffiDownloadHandler:
+    """Downloads with curl_cffi, keeping the connections open between requests.
+
+    One session serves the whole crawl (``DOWNLOAD_KEEP_ALIVE = False`` gives
+    every request a session of its own); everything else goes with the request,
+    the proxy, the browser to impersonate and the cookies included, of which
+    the session keeps none.
+    """
 
     logger: Any
     di: Any
@@ -26,7 +31,11 @@ class CurlCffiDownloadHandler:
     def __init__(self, settings: Settings, crawler: Crawler) -> None:
         self.settings = settings
         self.crawler = crawler
-        self.context = None
+        self.keep_alive = settings.getbool('DOWNLOAD_KEEP_ALIVE')
+        self.verify = settings.getbool('DOWNLOAD_TLS_VERIFY')
+        self._warned_no_verify = False
+        # made on the first request, inside the running loop
+        self._session: AsyncSession | None = None
         self.browsers = [
             "chrome99",
             "chrome100",
@@ -58,17 +67,20 @@ class CurlCffiDownloadHandler:
         return cls.from_settings(crawler.settings, crawler)
 
     async def download_request(self, request: Request, spider: Spider) -> TextResponse:
-        headers = request.headers
-        if isinstance(headers, Headers):
-            headers = headers.to_unicode_dict()
-        session_kwargs = {
+        if not self.verify and not self._warned_no_verify:
+            self._warned_no_verify = True
+            self.logger.warning('TLS certificate verification is off (DOWNLOAD_TLS_VERIFY = False)')
+        session_kwargs: dict[str, Any] = {
             'timeout': self.settings.get('DOWNLOAD_TIMEOUT'),
             'cookies': dict(request.cookies),
-            'headers': headers,
+            'headers': request_headers(request),
             # the redirect middleware turns this off to see the 3xx responses itself
             'allow_redirects': request.meta.get('allow_redirects', True),
-            "data": request.body,
-            "json": request.json
+            'data': request.body,
+            'json': request.json,
+            'verify': self.verify,
+            # cookies belong to the request and to the cookies middleware: the session keeps none
+            'discard_cookies': True,
         }
 
         if request.meta.get('TLS_CIPHERS') or self.settings.get('TLS_CIPHERS'):
@@ -80,11 +92,18 @@ class CurlCffiDownloadHandler:
                 'https': request.meta["proxy"]
             }
             self.logger.debug(f"use {request.meta['proxy']} crawling: {request.url}")
-        
+
         try:
-            async with AsyncSession() as session:
-                response = await session.request(request.method, request.url, **session_kwargs)
-                content = response.content
+            # curl_cffi types the method as a literal: a request may carry any method name
+            method = cast(Any, request.method)
+            if self.keep_alive:
+                if self._session is None:
+                    self._session = AsyncSession()
+                response = await self._session.request(method, request.url, **session_kwargs)
+            else:
+                async with AsyncSession() as session:
+                    response = await session.request(method, request.url, **session_kwargs)
+            content = response.content
         except Exception as e:
             raise_download_error(e, request, self.logger)
 
@@ -97,4 +116,6 @@ class CurlCffiDownloadHandler:
             _response=response)
 
     async def close(self) -> None:
-        await asyncio.sleep(0.1)
+        session, self._session = self._session, None
+        if session is not None:
+            await session.close()

@@ -112,6 +112,13 @@ class _Server(ThreadingHTTPServer):
         self.hits = defaultdict(int)
         self.bodies = []  # the bodies of the POST requests, in arrival order
         self.lock = threading.Lock()
+        self.connections = 0  # the TCP connections accepted so far
+
+    def get_request(self):
+        """Count the connections: a handler that keeps them open needs few."""
+        connection, address = super().get_request()
+        self.connections += 1
+        return connection, address
 
     def handle_error(self, request, client_address):
         # a client giving up on a slow route (or being shut down) is not a test failure
@@ -176,6 +183,11 @@ class _Handler(BaseHTTPRequestHandler):
             return
         elif path == '/cookies/set':
             self._respond(200, b'cookies set', {'Set-Cookie': ['a=1; Path=/', 'b=2; Path=/']})
+            return
+        elif path == '/cookies/redirect':
+            # sets a cookie and redirects to `to` (/echo)
+            target = (parse_qs(query).get('to') or ['/echo'])[0]
+            self._respond(302, b'', {'Set-Cookie': 'hop=1; Path=/', 'Location': target})
             return
         elif path == '/echo':
             # the request headers, as the server received them
@@ -442,6 +454,13 @@ class TestCrawlEndToEnd(_CrawlCase):
         self.assertEqual(self.hits('/flaky'), 3)
         self.assertIn(f'{self.base}/flaky', crawler.spider.visited)
         self.assertEqual(crawler.stats.get_stats(), {})
+
+    async def test_a_crawl_keeps_one_connection_to_a_host(self):
+        # one request at a time per domain: they follow each other on the same connection
+        await self.crawl(ListSpider, [f'{self.base}/job'], SPIDER_IDLE=False,
+                         CONCURRENT_REQUESTS_PER_DOMAIN=1)
+        self.assertEqual(self.hits('/job/12'), 1)  # the last of the twelve linked pages was crawled
+        self.assertEqual(self.server.connections, 1)
 
     async def test_retry_gives_up_after_max_times(self):
         crawler, _ = await self.crawl(

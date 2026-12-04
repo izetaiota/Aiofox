@@ -6,7 +6,7 @@ import unittest
 import warnings
 from datetime import timezone
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import aiohttp
 
@@ -93,12 +93,16 @@ class TestPy312Upgrade(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(Path(closest_aiofox_cfg(str(nested))).resolve(), cfg.resolve())
 
     def test_aiohttp_handler_init_without_running_loop(self):
-        """AioHttpDownloadHandler.__init__ must not create TCPConnector synchronously."""
-        settings = Settings({"DOWNLOAD_TIMEOUT": 15, "REQUESTS_SESSION_STATS": True})
+        """AioHttpDownloadHandler.__init__ must not create a session, nor its
+        TCPConnector, synchronously: they are made on the first request."""
+        settings = Settings({"DOWNLOAD_TIMEOUT": 15})
         crawler = MagicMock()
         crawler.settings = settings
-        handler = AioHttpDownloadHandler(settings, crawler)
-        self.assertIsNone(handler.session)
+        with patch("aiohttp.ClientSession") as session_cls, patch("aiohttp.TCPConnector") as connector:
+            handler = AioHttpDownloadHandler(settings, crawler)
+        session_cls.assert_not_called()
+        connector.assert_not_called()
+        self.assertEqual(handler._idle, {})
         timeout = handler._build_timeout(15)
         self.assertIsInstance(timeout, aiohttp.ClientTimeout)
         self.assertEqual(timeout.total, 15)

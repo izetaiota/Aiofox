@@ -125,8 +125,8 @@ if not self.spider.start_urls and "memory" in self.settings['SCHEDULER']:
 
 **解决**：
 Aiofox `0.1.0` 已在内置 `HttpxDownloadHandler` 与 `AioHttpDownloadHandler` 中完成适配。如你有自定义下载器子类，请同步：
-- `httpx`：改用 `proxy=` / `mounts=`、`content=`（bytes）、`AsyncClient(cookies=...)`、`await response.aread()`；
-- `aiohttp`：改用 `ssl=False`、在异步方法内惰性创建 `TCPConnector`、`aiohttp.ClientTimeout(total=...)`。
+- `httpx`：改用 `proxy=` / `mounts=`、`content=`（bytes）、`await response.aread()`；代理和 Cookie 罐都在客户端上，逐请求换代理或带 Cookie 时不能让多个请求共用一个客户端（内置处理器把客户端借给单个请求，用完清空 Cookie 罐）；`httpx >= 0.29` 弃用了逐请求的 `cookies=`；
+- `aiohttp`：在异步方法内惰性创建 `TCPConnector`、用 `aiohttp.ClientTimeout(total=...)`；证书校验由 `DOWNLOAD_TLS_VERIFY` 决定（默认校验），不要再写死 `ssl=False`，见 Q22。
 
 ---
 
@@ -287,3 +287,19 @@ python -m playwright install chromium
 2. **离线打开**：`aiofox shell --snapshot snapshots/<哈希>.pickle`，在带完整上下文的控制台里慢慢试选择器，全程不联网。
 
 `shell` 也可以直接抓线上页面：`aiofox shell <url>`（`--browser` 用 Playwright 渲染，`--spider NAME` 复用项目爬虫的钩子与 `custom_settings`，`-c CODE` 非交互执行一段代码便于写进脚本；配合 `HTTPCACHE_ENABLED` 缓存也常用）。只打开自己生成的快照：pickle 文件会执行其中包含的代码。详见[调试工具](./debugging.md)。
+
+---
+
+## Q22：从 0.2.0 升级后，用 `AioHttpDownloadHandler` 抓 HTTPS 站点连不上，日志里有证书错误？
+
+**原因**：
+0.2.0 的 aiohttp 处理器不校验证书（连接器写死了 `ssl=False`）。0.3.0 起它和其他处理器一致，默认校验 HTTPS 证书（`DOWNLOAD_TLS_VERIFY = True`）。自签名、已过期或证书链不完整的站点会因此连接失败（aiohttp 报 `ClientConnectorCertificateError`，httpx 报 `SSL: CERTIFICATE_VERIFY_FAILED`）。
+
+**解决**：
+确认站点可信后，在 `settings.py` 里设 `DOWNLOAD_TLS_VERIFY = False`。它对 httpx / aiohttp / requests / curl_cffi 四个处理器都生效，关闭校验时日志会提示一次；对浏览器请求不生效。
+
+---
+
+## Q23：`REQUESTS_SESSION_STATS` 还有用吗？
+
+没有了。0.3.0 起 httpx / aiohttp / requests / curl_cffi 处理器默认复用连接，留在 `settings.py` 里的 `REQUESTS_SESSION_STATS` 不产生任何效果，可以删掉。想回到每个请求新建客户端，用 `DOWNLOAD_KEEP_ALIVE = False`，见[核心组件指南 1.2 节](./components.md)。
