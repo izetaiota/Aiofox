@@ -15,7 +15,7 @@
 | [快速入门与开发指南](./quickstart.md) | Python 3.12+ 安装与可选依赖组、全部 CLI 命令与参数、`aiofox.cfg` 配置查找、项目/单文件开发模式、`Spider`/`Request`/`Response`/`cURL` API 与示例索引 |
 | [系统架构与运行原理](./architecture.md) | 整体异步数据流图、源码目录结构、依赖注入容器（`DI`/`CSlot`）、`task_beat` 调度节拍、背压与内存 GC、优雅信号退出 |
 | [配置项完全参考手册](./settings.md) | 5 级配置优先级、`AIOFOX_*` 环境变量规则，以及源码全量配置参考表格（含自动重试、请求去重、续爬、内置中间件与缓存、Playwright、Item 导出） |
-| [核心组件指南](./components.md) | 5 种 HTTP 下载后端（`httpx`/`aiohttp`/`requests`/`curl_cffi`/`pyhttpx`）、内存/Redis 分布式调度与 RabbitMQ 队列、请求去重过滤、下载中间件、`Item` 模型与 Item Pipeline、扩展（含 `FeedExporter`）、15 个信号、异常体系与日志系统 |
+| [核心组件指南](./components.md) | 5 种 HTTP 下载后端（`httpx`/`aiohttp`/`requests`/`curl_cffi`/`pyhttpx`）、内存/Redis 分布式调度与 RabbitMQ 队列、请求去重过滤、下载中间件、`Item` 模型与 Item Pipeline、扩展（含 `FeedExporter`）、14 个信号、异常体系与日志系统 |
 | [断点续爬与 Redis](./persistence.md) | Ctrl+C 优雅退出（在途请求放回调度器）、`JOBDIR` 单机续爬、Redis 队列的确认与在途回收、`RedisDupeFilter` 跨进程去重 |
 | [内置中间件与缓存](./middlewares.md) | 全部内置下载器中间件（按设置开启）：自动路由到浏览器、默认请求头 / UA、重定向、Cookie、HTTP 错误状态码过滤、HTTP 缓存，以及自定义中间件写法 |
 | [文件与图片管道](./pipelines.md) | `FilesPipeline` / `ImagesPipeline` 按内容哈希存储、缩略图与尺寸过滤（Pillow）、`engine.download()` 接口 |
@@ -25,7 +25,7 @@
 | [核心类与工具集 API 参考](./api-reference.md) | `Settings` 类型安全读取、`StatsCollector`、队列工厂与序列化转换、`call_grace_instance` 依赖注入、`aiofox.utils.tools` 与 `othtypes` 工具集 |
 | [高频问题与源码级踩坑指南（FAQ）](./faq.md) | Redis 回调序列化限制、POST Body 恢复规则、空 `start_urls` 校验、`custom_settings` 生效范围、`Settings.freeze`、`-o` 导出格式与追加规则、重复请求被去重丢弃、自动重试开关、按域名并发、CLI 日志选项、Playwright 安装、`SPIDER_IDLE`、Windows 图标兼容与性能排障 |
 | [从 aioscpy 迁移与 Python 3.12 升级指南](./migrate-from-aioscpy.md) | `aioscpy` → `aiofox` 全量命名对照、分步迁移清单、Python 3.12 与现代依赖（`httpx`/`aiohttp`/`redis`）变更说明及排错表 |
-| [测试、调试与开发贡献指南](./testing-and-contributing.md) | `.venv` 开发环境、405 个单元与端到端测试（真实浏览器 / fakeredis / Pillow / mypy 缺失时相应测试自动跳过）、`python -m mypy` 类型检查、语法与端到端冒烟验证、`--profile` 剖析、PEP 621 打包发布与贡献规范 |
+| [测试、调试与开发贡献指南](./testing-and-contributing.md) | `.venv` 开发环境、424 个单元与端到端测试（真实浏览器 / fakeredis / Pillow / mypy 缺失时相应测试自动跳过）、`python -m mypy` 类型检查、语法与端到端冒烟验证、`--profile` 剖析、PEP 621 打包发布与贡献规范 |
 | [版本路线图（ROADMAP）](../ROADMAP.md) | `v0.1.0` 已完成基线与 `v0.1.x` → `v1.0.0` 迭代规划、设计取舍与待议事项 |
 | [差距分析与优化路线](./gap-analysis.md) | 对照 Scrapy / Crawlee / scrapy-playwright / aioscpy 的逐层差距分析、经源码核实的「Aiofox 现状」、P1–P6 补齐顺序、与 ROADMAP 的对应关系及现有缺陷清单 |
 | [版本变更日志（CHANGELOG）](../CHANGELOG.md) | 各版本新增、变更与修复记录 |

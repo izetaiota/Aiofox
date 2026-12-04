@@ -1,8 +1,8 @@
 """
 aiofox like for Aiofox signals
 
-These signals are documented in docs/topics/signals.rst. Please don't add new
-signals here without documenting them there.
+These signals are documented in doc/components.md (section 5.2). Please don't
+add new signals here without documenting them there.
 """
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ spider_error = object()
 request_scheduled = object()
 request_dropped = object()
 request_reached_downloader = object()
+# kept for code written against the Scrapy signal list: nothing in aiofox sends it
 request_left_downloader = object()
 response_received = object()
 response_downloaded = object()

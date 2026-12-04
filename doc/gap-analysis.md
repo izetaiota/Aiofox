@@ -141,7 +141,7 @@ Scrapy 的 Item / ItemLoader、校验、清洗、多条 Pipeline 链（入库、
 | 日志分级 | ✅ loguru 分级、级别图标、文件轮转（`LOG_FILE`） | — |
 | 请求 / 响应快照、错误栈 | ✅ 已实现（v0.2.x）：`SnapshotMiddleware`（`SNAPSHOT_DIR`，每个响应连同请求存一个 pickle，`meta["dont_snapshot"]` 排除），`aiofox shell --snapshot` 离线回放，`load_snapshot()` 可在代码里打开。文档 [调试工具](./debugging.md)。基线 `a367b42`：🟡 异常有 traceback 日志；没有请求 / 响应快照 | — |
 | 监控 | ❌ 没有 Prometheus 指标；进度输出只有 `LogStats` 周期日志；没有 Web UI | Prometheus 指标、进度输出、Web UI（可选） |
-| 测试与 CI | 🟡 22 个测试模块共 405 个用例（`python -W default -m tests.run_tests`，含本地 HTTP 服务端到端、真实浏览器、fakeredis 上的 Redis 与类型注解 / mypy 测试；依赖缺失时相应用例自动跳过）；没有 CI 配置（仓库无 `.github/`） | None |
+| 测试与 CI | 🟡 25 个测试模块共 424 个用例（`python -W default -m tests.run_tests`，含本地 HTTP 服务端到端、真实浏览器、fakeredis 上的 Redis 与类型注解 / mypy 测试；依赖缺失时相应用例自动跳过）；没有 CI 配置（仓库无 `.github/`） | None |
 
 ---
 

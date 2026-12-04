@@ -232,6 +232,10 @@ class Downloader:
         queued_request = request
         try:
             response = None
+            # the request has left the waiting queue of its slot and goes through the
+            # downloader middlewares now
+            await self.crawler.signals.send_catch_log_coroutine(
+                signal=signals.request_reached_downloader, request=request, spider=spider)
             response = await self.middleware.process_request(spider, request)
             process_request_method = getattr(spider, "process_request", None)
             if process_request_method:
@@ -265,6 +269,11 @@ class Downloader:
             self.browser_active.discard(queued_request)
             if isinstance(response, self.di.get('response')):
                 response.request = request
+                # the download is over, whichever produced the response: the handler, or
+                # a middleware (e.g. the HTTP cache, or one answering a failed request)
+                await self.crawler.signals.send_catch_log_coroutine(
+                    signal=signals.response_downloaded, response=response, request=request,
+                    spider=spider)
             await self.engine._handle_downloader_output(response, request, spider, queued_request)
 
     async def close(self) -> None:

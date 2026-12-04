@@ -288,13 +288,15 @@ FILES_STORE = "files"   # 不设置则管道抛 NotConfigured，不参与处理
 | `spider_error` | Spider 回调抛出未捕获异常时（携带 `failure`, `response`, `spider`） |
 | `request_scheduled` | 请求入队时 |
 | `request_dropped` | 请求被丢弃时（如被去重过滤器判定为重复，携带 `request`, `spider`） |
-| `request_reached_downloader` | 请求进入下载器时 |
-| `request_left_downloader` | 请求离开下载器时 |
+| `request_reached_downloader` | 请求从下载槽的等待队列取出、进入下载器中间件之前（携带 `request`, `spider`） |
+| `request_left_downloader` | **不发送**：常量只为兼容而保留 |
 | `response_received` | 收到响应进入引擎时（携带 `response`, `request`, `spider`） |
-| `response_downloaded` | 响应下载完成时 |
+| `response_downloaded` | 下载器拿到响应、交给引擎之前，早于 `response_received`（携带 `response`, `request`, `spider`） |
 | `item_scraped` | Item 成功通过 Pipeline 时（携带 `item`, `response`, `spider`） |
 | `item_dropped` | Item 被 `DropItem` 丢弃时（携带 `item`, `response`, `spider`, `exception`） |
 | `item_error` | Item 在 Pipeline 发生非 `DropItem` 异常时（携带 `item`, `response`, `spider`, `failure`） |
+
+两个下载信号并不总是成对出现：下载失败且没有中间件把它转成响应时，只有 `request_reached_downloader`；缓存命中、中间件把失败的请求转成的响应同样触发 `response_downloaded`（此时 `response.request` 已设置）。处理器可以是协程，下载器会等它执行完再继续；处理器里抛出的异常会被捕获，连同 traceback 记为 ERROR 日志，不影响抓取。
 
 ---
 

@@ -15,7 +15,7 @@ Aiofox is derived from [ihandmine/aioscpy](https://github.com/ihandmine/aioscpy)
 ### Core Capabilities (Available Now)
 
 - **Python 3.12+ Asyncio Engine**: Powered by `asyncio` + `anyio`, with batched scheduling (`task_beat`), periodic garbage collection (`heart_beat`), and downloader/scraper backpressure protection.
-- **Scrapy-like Developer Experience**: `Spider`, `Request` / `FormRequest` / `JsonRequest`, `TextResponse` (CSS / XPath / `follow` / `follow_all` / `await response.json`), Downloader Middlewares, Item Pipelines, Extensions, and 15 Signals.
+- **Scrapy-like Developer Experience**: `Spider`, `Request` / `FormRequest` / `JsonRequest`, `TextResponse` (CSS / XPath / `follow` / `follow_all` / `await response.json`), Downloader Middlewares, Item Pipelines, Extensions, and 14 Signals.
 - **Multiple HTTP Backends**: Built-in `httpx` (default, compatible with `httpx >= 0.28`), `aiohttp` (`>= 3.10`), `requests`, `curl_cffi`, and `pyhttpx` handlers with per-request proxy and TLS cipher/impersonation options.
 - **Distributed Crawling**: Built-in `RedisScheduler` backed by `redis.asyncio` ZSET priority queues with per-worker heartbeats, request acknowledgements and in-flight recovery, `RedisDupeFilter` sharing fingerprints across workers, plus standalone synchronous Redis and RabbitMQ queue utilities.
 - **Adaptive Concurrency**: Built-in `AdaptiveConcurrencyMiddleware` adjusting concurrency dynamically based on response latency.

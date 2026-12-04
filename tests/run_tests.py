@@ -22,6 +22,7 @@ from test_downloader_slots import (
     TestDownloaderRoutingAndConcurrency,
     TestDownloaderSlots,
 )
+from test_downloader_signals import TestDownloaderSignals
 from test_dupefilter import (
     TestDupefilterFromCrawler,
     TestMemoryDupeFilter,
@@ -116,6 +117,7 @@ TEST_CASES = (
     TestDownloaderSlots,
     TestDownloaderRoutingAndConcurrency,
     TestDownloaderHandlerSetting,
+    TestDownloaderSignals,
     TestRequestFingerprint,
     TestMemoryDupeFilter,
     TestSchedulerDupeFiltering,

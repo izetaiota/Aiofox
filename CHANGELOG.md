@@ -43,7 +43,8 @@
 - **调试工具**：`aiofox shell`（`--spider` / `--browser` / `--snapshot` / `-c`；命名空间里有 `fetch()` / `await_()` / `view()` 与 `response` / `request` / `spider` / `settings` / `crawler`）与 `aiofox list`；`VERBOSE_LOGGING` / `VERBOSE_LOGGING_MAX_BODY` 以 DEBUG 级别记录每个请求与响应的头和正文；`SNAPSHOT_DIR` 把每个响应存成快照，可用 `aiofox shell --snapshot` 离线打开。
 - **类型注解**：`aiofox/` 全部函数带参数与返回值注解，随包发布 `py.typed`；`pyproject.toml` 新增 `[tool.mypy]`（`python -m mypy` 0 错误），以及可选依赖 `dev`（`mypy`、`fakeredis[lua]`、`Pillow`）与 `images`（`Pillow`）。
 - **文档与示例**：新增 `doc/persistence.md`、`doc/middlewares.md`、`doc/pipelines.md`、`doc/debugging.md` 与自动路由示例 `example/auto_routing_quotes.py`。
-- **测试**：新增续爬、优雅退出、Redis 调度器与去重、内置中间件、页面交互、媒体管道、调试工具与类型注解的测试，全套共 405 个用例。Redis 测试跑在 `fakeredis` 上，未安装时自动跳过。
+- **测试**：新增续爬、优雅退出、Redis 调度器与去重、内置中间件、页面交互、媒体管道、调试工具与类型注解的测试，全套共 424 个用例。Redis 测试跑在 `fakeredis` 上，未安装时自动跳过。
+- **下载器信号**：`request_reached_downloader`（请求从下载槽取出、进入下载器中间件之前）与 `response_downloaded`（下载器拿到响应、交给引擎之前，早于 `response_received`），处理器可以是协程；`request_left_downloader` 仅为兼容保留，框架不发送。
 
 ### Changed
 - **运行期并发调整**：`AdaptiveConcurrencyMiddleware` 改为通过 `Downloader.set_total_concurrency()` 作用于运行中的下载器，不再写入已冻结的 `Settings`。
