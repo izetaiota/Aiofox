@@ -5,9 +5,11 @@ feed exporter together. Every crawl waits for the engine's 5s heartbeat to
 notice idleness, so each test takes a few seconds.
 """
 import asyncio
+import hashlib
 import importlib.util
 import json
 import os
+import shutil
 import sys
 import tempfile
 import threading
@@ -54,6 +56,43 @@ PNG_1X1 = bytes.fromhex(
 # plain HTML with an empty placeholder: only a browser fills in the markup
 NEEDS_JS_PAGE = b"""<html><body><div id="app"></div><script>
 document.getElementById('app').innerHTML = '<span class="rendered">js</span>';
+</script></body></html>"""
+
+
+# changes once its button is clicked
+CLICK_PAGE = b"""<html><body><div id="app"><button id="more">More</button></div><script>
+document.getElementById('more').addEventListener('click', function () {
+    setTimeout(function () {
+        document.getElementById('app').innerHTML = '<span>clicked</span>';
+    }, 100);
+});
+</script></body></html>"""
+# says what was typed in its input, and when Enter was pressed
+FORM_PAGE = b"""<html><body><div id="app"><input id="name"></div><output id="out"></output><script>
+var input = document.getElementById('name'), out = document.getElementById('out');
+input.addEventListener('input', function () { out.textContent = 'typed ' + input.value; });
+input.addEventListener('keydown', function (event) {
+    if (event.key === 'Enter') out.textContent = 'submitted ' + input.value;
+});
+</script></body></html>"""
+# notices a scroll
+SCROLL_PAGE = b"""<html><body><div id="app"></div><div style="height: 3000px"></div><script>
+var done = false;
+window.addEventListener('scroll', function () {
+    if (!done && window.scrollY > 0) {
+        done = true;
+        document.getElementById('app').textContent = 'scrolled';
+    }
+});
+</script></body></html>"""
+# what the browser reports about itself, as JSON
+ENV_PAGE = b"""<html><body><div id="app"></div><script>
+var env = {
+    ua: navigator.userAgent, language: navigator.language,
+    zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    size: window.innerWidth + 'x' + window.innerHeight, scale: window.devicePixelRatio,
+};
+document.getElementById('app').textContent = JSON.stringify(env);
 </script></body></html>"""
 
 
@@ -145,6 +184,14 @@ class _Handler(BaseHTTPRequestHandler):
             body = SPA_PAGE
         elif path == '/spa-late':
             body = SPA_LATE_PAGE
+        elif path == '/spa-click':
+            body = CLICK_PAGE
+        elif path == '/spa-form':
+            body = FORM_PAGE
+        elif path == '/spa-scroll':
+            body = SCROLL_PAGE
+        elif path == '/spa-env':
+            body = ENV_PAGE
         elif path == '/late.json':
             time.sleep(1)  # after the `load` event: only an explicit wait gets the markup
             self._respond(200, b'{"message": "late data"}', content_type='application/json')
@@ -323,6 +370,33 @@ class PlainCallbackSpider(Spider):
         return {'url': response.url}
 
 
+class UnencodableSpider(Spider):
+    """Some requests hold something no queue can serialize."""
+
+    name = 'e2e_unencodable'
+    custom_settings = {'SPIDER_IDLE': False}
+    base_url = None
+    visited = None
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.visited = []
+
+    async def start_requests(self):
+        yield Request(self.base_url + '/a', callback=self.parse)
+        yield Request(self.base_url + '/b', callback=self.parse,
+                      meta={'action': lambda page: None})
+        yield Request(self.base_url + '/ok', callback=self.parse)
+
+    async def parse(self, response):
+        self.visited.append(response.url)
+        if response.url.endswith('/a'):
+            # the same, from a callback this time
+            yield Request(self.base_url + '/a', dont_filter=True,
+                          meta={'action': lambda page: None})
+        yield
+
+
 # -- tests -------------------------------------------------------------------
 
 
@@ -413,6 +487,14 @@ class TestCrawlEndToEnd(_CrawlCase):
         downloader = crawler.engine.downloader
         self.assertIsInstance(downloader.total_concurrency, int)
         self.assertGreaterEqual(downloader.total_concurrency, 1)
+
+    async def test_a_request_the_queue_cannot_encode_is_dropped_not_fatal(self):
+        # used to abort the whole crawl before its first request was downloaded
+        crawler, _ = await self.crawl(
+            UnencodableSpider, [self.base], spider_kwargs={'base_url': self.base})
+        self.assertEqual(crawler.spider.visited, [f'{self.base}/a', f'{self.base}/ok'])
+        self.assertEqual(crawler.stats.get_value('scheduler/enqueued/error'), 2)
+        self.assertEqual(crawler.stats.get_value('finish_reason'), 'finished')
 
     async def test_browser_request_without_playwright_fails_cleanly(self):
         # simulate a machine without Playwright whatever this one has installed
@@ -570,6 +652,146 @@ class TestLateMarkupWithBrowser(_CrawlCase):
         # at `load` the data request is still pending; both waits see the rendered markup
         self.assertEqual(crawler.spider.seen, {
             'load': None, 'selector': 'late data', 'networkidle': 'late data'})
+
+
+class ActionSpider(Spider):
+    """The same interactive pages, with and without page actions."""
+
+    name = 'e2e_actions'
+    custom_settings = {'SPIDER_IDLE': False}
+    base_url = None
+    seen = None
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.seen = {}
+
+    async def start_requests(self):
+        base, browser = self.base_url, {'playwright': True}
+        yield Request(base + '/spa-click', dont_filter=True, meta={**browser, 'way': 'no action'})
+        yield Request(base + '/spa-click', dont_filter=True, meta={**browser, 'way': 'click', 'playwright_page_action': [
+            {'click': '#more'}, {'wait_for': '#app span'}]})
+        yield Request(base + '/spa-form', dont_filter=True, meta={**browser, 'way': 'fill', 'playwright_page_action': {
+            'fill': ['#name', 'aiofox']}})
+        yield Request(base + '/spa-form', dont_filter=True, meta={**browser, 'way': 'press', 'playwright_page_action': [
+            {'fill': ['#name', 'aiofox']}, {'press': 'Enter'}]})
+        yield Request(base + '/spa-scroll', dont_filter=True, meta={**browser, 'way': 'scroll', 'playwright_page_action': {
+            'scroll': 300}})
+
+    async def parse(self, response):
+        # what the app block and the output element say, joined
+        self.seen[response.meta['way']] = '|'.join(
+            response.xpath(f'string(//*[@id="{element}"])').get() for element in ('app', 'out'))
+        yield
+
+
+@unittest.skipUnless(playwright_available(), "Playwright is not installed (pip install aiofox[playwright])")
+class TestPageActionsWithBrowser(_CrawlCase):
+    """Real-browser crawl; needs `playwright install chromium` as well."""
+
+    async def test_actions_change_what_the_response_contains(self):
+        try:
+            crawler, _ = await self.crawl(
+                ActionSpider, [self.base], spider_kwargs={'base_url': self.base})
+        except NotConfigured as exc:  # pragma: no cover - depends on the machine
+            self.skipTest(str(exc))
+        self.assertEqual(crawler.spider.seen, {
+            'no action': 'More|',       # left alone: the button is still there
+            'click': 'clicked|',
+            'fill': '|typed aiofox',
+            'press': '|submitted aiofox',
+            'scroll': 'scrolled|',
+        })
+        self.assertEqual(crawler.stats.get_stats().get('finish_reason'), 'finished')
+
+
+class OptionSpider(Spider):
+    """Cookies, a screenshot, a time budget and a fingerprint, each asked for by the request."""
+
+    name = 'e2e_options'
+    custom_settings = {
+        'SPIDER_IDLE': False,
+        'PLAYWRIGHT_USER_AGENT': 'aiofox-e2e',
+        'PLAYWRIGHT_VIEWPORT': {'width': 321, 'height': 234},
+        'PLAYWRIGHT_LOCALE': 'fr-FR',
+        'PLAYWRIGHT_TIMEZONE_ID': 'Asia/Tokyo',
+        'PLAYWRIGHT_EXTRA_CONTEXT_ARGS': {'device_scale_factor': 2},
+    }
+    base_url = None
+    shots = None
+    seen = None
+    failures = None
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.seen = {}
+        self.failures = []
+
+    async def start_requests(self):
+        spa, browser = self.base_url + '/spa', {'playwright': True}
+        yield Request(self.base_url + '/spa-env', meta={**browser, 'way': 'env'})
+        yield Request(spa, dont_filter=True, meta={**browser, 'way': 'own cookie',
+                                                   'playwright_cookies': {'sess': 'gamma'}})
+        yield Request(spa, dont_filter=True, meta={**browser, 'way': 'no cookie'})
+        yield Request(spa, dont_filter=True, meta={**browser, 'way': 'session cookie',
+                                                   'session_id': 'delta', 'playwright_cookies': {'sess': 'delta'}})
+        yield Request(spa, dont_filter=True, meta={**browser, 'way': 'screenshot',
+                                                   'playwright_screenshot': True,
+                                                   'playwright_screenshot_path': self.shots})
+        yield Request(self.base_url + '/slow?secs=3', meta={**browser, 'way': 'timeout',
+                                                            'playwright_timeout': 0.5},
+                      errback=self.timed_out)
+
+    async def parse(self, response):
+        way = response.meta['way']
+        if way == 'env':
+            self.seen[way] = json.loads(response.css('#app::text').get())
+        elif way == 'screenshot':
+            pool = self.crawler.engine.downloader.browser_handler.pool.stats()
+            self.seen[way] = (response.meta['playwright_screenshot'][:8],
+                              response.meta['playwright_screenshot_file'], pool)
+        else:
+            self.seen[way] = response.css('#app::text').get()
+        yield
+
+    async def timed_out(self, failure):
+        self.failures.append(failure)
+        yield
+
+
+@unittest.skipUnless(playwright_available(), "Playwright is not installed (pip install aiofox[playwright])")
+class TestPageOptionsWithBrowser(_CrawlCase):
+    """Real-browser crawl; needs `playwright install chromium` as well."""
+
+    async def test_cookies_screenshot_timeout_and_fingerprint(self):
+        shots = tempfile.mkdtemp()
+        self.addCleanup(lambda: shutil.rmtree(shots, ignore_errors=True))
+        try:
+            crawler, _ = await self.crawl(
+                OptionSpider, [self.base], spider_kwargs={'base_url': self.base, 'shots': shots})
+        except NotConfigured as exc:  # pragma: no cover - depends on the machine
+            self.skipTest(str(exc))
+        spider, seen = crawler.spider, crawler.spider.seen
+
+        # the cookies of a request stay with it: the pooled context never saw them
+        self.assertEqual(seen['own cookie'], 'js-rendered:gamma')
+        self.assertEqual(seen['no cookie'], 'js-rendered:none')
+        self.assertEqual(seen['session cookie'], 'js-rendered:delta')
+
+        magic, written, pool = seen['screenshot']
+        self.assertEqual(magic, b'\x89PNG\r\n\x1a\n')
+        self.assertEqual(os.path.basename(written),
+                         hashlib.sha1(f'{self.base}/spa'.encode()).hexdigest()[:16] + '.png')
+        with open(written, 'rb') as f:
+            self.assertEqual(f.read()[:8], b'\x89PNG\r\n\x1a\n')  # written by Playwright itself
+        # counted while this very page was handled: its context of its own is gone already
+        self.assertEqual((pool['one_off'], pool['sessions']), (0, 1))
+
+        # the page took 3 seconds to answer: the half second budget ended it
+        self.assertEqual([type(exc).__name__ for exc in spider.failures], ['TimeoutError'])
+
+        self.assertEqual(seen['env'], {'ua': 'aiofox-e2e', 'language': 'fr-FR', 'zone': 'Asia/Tokyo',
+                                       'size': '321x234', 'scale': 2})
 
 
 if __name__ == '__main__':

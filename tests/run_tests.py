@@ -53,7 +53,13 @@ from test_redis_scheduler import (
 
 # End-to-end crawls come last: every one of them waits for the engine's 5s idle heartbeat.
 # The browser ones skip themselves when Playwright or its browser is not installed.
-from test_crawl_e2e import TestCrawlEndToEnd, TestHybridCrawlWithBrowser, TestLateMarkupWithBrowser
+from test_crawl_e2e import (
+    TestCrawlEndToEnd,
+    TestHybridCrawlWithBrowser,
+    TestLateMarkupWithBrowser,
+    TestPageActionsWithBrowser,
+    TestPageOptionsWithBrowser,
+)
 from test_jobdir import TestJobDir, TestMemorySchedulerJobDir, TestJobDirResumeEndToEnd
 from test_graceful_shutdown import TestCloseOpenSpiders, TestGracefulShutdownEndToEnd
 from test_queue_convert import TestRequestRoundTrip
@@ -144,6 +150,8 @@ TEST_CASES = (
     TestHttpCacheEndToEnd,
     TestBrowserCacheEndToEnd,
     TestAutoRoutingEndToEnd,
+    TestPageActionsWithBrowser,
+    TestPageOptionsWithBrowser,
 )
 
 

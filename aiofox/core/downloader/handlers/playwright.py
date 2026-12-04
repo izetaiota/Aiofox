@@ -2,13 +2,17 @@
 
 It serves the requests that carry ``meta["playwright"] = True``; every other
 request keeps going through the HTTP handler named by ``DOWNLOAD_HANDLER``.
-See :mod:`aiofox.core.downloader.browser_pool` for how contexts are reused.
+See :mod:`aiofox.core.downloader.browser_pool` for how contexts are reused
+and :mod:`aiofox.core.downloader.playwright_actions` for the page actions.
 """
 import asyncio
+import hashlib
+import os
 import time
 
 from aiofox import exceptions as aiofox_exceptions
 from aiofox.core.downloader.browser_pool import BrowserPool
+from aiofox.core.downloader.playwright_actions import remaining_ms, run_page_actions, within_budget
 from aiofox.utils.log import logger as _module_logger
 from aiofox.utils.tools import to_bytes
 
@@ -29,6 +33,9 @@ _RETRYABLE_NET_ERRORS = (
     'net::ERR_INET_DISCONNECTED',
 )
 
+# a screenshot path ending with one of these is the file itself; any other is a directory
+_IMAGE_SUFFIXES = ('.png', '.jpg', '.jpeg', '.webp')
+
 
 def _target_closed(exc):
     """Whether Playwright reported the target (page, context or browser) as closed."""
@@ -36,8 +43,52 @@ def _target_closed(exc):
     return 'has been closed' in message or 'Target closed' in message
 
 
-def _remaining_ms(deadline):
-    return max(1, int((deadline - time.monotonic()) * 1000))
+def _page_timeout(request, default):
+    """The time budget of *request*, in seconds: ``meta["playwright_timeout"]`` or the setting."""
+    value = request.meta.get('playwright_timeout')
+    if value is None:
+        return default
+    try:
+        seconds = float(value)
+    except (TypeError, ValueError):
+        seconds = 0
+    if seconds <= 0:
+        raise ValueError(
+            f"meta['playwright_timeout'] must be a number of seconds greater than 0, got {value!r}")
+    return seconds
+
+
+def _proxy_options(spec):
+    """``meta["playwright_proxy"]`` as ``Browser.new_context(proxy=...)`` takes it."""
+    if not spec:
+        return None
+    return {'server': spec} if isinstance(spec, str) else dict(spec)
+
+
+def _cookie_list(spec, url):
+    """``meta["playwright_cookies"]`` as ``BrowserContext.add_cookies()`` takes it.
+
+    A plain mapping holds cookies for *url*; a list is passed on as it is,
+    each cookie naming its own ``domain`` or ``url``.
+    """
+    if not spec:
+        return []
+    if isinstance(spec, dict):
+        return [{'name': str(name), 'value': str(value), 'url': url} for name, value in spec.items()]
+    return [dict(cookie) for cookie in spec]
+
+
+def _screenshot_file(path, url):
+    """The file a screenshot is written to.
+
+    A *path* ending with an image extension is the file itself; any other is a
+    directory, in which the file is named after a hash of *url*.
+    """
+    path = os.fspath(path)
+    if os.path.splitext(path)[1].lower() in _IMAGE_SUFFIXES:
+        return os.path.abspath(path)
+    digest = hashlib.sha1(url.encode('utf-8')).hexdigest()[:16]
+    return os.path.abspath(os.path.join(path, f'{digest}.png'))
 
 
 class PlaywrightDownloadHandler:
@@ -46,11 +97,13 @@ class PlaywrightDownloadHandler:
         self.settings = settings
         self.crawler = crawler
         self.logger = getattr(self, 'logger', None) or _module_logger
-        self.page_timeout_ms = int(settings.getfloat('PLAYWRIGHT_PAGE_TIMEOUT') * 1000)
+        self.page_timeout = settings.getfloat('PLAYWRIGHT_PAGE_TIMEOUT')
         self.wait_until = settings.get('PLAYWRIGHT_WAIT_UNTIL', 'load')
         self.default_blocked_resources = frozenset(settings.getlist('PLAYWRIGHT_BLOCK_RESOURCES'))
         self.max_restarts = settings.getint('PLAYWRIGHT_MAX_RESTARTS')
         self.pool = pool if pool is not None else BrowserPool.from_settings(settings, logger=self.logger)
+        # the sessions already told that a proxy they asked for was ignored
+        self._ignored_proxies = set()
 
     @classmethod
     def from_settings(cls, settings, crawler):
@@ -86,11 +139,19 @@ class PlaywrightDownloadHandler:
         if session_id is not None:
             session_id = str(session_id)
         blocked = self.blocked_resources(request)
+        cookies = _cookie_list(request.meta.get('playwright_cookies'), request.url)
+        # a proxy and the cookies of a request belong to a context: sessions keep
+        # the proxy they started with and take the cookies; a request without a
+        # session gets a context of its own, so that neither reaches another one
+        proxy = _proxy_options(request.meta.get('playwright_proxy'))
+        context_kwargs = {'proxy': proxy} if proxy else None
+        one_off = session_id is None and bool(cookies or proxy)
+        self._warn_ignored_proxy(session_id, proxy, request, spider)
         restarts = 0
 
         while True:
             try:
-                context = await self.pool.acquire(session_id)
+                context = await self.pool.acquire(session_id, context_kwargs, one_off=one_off)
             except aiofox_exceptions.NotConfigured as exc:
                 # one explicit error instead of one failure per request being lost in the log
                 self.logger.error(
@@ -101,6 +162,8 @@ class PlaywrightDownloadHandler:
                 raise
 
             try:
+                if cookies:
+                    await context.add_cookies(cookies)
                 response = await self._render(context, request, blocked)
             except Exception as exc:
                 # let a pending disconnect notification arrive before testing the connection
@@ -128,6 +191,21 @@ class PlaywrightDownloadHandler:
             await self.pool.release(context, session_id)
             return response
 
+    def _warn_ignored_proxy(self, session_id, proxy, request, spider):
+        """Say it once when a session asks for another proxy than the one it started with."""
+        if session_id is None:
+            return
+        options = self.pool.context_options(session_id)
+        if options is None or options.get('proxy') == proxy or session_id in self._ignored_proxies:
+            return
+        self._ignored_proxies.add(session_id)
+        self.logger.warning(
+            "Session {session} keeps the proxy it started with; ignoring the proxy of "
+            "<{method} {url}>",
+            **{'session': session_id, 'method': request.method, 'url': request.url},
+            extra={'spider': spider},
+        )
+
     async def _render(self, context, request, blocked):
         """Load *request* in a new page of *context* and build the response."""
         page = await context.new_page()
@@ -136,13 +214,18 @@ class PlaywrightDownloadHandler:
                 await page.route('**/*', _route_handler(blocked))
             wait_for = request.meta.get('playwright_wait_for')
             wait_until = request.meta.get('playwright_wait_until') or self.wait_until
-            # one time budget (PLAYWRIGHT_PAGE_TIMEOUT) for the navigation and the optional wait
-            deadline = time.monotonic() + self.page_timeout_ms / 1000.0
+            # one time budget for the navigation, the wait, the page actions and the screenshot
+            budget_ms = int(_page_timeout(request, self.page_timeout) * 1000)
+            deadline = time.monotonic() + budget_ms / 1000.0
             response = await page.goto(
-                request.url, wait_until=wait_until, timeout=self.page_timeout_ms)
+                request.url, wait_until=wait_until, timeout=budget_ms)
             if wait_for:
                 # markup that only shows up after `load`, e.g. filled in by a late XHR
-                await page.wait_for_selector(wait_for, timeout=_remaining_ms(deadline))
+                await page.wait_for_selector(wait_for, timeout=remaining_ms(deadline))
+            action = request.meta.get('playwright_page_action')
+            if action:
+                await run_page_actions(page, action, deadline)
+            await self._screenshot(page, request, deadline)
             status = getattr(response, 'status', None) or 200
             headers = await self._response_headers(response)
             body = (await page.content()).encode('utf-8')
@@ -164,6 +247,31 @@ class PlaywrightDownloadHandler:
             flags=['playwright'],
         )
 
+    async def _screenshot(self, page, request, deadline):
+        """Take the screenshot the request asked for, if any.
+
+        ``meta["playwright_screenshot"]`` (``True``, or options of
+        ``Page.screenshot()``) puts the image in the response meta, under the
+        same key. ``meta["playwright_screenshot_path"]`` names the file to
+        write, or a directory in which the file is named after a hash of the
+        URL; the file written ends up in ``meta["playwright_screenshot_file"]``.
+        """
+        options = request.meta.get('playwright_screenshot')
+        path = request.meta.get('playwright_screenshot_path')
+        if not options and not path:
+            return
+        kwargs = dict(options) if isinstance(options, dict) else {}
+        target = _screenshot_file(path, request.url) if path else None
+        if target:
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            kwargs['path'] = target
+        image = await within_budget(page.screenshot(**kwargs), deadline)
+        if options:
+            # the response shares the meta of its request
+            request.meta['playwright_screenshot'] = image
+        if target:
+            request.meta['playwright_screenshot_file'] = target
+
     @staticmethod
     async def _response_headers(response):
         if response is None:
@@ -183,6 +291,10 @@ class PlaywrightDownloadHandler:
 
     def _translate_error(self, exc, request):
         """Map a Playwright error to the matching Aiofox download exception."""
+        if isinstance(exc, aiofox_exceptions.TimeoutError):
+            # the budget ran out during an action or a screenshot: name the page
+            return aiofox_exceptions.TimeoutError(
+                f"Playwright timed out loading {request.url}: {exc}")
         if isinstance(exc, aiofox_exceptions.DownloadError):
             return exc
         message = str(exc)

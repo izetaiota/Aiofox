@@ -49,22 +49,45 @@ async def _close_quietly(obj):
 
 
 class _ContextRecord:
-    __slots__ = ('context', 'uses', 'last_used', 'in_use')
+    __slots__ = ('context', 'uses', 'last_used', 'in_use', 'one_off')
 
-    def __init__(self, context):
+    def __init__(self, context, one_off=False):
         self.context = context
         self.uses = 0
         self.last_used = time.monotonic()
         self.in_use = True
+        self.one_off = one_off
+
+
+def _context_kwargs(settings):
+    """The ``Browser.new_context()`` arguments assembled from the settings.
+
+    ``PLAYWRIGHT_USER_AGENT``, ``PLAYWRIGHT_VIEWPORT``, ``PLAYWRIGHT_LOCALE``
+    and ``PLAYWRIGHT_TIMEZONE_ID`` cover the usual fingerprint options;
+    ``PLAYWRIGHT_EXTRA_CONTEXT_ARGS`` is a dict of any other argument.
+    """
+    kwargs = {}
+    for setting, name in (('PLAYWRIGHT_USER_AGENT', 'user_agent'),
+                          ('PLAYWRIGHT_LOCALE', 'locale'),
+                          ('PLAYWRIGHT_TIMEZONE_ID', 'timezone_id')):
+        if settings.get(setting):
+            kwargs[name] = settings[setting]
+    if settings.get('PLAYWRIGHT_VIEWPORT'):
+        kwargs['viewport'] = settings.getdict('PLAYWRIGHT_VIEWPORT')
+    kwargs.update(settings.getdict('PLAYWRIGHT_EXTRA_CONTEXT_ARGS'))
+    return kwargs
 
 
 class BrowserPool:
     """Owns the Playwright browser and the pool of reusable contexts.
 
-    ``max_contexts`` bounds the number of pooled (anonymous) contexts kept
-    alive; a pooled context is recycled once it served ``context_max_uses``
-    pages or stayed unused for ``context_idle_timeout`` seconds. Session
-    contexts are not recycled: recycling them would drop the session.
+    ``max_contexts`` bounds the number of anonymous contexts alive at once;
+    a pooled context is recycled once it served ``context_max_uses`` pages or
+    stayed unused for ``context_idle_timeout`` seconds. Session contexts are
+    not recycled: recycling them would drop the session.
+
+    ``context_kwargs`` are passed to every ``Browser.new_context()`` call:
+    the browser fingerprint (user agent, viewport, locale, time zone...).
     """
 
     def __init__(self, *, browser_type='chromium', headless=True, launch_args=(),
@@ -84,8 +107,9 @@ class BrowserPool:
         self._launch_lock = asyncio.Lock()
         self._cond = asyncio.Condition()
         self._free = deque()     # idle pooled contexts, most recently used last
-        self._records = {}       # BrowserContext -> _ContextRecord, pooled contexts only
+        self._records = {}       # BrowserContext -> _ContextRecord, anonymous contexts
         self._sessions = {}      # session_id -> BrowserContext
+        self._session_options = {}   # session_id -> the context arguments a session was created with
         self._reaper = None
         self._closed = False
 
@@ -98,6 +122,7 @@ class BrowserPool:
             max_contexts=settings.getint('PLAYWRIGHT_MAX_CONTEXTS'),
             context_max_uses=settings.getint('PLAYWRIGHT_CONTEXT_MAX_USES'),
             context_idle_timeout=settings.getfloat('PLAYWRIGHT_CONTEXT_IDLE_TIMEOUT'),
+            context_kwargs=_context_kwargs(settings),
             logger=logger,
         )
 
@@ -153,6 +178,7 @@ class BrowserPool:
         self._records.clear()
         self._free.clear()
         self._sessions.clear()
+        self._session_options.clear()
         # waiters must wake up to relaunch instead of waiting for a release that
         # will never come; the lock can only be taken from a coroutine
         try:
@@ -185,6 +211,7 @@ class BrowserPool:
             self._records.clear()
             self._free.clear()
             self._sessions.clear()
+            self._session_options.clear()
             self._cond.notify_all()
         for context in contexts:
             await _close_quietly(context)
@@ -203,39 +230,55 @@ class BrowserPool:
 
     # -- contexts -------------------------------------------------------------
 
-    async def acquire(self, session_id=None):
+    async def acquire(self, session_id=None, context_kwargs=None, one_off=False):
         """Return a context for the next page.
 
         With a ``session_id`` the context is dedicated to that session and
-        kept until the pool is closed. Without one, an idle pooled context is
-        reused, or a new one created while the pool is below ``max_contexts``.
+        kept until the pool is closed; ``context_kwargs`` (a proxy, above all)
+        only apply when that context is created, which :meth:`context_options`
+        tells. Without one, an idle pooled context is reused, or a new one
+        created while the pool is below ``max_contexts``. With ``one_off``
+        the request gets a context of its own instead, closed by
+        :meth:`release`: nothing of it may leak to the next request.
         """
         if self._closed:
             raise RuntimeError('BrowserPool is closed')
         if session_id is not None:
             context = self._sessions.get(session_id)
             if context is None:
-                context = await self._new_context()
+                context = await self._new_context(context_kwargs)
                 self._sessions[session_id] = context
+                self._session_options[session_id] = dict(context_kwargs or {})
             return context
 
         async with self._cond:
             while True:
                 if self._closed:
                     raise RuntimeError('BrowserPool is closed')
-                while self._free:
-                    record = self._free.pop()
-                    if record.uses < self.context_max_uses:
-                        record.in_use = True
-                        return record.context
-                    # worn out: replace it instead of reusing it
+                if not one_off:
+                    while self._free:
+                        record = self._free.pop()
+                        if record.uses < self.context_max_uses:
+                            record.in_use = True
+                            return record.context
+                        # worn out: replace it instead of reusing it
+                        self._records.pop(record.context, None)
+                        await _close_quietly(record.context)
+                elif self._free and len(self._records) >= self.max_contexts:
+                    # a context of its own needs room: an idle pooled one gives
+                    # way, it is only kept around to be reused
+                    record = self._free.popleft()
                     self._records.pop(record.context, None)
                     await _close_quietly(record.context)
                 if len(self._records) < self.max_contexts:
-                    context = await self._new_context()
-                    self._records[context] = _ContextRecord(context)
+                    context = await self._new_context(context_kwargs)
+                    self._records[context] = _ContextRecord(context, one_off=one_off)
                     return context
                 await self._cond.wait()
+
+    def context_options(self, session_id):
+        """The ``context_kwargs`` a session context was created with, or ``None``."""
+        return self._session_options.get(session_id)
 
     async def release(self, context, session_id=None):
         """Give *context* back after a page was served successfully."""
@@ -248,7 +291,8 @@ class BrowserPool:
             record.uses += 1
             record.last_used = time.monotonic()
             record.in_use = False
-            if record.uses >= self.context_max_uses:
+            if record.one_off or record.uses >= self.context_max_uses:
+                # worn out, or a context of its own that nobody else may reuse
                 del self._records[context]
                 worn_out = True
             else:
@@ -288,9 +332,9 @@ class BrowserPool:
             await asyncio.sleep(interval)
             await self.reap_idle()
 
-    async def _new_context(self):
+    async def _new_context(self, context_kwargs=None):
         browser = await self.start()
-        return await browser.new_context(**self.context_kwargs)
+        return await browser.new_context(**{**self.context_kwargs, **(context_kwargs or {})})
 
     def stats(self):
         """Snapshot of the pool state, for logging and tests."""
@@ -298,5 +342,6 @@ class BrowserPool:
             'connected': self.connected,
             'pooled': len(self._records),
             'idle': len(self._free),
+            'one_off': sum(1 for record in self._records.values() if record.one_off),
             'sessions': len(self._sessions),
         }

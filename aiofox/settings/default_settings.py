@@ -48,6 +48,13 @@ PLAYWRIGHT_PAGE_TIMEOUT = 30  # seconds to wait for a page to load
 PLAYWRIGHT_WAIT_UNTIL = "load"  # goto() stop condition: load / domcontentloaded / networkidle / commit
 PLAYWRIGHT_BLOCK_RESOURCES = ["image", "media", "font"]  # resource types blocked in browser mode
 PLAYWRIGHT_MAX_RESTARTS = 1  # browser relaunches after a crash, per request
+# Browser fingerprint: the arguments of every Browser.new_context() call. An
+# empty / None value leaves Playwright's own default (1280x720 viewport).
+PLAYWRIGHT_USER_AGENT = None
+PLAYWRIGHT_VIEWPORT = {}  # {"width": 1280, "height": 720}
+PLAYWRIGHT_LOCALE = None  # e.g. "en-US"
+PLAYWRIGHT_TIMEZONE_ID = None  # e.g. "Asia/Shanghai"
+PLAYWRIGHT_EXTRA_CONTEXT_ARGS = {}  # any other new_context() argument, e.g. {"device_scale_factor": 2}
 
 # Memory optimization settings
 GC_ENABLED = True

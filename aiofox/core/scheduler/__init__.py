@@ -1,5 +1,6 @@
 import asyncio
 import inspect
+import pickle
 
 from aiofox.utils.log import logger as _module_logger
 
@@ -59,7 +60,17 @@ class Scheduler:
             return False
         if self.stats:
             self.stats.inc_value('scheduler/enqueued/redis', spider=self.spider)
-        await self.queue.push(request)
+        try:
+            await self.queue.push(request)
+        except (TypeError, ValueError, AttributeError, pickle.PickleError) as exc:
+            # a meta value the queue cannot serialize (a lambda, a closure...): one
+            # request is lost, which must not take the whole crawl down with it
+            self.logger.error(
+                "Dropping {request}: the queue cannot encode it ({exc})",
+                **{'request': request, 'exc': exc}, extra={'spider': self.spider})
+            if self.stats:
+                self.stats.inc_value('scheduler/enqueued/error', spider=self.spider)
+            return False
         return True
 
     async def async_next_request(self, count=None):
