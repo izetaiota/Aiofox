@@ -31,6 +31,7 @@ from aiofox.libs.downloadermiddlewares.debug import VerboseLoggingMiddleware
 from aiofox.libs.downloadermiddlewares.defaultheaders import DefaultHeadersMiddleware
 from aiofox.libs.downloadermiddlewares.hybridrouting import HybridRoutingMiddleware
 from aiofox.libs.downloadermiddlewares.httperror import HttpErrorMiddleware
+from aiofox.libs.downloadermiddlewares.proxypool import ProxyPoolMiddleware
 from aiofox.libs.downloadermiddlewares.snapshot import SnapshotMiddleware
 from aiofox.libs.downloadermiddlewares.stats import request_httprepr
 from aiofox.libs.downloadermiddlewares.redirect import RedirectMiddleware
@@ -182,11 +183,13 @@ class TestHeaderHelpers(unittest.TestCase):
 
 HELPER_MIDDLEWARES = (DefaultHeadersMiddleware, UserAgentMiddleware, RedirectMiddleware,
                       CookiesMiddleware, HttpErrorMiddleware, HttpCacheMiddleware,
-                      HybridRoutingMiddleware, VerboseLoggingMiddleware, SnapshotMiddleware)
+                      HybridRoutingMiddleware, VerboseLoggingMiddleware, SnapshotMiddleware,
+                      ProxyPoolMiddleware)
 EVERYTHING_ON = {'DEFAULT_HEADERS': {'X-A': '1'}, 'USER_AGENT': 'a/1', 'REDIRECT_ENABLED': True,
                  'COOKIES_ENABLED': True, 'HTTPERROR_ENABLED': True, 'HTTPCACHE_ENABLED': True,
                  'AUTO_BROWSER_ENABLED': True, 'VERBOSE_LOGGING': True,
-                 'SNAPSHOT_DIR': os.path.join(tempfile.gettempdir(), 'aiofox-everything-on')}
+                 'SNAPSHOT_DIR': os.path.join(tempfile.gettempdir(), 'aiofox-everything-on'),
+                 'PROXY_POOL_ENABLED': True, 'PROXY_LIST': ['127.0.0.1:9']}
 
 
 def enabled_middlewares(**settings):
@@ -215,7 +218,8 @@ class TestOptIn(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(enabled_middlewares(**EVERYTHING_ON), [
             'HttpErrorMiddleware', 'UserAgentMiddleware', 'AdaptiveConcurrencyMiddleware',
             'DefaultHeadersMiddleware', 'RetryMiddleware', 'RedirectMiddleware',
-            'CookiesMiddleware', 'HttpCacheMiddleware', 'HybridRoutingMiddleware',
+            'CookiesMiddleware', 'HttpCacheMiddleware', 'ProxyPoolMiddleware',
+            'HybridRoutingMiddleware',
             'MetricsMiddleware', 'DownloaderStats', 'VerboseLoggingMiddleware', 'SnapshotMiddleware'])
 
     def test_the_metrics_can_be_turned_off(self):

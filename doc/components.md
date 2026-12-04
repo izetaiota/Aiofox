@@ -12,10 +12,10 @@ Aiofox 内置 5 种下载器后端，均位于 `aiofox/core/downloader/handlers/
 
 | 后端类路径 | 底层库 | 执行模型 | 代理支持 (`request.meta["proxy"]`) | TLS 指纹 (`TLS_CIPHERS`) | 适用场景 |
 |---|---|---|---|---|---|
-| `aiofox.core.downloader.handlers.httpx.HttpxDownloadHandler`（默认） | `httpx` | 原生异步 | 字符串（`proxy=`）或字典（`mounts=`）；每个代理一组客户端 | 随机加密套件（4 组轮换） | 通用场景、支持 HTTP/2（需装 `aiofox[httpx]`） |
-| `aiofox.core.downloader.handlers.aiohttp.AioHttpDownloadHandler` | `aiohttp` | 原生异步 | 字符串 | 随机加密套件（4 组轮换） | 高并发纯 HTTP 抓取 |
-| `aiofox.core.downloader.handlers.requests.RequestsDownloadHandler` | `requests` | `asyncio.to_thread` 线程池 | 字符串（自动填充 `http`/`https`） | 调整 urllib3 默认套件 | 兼容依赖 `requests` 生态的场景 |
-| `aiofox.core.downloader.handlers.curl_cffi.CurlCffiDownloadHandler` | `curl_cffi` | 原生异步 `AsyncSession` | 字符串（自动填充 `http`/`https`） | 浏览器指纹模拟（`impersonate`） | 对抗 TLS/JA3 指纹检测（需装 `aiofox[curl_cffi]`） |
+| `aiofox.core.downloader.handlers.httpx.HttpxDownloadHandler`（默认） | `httpx` | 原生异步 | 字符串（`proxy=`）或字典（`mounts=`）；每个代理一组客户端；`socks5` / `socks5h` 需装 `aiofox[socks]` | 随机加密套件（4 组轮换） | 通用场景、支持 HTTP/2（需装 `aiofox[httpx]`） |
+| `aiofox.core.downloader.handlers.aiohttp.AioHttpDownloadHandler` | `aiohttp` | 原生异步 | HTTP 代理为字符串，随请求传递；`socks5` / `socks5h` 需装 `aiofox[socks]`，每个 SOCKS 代理一组会话 | 随机加密套件（4 组轮换） | 高并发纯 HTTP 抓取 |
+| `aiofox.core.downloader.handlers.requests.RequestsDownloadHandler` | `requests` | `asyncio.to_thread` 线程池 | 字符串（自动填充 `http`/`https`）；`socks5` / `socks5h` 需装 `aiofox[socks]` | 调整 urllib3 默认套件 | 兼容依赖 `requests` 生态的场景 |
+| `aiofox.core.downloader.handlers.curl_cffi.CurlCffiDownloadHandler` | `curl_cffi` | 原生异步 `AsyncSession` | 字符串（自动填充 `http`/`https`），含 `socks5` / `socks5h` | 浏览器指纹模拟（`impersonate`） | 对抗 TLS/JA3 指纹检测（需装 `aiofox[curl_cffi]`） |
 | `aiofox.core.downloader.handlers.pyhttpx.PyHttpxDownloadHandler` | `pyhttpx` | `asyncio.to_thread` 线程池 | 字符串（`https`） | 底层支持 HTTP/2 | 需要 `pyhttpx` 指纹的场景（需自行安装 `pyhttpx`） |
 
 ### 1.2 连接复用、Cookie 与证书校验
@@ -24,7 +24,7 @@ httpx、aiohttp、requests、curl_cffi 四个处理器默认**复用连接**：h
 
 - **`DOWNLOAD_KEEP_ALIVE = False`**：每个请求新建客户端，用完即关（0.2.0 的行为）。
 - **并发**：httpx / aiohttp 的客户端一次只借给一个请求，同时在途的请求各占一个客户端，空闲的留给之后的请求（每个代理、每种加密套件最多留 4 个，多出来的用完即关）。
-- **代理**：httpx 只能在创建客户端时指定代理，所以每个在用的代理各有一组客户端，最多记 64 个代理（超出时最久没用的让出）；其余三个处理器的代理都随请求传递。
+- **代理**：httpx 只能在创建客户端时指定代理，所以每个在用的代理各有一组客户端，最多记 64 个代理（超出时最久没用的让出）；aiohttp 的 HTTP 代理随请求传递，SOCKS 代理属于会话（在连接器里），每个 SOCKS 代理各有一组会话；requests 与 curl_cffi 的代理都随请求传递。各处理器支持的代理协议见[代理池](./anti-block.md)。
 - **`TLS_CIPHERS`**：连接和它建立时用的加密套件绑定，所以 httpx / aiohttp 处理器开启后按 4 个加密套件各留一组客户端，请求随机选一组（0.2.0 是每个请求随机一次）。requests 处理器改的是 urllib3 的默认套件，之后新建的连接使用；curl_cffi 处理器每个请求随机选一个浏览器指纹。
 - **Cookie**：请求结束后客户端的 Cookie 罐就被清空，响应的 `Set-Cookie` 不会带到下一个请求。请求自带的 `cookies` 随请求发出；HTTP 库自己跟随重定向时，重定向途中设置的 Cookie 只在这一个请求的重定向链里有效。想让 Cookie 跨请求保留，开启 `CookiesMiddleware`（`COOKIES_ENABLED = True`）。
 - **重定向**：默认（`REDIRECT_ENABLED = False`）由 HTTP 库自己跟随重定向。开启 `RedirectMiddleware` 后由引擎跟随，每个中间件都能看到 30x 响应本身。
@@ -35,6 +35,7 @@ httpx、aiohttp、requests、curl_cffi 四个处理器默认**复用连接**：h
 - `request.meta["proxy"]`：为当前请求设置代理，如 `"http://127.0.0.1:7890"` 或 `"http://user:pass@host:port"`。
   - 在 `HttpxDownloadHandler` 中也支持字典格式（如 `{"http://": "http://...", "https://": "http://..."}`），会自动转换为 `httpx.AsyncHTTPTransport` 挂载到 `mounts`。
 - `request.meta["TLS_CIPHERS"]`：布尔值，为 `True` 时仅为当前请求启用随机 TLS 加密套件（或在 `CurlCffiDownloadHandler` 中随机选择内置浏览器 `impersonate` 指纹）。
+- `request.meta["dont_use_proxy"]`：为 `True` 时代理池中间件不给这个请求分配代理；`request.meta["proxy_pool"]` 与 `request.meta["proxy_failed"]` 由代理池中间件维护（前者表示代理来自池子，后者是这次请求已失败的代理），见[代理池](./anti-block.md)。
 - `request.meta["allow_redirects"]`：HTTP 处理器是否自己跟随重定向（默认 `True`）。`RedirectMiddleware` 开启时会给每个请求设为 `False`，改由引擎跟随重定向；带 `meta["dont_redirect"] = True` 的请求保持 `True`，交给 HTTP 库（见 1.2 节）。
 - `request.meta["playwright"]`：为 `True` 时该请求改走 Playwright 浏览器渲染（见 [1.4 节](#14-playwright-浏览器处理器按请求自动路由)）。
 - `request.meta["playwright_block_resources"]`：覆盖浏览器模式下拦截的资源类型（`False` 不拦截，列表指定类型），仅对浏览器请求生效。
@@ -187,8 +188,9 @@ async def process_response(self, request, response, spider):
 1. **`AdaptiveConcurrencyMiddleware`（权重 500）**：当 `ADAPTIVE_CONCURRENCY_ENABLED = True` 时，记录请求耗时滑动窗口，周期性按 `target_response_time / avg_response_time` 在 `[MIN, MAX]` 之间计算并发数，并通过 `Downloader.set_total_concurrency()` 直接作用于运行中的下载器（全局上限与各 Slot 并发同时调整，不修改已冻结的 `Settings`）。
 2. **`RetryMiddleware`（权重 550，`aiofox.libs.downloadermiddlewares.retry`）**：响应状态码在 `RETRY_HTTP_CODES` 内，或下载抛出超时 / 连接类异常时，按指数退避（`RETRY_BACKOFF_BASE × 2^(n-1)`，上限 `RETRY_BACKOFF_MAX`）重试，最多 `RETRY_TIMES` 次；429 / 503 响应会遵循 `Retry-After`（不超过 `RETRY_MAX_AFTER`）。统计项：`retry/count`、`retry/max_reached`、`retry/status_code_count/<code>`、`retry/exception_type_count/<module.Exception>`。受 `RETRY_ENABLED` 控制。
 3. **`DownloaderStats`（权重 850）**：受 `DOWNLOADER_STATS` 控制，统计请求数、各 HTTP 方法计数、请求/响应字节数及各状态码数量。
+4. **`MetricsMiddleware`（权重 845，`aiofox.libs.metrics.middleware`）**：按爬虫和域名记录尝试、响应、失败与耗时，以及 Item 的去向，写进进程级的 `crawler.metrics`；关闭它用 `METRICS_ENABLED = False`。见[运行指标与 Prometheus](./metrics.md)。
 
-除以上三个始终开启的中间件外，`DOWNLOADER_MIDDLEWARES_BASE` 还登记了一批**按需开启**的内置中间件，各自的设置打开后才生效（未启用时不打警告、不占开销）：
+除以上四个始终开启的中间件外，`DOWNLOADER_MIDDLEWARES_BASE` 还登记了一批**按需开启**的内置中间件，各自的设置打开后才生效（未启用时不打警告、不占开销）：
 
 | 中间件 | 权重 | 开关 |
 |---|---|---|
@@ -198,6 +200,7 @@ async def process_response(self, request, response, spider):
 | `RedirectMiddleware`（`aiofox.libs.downloadermiddlewares.redirect`） | 600 | `REDIRECT_ENABLED` |
 | `CookiesMiddleware`（`aiofox.libs.downloadermiddlewares.cookies`） | 700 | `COOKIES_ENABLED` |
 | `HttpCacheMiddleware`（`aiofox.libs.httpcache`） | 750 | `HTTPCACHE_ENABLED` |
+| `ProxyPoolMiddleware`（`aiofox.libs.downloadermiddlewares.proxypool`） | 760 | `PROXY_POOL_ENABLED`（见[代理池](./anti-block.md)） |
 | `HybridRoutingMiddleware`（`aiofox.libs.downloadermiddlewares.hybridrouting`） | 800 | `AUTO_BROWSER_ENABLED`（自动路由到浏览器） |
 | `VerboseLoggingMiddleware`（`aiofox.libs.downloadermiddlewares.debug`） | 900 | `VERBOSE_LOGGING` |
 | `SnapshotMiddleware`（`aiofox.libs.downloadermiddlewares.snapshot`） | 950 | `SNAPSHOT_DIR` |

@@ -38,6 +38,7 @@ aiofox version     # AIOFOX 0.2.0
 | `tests/test_httpx_handler.py` | 用替身替换 httpx：`HttpxDownloadHandler` 发出的请求参数（请求体、Cookie、重定向）、按代理与加密套件借出和收回客户端（在途各占一个、空闲上限、代理数上限）、异常映射与 `close()` |
 | `tests/test_handler_connections.py` | 四个 HTTP 处理器对本地服务的连接计数（12 个请求只占 1 个连接，并发时在途各占一个）、`DOWNLOAD_KEEP_ALIVE = False`、请求级 Cookie 不串到下一个请求、库自己跟随重定向时的 Cookie、`DOWNLOAD_TLS_VERIFY` 与 `close()` |
 | `tests/test_metrics.py` | 指标类型（counter / gauge / histogram）与注册表、`MetricsMiddleware` 的计数（响应、失败、被错误过滤丢弃的响应、域名上限、统计汇总、下载器 gauge、Item 去向）、Prometheus 文本格式（用官方解析器校验）、端点的启停与端口占用、`LogStats` 日志行，以及本地抓取后的指标与 `/metrics` 端到端测试 |
+| `tests/test_proxy_pool.py` | 代理与代理池（规范化、选择策略、失败暂停与恢复、刷新与剔除）、`ProxyPoolMiddleware` 单元测试（分配、绕过、换代理重试、耗尽）、aiohttp 处理器缺 `aiohttp-socks` 时的提示，以及经本地转发代理的端到端抓取：五个 HTTP 处理器各用自己的代理、出错即换、暂停后恢复、从接口读取代理、健康检查剔除、代理用完时的两种选择、SOCKS 代理（`tests/proxies.py` 里的极简 SOCKS5 服务，没装对应的 SOCKS 库时自动跳过） |
 | `tests/test_adaptive_concurrency.py` | `AdaptiveConcurrencyMiddleware` 耗时统计、动态调并发与上下限保护 |
 | `tests/test_py312_upgrade.py` | Python 3.12 升级、打包元数据、`CoreStats` UTC、`AioHttpDownloadHandler`、`AsyncRedis.aclose`、`cmdline`、`find_spec`、`AIOFOX_*` 环境变量与 `aiofox.cfg` 回归测试 |
 | `tests/test_downloader_slots.py` | 按域名划分的下载 Slot、浏览器 Slot 与页面并发上限、`download_slot` 分组、Slot 延迟、运行期并发调整、请求路由与 `DOWNLOAD_HANDLER` 设置（含无项目环境） |

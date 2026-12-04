@@ -113,6 +113,7 @@ class _Server(ThreadingHTTPServer):
         self.bodies = []  # the bodies of the POST requests, in arrival order
         self.lock = threading.Lock()
         self.connections = 0  # the TCP connections accepted so far
+        self.proxies_text = ''  # what /proxies answers, for PROXY_LIST_URL
 
     def get_request(self):
         """Count the connections: a handler that keeps them open needs few."""
@@ -180,6 +181,10 @@ class _Handler(BaseHTTPRequestHandler):
             return
         elif path == '/loop':
             self._respond(302, b'', {'Location': '/loop'})
+            return
+        elif path == '/proxies':
+            # what PROXY_LIST_URL answers: the text the test put on the server
+            self._respond(200, self.server.proxies_text.encode(), content_type='application/json')
             return
         elif path == '/cookies/set':
             self._respond(200, b'cookies set', {'Set-Cookie': ['a=1; Path=/', 'b=2; Path=/']})

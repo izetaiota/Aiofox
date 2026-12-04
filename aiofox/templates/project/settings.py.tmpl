@@ -102,6 +102,12 @@ NEWSPIDER_MODULE = 'spiders'
 # AUTO_BROWSER_URL_PATTERNS = []  # 响应 URL 命中任一正则即路由到浏览器
 # AUTO_BROWSER_STATUS_CODES = []  # 响应状态码在列表里即路由
 # AUTO_BROWSER_MISSING_SELECTORS = []  # 这些 CSS 选择器一个都不在页面里时路由
+# PROXY_POOL_ENABLED = False  # 给每个请求分配代理，连接出错立即换一个（详见 doc/anti-block.md）
+# PROXY_LIST = []  # 代理列表：host:port、user:pass@host:port 或带协议的完整地址
+# PROXY_LIST_FILE = None  # 代理文件路径，每行一个
+# PROXY_LIST_URL = None  # 代理接口地址，每 PROXY_REFRESH_INTERVAL 秒重新读取
+# PROXY_STRATEGY = 'round_robin'  # round_robin / random / fastest
+# PROXY_ON_EXHAUSTED = 'fail'  # 没有可用代理时：fail 请求失败 / direct 直连
 
 # 调试工具（详见 doc/debugging.md）
 # VERBOSE_LOGGING = False  # 以 DEBUG 级别打印每个请求与响应的头和正文

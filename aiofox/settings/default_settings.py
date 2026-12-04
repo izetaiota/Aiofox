@@ -165,6 +165,7 @@ DOWNLOADER_MIDDLEWARES_BASE = {
     'aiofox.libs.downloadermiddlewares.redirect.RedirectMiddleware': 600,
     'aiofox.libs.downloadermiddlewares.cookies.CookiesMiddleware': 700,
     'aiofox.libs.httpcache.HttpCacheMiddleware': 750,
+    'aiofox.libs.downloadermiddlewares.proxypool.ProxyPoolMiddleware': 760,
     'aiofox.libs.downloadermiddlewares.hybridrouting.HybridRoutingMiddleware': 800,
     'aiofox.libs.metrics.middleware.MetricsMiddleware': 845,
     'aiofox.libs.downloadermiddlewares.stats.DownloaderStats': 850,
@@ -231,6 +232,22 @@ PROMETHEUS_ENABLED = False
 PROMETHEUS_HOST = '127.0.0.1'
 PROMETHEUS_PORT = 8080  # 0: a port the system picks, given in the log
 PROMETHEUS_PATH = '/metrics'
+
+# Proxy pool (aiofox.libs.downloadermiddlewares.proxypool, see doc/anti-block.md)
+PROXY_POOL_ENABLED = False  # give every request a proxy of the pool
+PROXY_LIST: list[str] = []  # proxies: "host:port" (taken as PROXY_SCHEME) or full URLs with their scheme
+PROXY_LIST_FILE = None  # a file with one proxy per line
+PROXY_LIST_URL = None  # an address answering one proxy per line, or a JSON array
+PROXY_REFRESH_INTERVAL = 300  # seconds between two reads of PROXY_LIST_URL
+PROXY_SCHEME = 'http'  # http / https / socks5 / socks5h: the scheme of a proxy written without one
+PROXY_STRATEGY = 'round_robin'  # round_robin / random / fastest
+PROXY_MAX_FAILURES = 3  # failures in a row before a proxy is left out
+PROXY_BAN_TIME = 300  # seconds a proxy is left out for
+PROXY_HEALTHCHECK_URL = None  # an address tried through every proxy when set
+PROXY_HEALTHCHECK_INTERVAL = 30  # seconds between two rounds of health checks
+PROXY_HEALTHCHECK_FAILS = 10  # health checks failed in a row before a proxy is put out for good
+PROXY_RETRY_TIMES = 2  # how many times a failed proxy is swapped at once for one request
+PROXY_ON_EXHAUSTED = 'fail'  # no proxy left: fail (the request is dropped) or direct (it goes without one)
 
 TLS_CIPHERS = False
 

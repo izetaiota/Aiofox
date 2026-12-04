@@ -46,6 +46,8 @@ class Crawler:
         self.stats = call_grace_instance(load_object(self.settings['STATS_CLASS']), self)
         # the metrics of the process by default; the spider label tells its crawls apart
         self.metrics: Any = metrics_registry
+        # the pool of ProxyPoolMiddleware, once the crawl has one (BAN_ACTION = 'proxy' finds it here)
+        self.proxy_pool: Any = None
         self.DI = self._create_dependency()
         self.extensions = self.load('extension')
         self._close_wait: bool | None = None

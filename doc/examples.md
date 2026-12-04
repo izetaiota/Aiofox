@@ -97,14 +97,28 @@ class ProxySpider(Spider):
         self.logger.info("Origin IP: {ip}", ip=data.get("origin"))
 ```
 
-### 2.2 通过下载器中间件批量轮换代理
+### 2.2 代理池：自动分配，出错即换
 
-在项目 `middlewares.py` 中编写：
+内置的代理池中间件给每个请求分配一个代理，连接出错时立即换一个重试，连续失败的代理暂停使用。在 `settings.py` 里启用：
 
 ```python
-import random
+PROXY_POOL_ENABLED = True
+PROXY_LIST = ["127.0.0.1:7890", "127.0.0.1:7891"]   # 也可以用 PROXY_LIST_FILE 或 PROXY_LIST_URL
+PROXY_STRATEGY = "round_robin"    # round_robin / random / fastest
+PROXY_MAX_FAILURES = 3            # 连续失败几次后暂停
+PROXY_BAN_TIME = 300              # 暂停多少秒
+```
 
+爬虫里可以按请求控制：
 
+```python
+Request(url, meta={"dont_use_proxy": True})                  # 这个请求不用代理
+Request(url, meta={"proxy": "http://127.0.0.1:7890"})        # 自己指定，代理池不碰它
+```
+
+想按自己的规则分配代理（比如按域名固定），也可以像下面这样写一个中间件，代理池不会改动已经自带 `meta["proxy"]` 的请求：
+
+```python
 class RandomProxyMiddleware:
     PROXIES = [
         "http://127.0.0.1:7890",
@@ -117,13 +131,13 @@ class RandomProxyMiddleware:
         return None
 ```
 
-在 `settings.py` 中启用：
-
 ```python
 DOWNLOADER_MIDDLEWARES = {
     "myproject.middlewares.RandomProxyMiddleware": 400,
 }
 ```
+
+完整的设置表、健康检查和各处理器对代理协议的支持见[代理池](./anti-block.md)。
 
 ---
 

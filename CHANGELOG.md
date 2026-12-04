@@ -10,13 +10,20 @@
 - **持续集成**：GitHub Actions 工作流 `.github/workflows/ci.yml` 在推送到 `main` / `feat/**` / `fix/**` 与每个 Pull Request 上运行：`ruff` + 字节码编译检查 + `mypy`，Python 3.12 / 3.13 上的全量测试（含 Playwright chromium），以及构建与元数据检查；同批加入 Issue 模板与 Pull Request 模板。
 - **容器镜像**：`Dockerfile`（`http`：只有 HTTP 处理器；默认的 `browser`：另带 Playwright 与 Chromium）与 `.dockerignore`。
 - **ruff 静态检查**：`pyproject.toml` 新增 `[tool.ruff]`，规则集是最小的一档（`E9`、`F`），不强制格式；`ruff` 进入 `dev` extra。
-- **可选依赖**：新增 extras `pyhttpx`（pyhttpx 处理器）与 `socks`（`httpx[socks]` / `requests[socks]` / `aiohttp-socks`，用于 `socks5://` 代理）；`dev` extra 加入 `prometheus_client` 与 `httpx[socks]`（测试用）。
+- **可选依赖**：新增 extras `pyhttpx`（pyhttpx 处理器）与 `socks`（`httpx[socks]` / `requests[socks]` / `aiohttp-socks`，用于 `socks5://` / `socks5h://` 代理）；`dev` extra 加入 `prometheus_client` 与这三个 SOCKS 库（测试用）。
+- **代理池**（`aiofox.libs.proxypool`，`PROXY_POOL_ENABLED`，默认关闭）：
+  - 下载器中间件 `ProxyPoolMiddleware`（权重 760）给每个请求分配一个代理，写进 `meta["proxy"]`，五个 HTTP 处理器都认；请求经代理超时或连接失败时立即换一个代理重发（最多 `PROXY_RETRY_TIMES` 次，默认 2），之后交给内置重试。连续失败 `PROXY_MAX_FAILURES` 次的代理暂停 `PROXY_BAN_TIME` 秒。
+  - 代理可以来自 `PROXY_LIST`、`PROXY_LIST_FILE` 与 `PROXY_LIST_URL`（每 `PROXY_REFRESH_INTERVAL` 秒重新读取）；没写协议的按 `PROXY_SCHEME` 补全。`PROXY_STRATEGY` 选择轮换方式：`round_robin`（默认）/ `random` / `fastest`。日志和统计里只有 `host:port`，不出现账号密码。
+  - `PROXY_HEALTHCHECK_URL`：定期经每个代理请求一次这个地址，连续失败的代理永久剔除。
+  - 没有可用代理时由 `PROXY_ON_EXHAUSTED` 决定：`fail`（默认）让请求以 `ProxyExhausted` 结束，不带着本机 IP 发出去；`direct` 不用代理直连。
+  - 按请求控制：`meta["dont_use_proxy"]` 不用代理池；请求自带的 `meta["proxy"]` 代理池不改动。池子挂在 `crawler.proxy_pool` 上。
+- **aiohttp 处理器支持 SOCKS 代理**：`socks5://` / `socks5h://`（需装 `aiofox[socks]`，没装时请求以说明原因的 `NotConfigured` 失败）；HTTP 代理仍随请求传递，SOCKS 代理各有一组会话。
+- **文档**：新增 `doc/metrics.md`、`doc/anti-block.md`。
 - **运行指标**（`aiofox.libs.metrics`，不引入运行时依赖）：
   - 下载器中间件 `MetricsMiddleware`（权重 845，`METRICS_ENABLED`，默认开启）按爬虫和域名记录：请求尝试数、按状态码的响应数、按异常的失败数、每次尝试的耗时直方图，以及 Item 的去向（`scraped` / `dropped` / `error`）；下载器的在途、排队、传输中与并发上限作为 gauge 在采集时实时读取。域名标签上限 `METRICS_MAX_DOMAINS`（默认 1000），超出部分记为 `other`。
   - 指标挂在 `crawler.metrics` 上（进程级注册表），可读取，也可加自定义的 counter / gauge / histogram。
   - 爬虫关闭时，请求数最多的 20 个域名的汇总写进统计：`metrics/<domain>/attempts`、`metrics/<domain>/failures`、`metrics/<domain>/latency_avg`。
   - 新扩展 `PrometheusExporter`（`PROMETHEUS_ENABLED`）：自己渲染 Prometheus 文本格式，用 aiohttp 起 `/metrics` 端点；一个进程只有一个端点，随第一个启用的爬虫启动、最后一个结束而关闭；端口被占用时记 ERROR，抓取照常进行。新增 `PROMETHEUS_HOST` / `PROMETHEUS_PORT`（`0` 为系统分配）/ `PROMETHEUS_PATH`。
-- **文档**：新增 `doc/metrics.md`。
 
 ### Changed
 - **HTTP 处理器默认复用连接**：httpx、aiohttp 处理器把客户端留给之后的请求，requests 处理器在每个工作线程里保留一个 `Session`，curl_cffi 处理器保留一个 `AsyncSession`，都到爬虫结束时才关闭（0.2.0 每个请求新建一个）。请求头、请求体、Cookie、超时、重定向仍按请求传递。

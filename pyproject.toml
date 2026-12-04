@@ -72,7 +72,10 @@ dev = [
     "Pillow>=10",
     "ruff",
     "prometheus_client", # the tests read the /metrics text with its parser
-    "httpx[socks]", # the SOCKS5 proxy test
+    # the SOCKS5 proxy tests, one handler after the other
+    "httpx[socks]",
+    "requests[socks]",
+    "aiohttp-socks",
 ]
 
 [project.urls]
@@ -114,6 +117,7 @@ warn_redundant_casts = true
 module = [
     "anti_header.*",
     "anti_useragent.*",
+    "aiohttp_socks.*",
     "curl_cffi.*",
     "pyhttpx.*",
     "pika.*",

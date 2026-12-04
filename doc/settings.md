@@ -123,7 +123,7 @@ Aiofox 底层采用 `loguru` 记录彩色结构化日志：
 | 配置项 | 默认值 | 说明 |
 |---|---|---|
 | `DOWNLOADER_MIDDLEWARES` | `{}` | 用户自定义下载器中间件 `{类路径: 权重}`，设为 `None` 可禁用基础中间件 |
-| `DOWNLOADER_MIDDLEWARES_BASE` | `HttpErrorMiddleware: 50`, `UserAgentMiddleware: 400`, `AdaptiveConcurrencyMiddleware: 500`, `DefaultHeadersMiddleware: 550`, `RetryMiddleware: 550`, `RedirectMiddleware: 600`, `CookiesMiddleware: 700`, `HttpCacheMiddleware: 750`, `HybridRoutingMiddleware: 800`, `MetricsMiddleware: 845`, `DownloaderStats: 850`, `VerboseLoggingMiddleware: 900`, `SnapshotMiddleware: 950` | 框架内置下载器中间件清单（建议勿直接覆写，通过 `DOWNLOADER_MIDDLEWARES` 增删）。其中 `AdaptiveConcurrencyMiddleware`、`RetryMiddleware`、`MetricsMiddleware`、`DownloaderStats` 默认生效，其余按需开启，见 §2.15、§2.17 与 §2.18 |
+| `DOWNLOADER_MIDDLEWARES_BASE` | `HttpErrorMiddleware: 50`, `UserAgentMiddleware: 400`, `AdaptiveConcurrencyMiddleware: 500`, `DefaultHeadersMiddleware: 550`, `RetryMiddleware: 550`, `RedirectMiddleware: 600`, `CookiesMiddleware: 700`, `HttpCacheMiddleware: 750`, `ProxyPoolMiddleware: 760`, `HybridRoutingMiddleware: 800`, `MetricsMiddleware: 845`, `DownloaderStats: 850`, `VerboseLoggingMiddleware: 900`, `SnapshotMiddleware: 950` | 框架内置下载器中间件清单（建议勿直接覆写，通过 `DOWNLOADER_MIDDLEWARES` 增删）。其中 `AdaptiveConcurrencyMiddleware`、`RetryMiddleware`、`MetricsMiddleware`、`DownloaderStats` 默认生效，其余按需开启，见 §2.15、§2.17、§2.18 与 §2.19 |
 | `ITEM_PIPELINES` | `{}` | 用户自定义 Item 处理管道 `{类路径: 权重}`，按权重从小到大执行；管道抛出 `DropItem` 的 Item 不会被导出 |
 | `EXTENSIONS` | `{}` | 用户自定义扩展 `{类路径: 权重}` |
 | `EXTENSIONS_BASE` | `CoreStats: 0`, `LogStats: 0`, `PrometheusExporter: 0`, `FeedExporter: 500` | 框架内置扩展（`PrometheusExporter` 由 `PROMETHEUS_ENABLED` 打开，见 §2.18） |
@@ -309,3 +309,24 @@ DI_CREATE_CLS = {
 | `PROMETHEUS_HOST` | `"127.0.0.1"` | 端点监听的地址 |
 | `PROMETHEUS_PORT` | `8080` | 端点端口，`0` 表示由系统分配（实际端口见日志）；端口被占用时记一条 ERROR，抓取照常进行 |
 | `PROMETHEUS_PATH` | `"/metrics"` | 端点路径 |
+
+### 2.19 代理池
+
+`ProxyPoolMiddleware`（权重 760）给每个请求分配一个代理，连接出错时立即换一个。来源、策略、健康检查和各处理器对代理协议的支持见[代理池](./anti-block.md)。
+
+| 配置项 | 默认值 | 说明 |
+|---|---|---|
+| `PROXY_POOL_ENABLED` | `False` | 启用代理池中间件 |
+| `PROXY_LIST` | `[]` | 代理列表：`host:port`、`user:pass@host:port` 或带协议的完整地址 |
+| `PROXY_LIST_FILE` | `None` | 代理文件路径，每行一个 |
+| `PROXY_LIST_URL` | `None` | 代理接口地址：每行一个，或 JSON 数组 |
+| `PROXY_REFRESH_INTERVAL` | `300` | 重新读取 `PROXY_LIST_URL` 的间隔（秒），`0` 只在启动时读一次 |
+| `PROXY_SCHEME` | `"http"` | 没写协议的代理按它补全：`http` / `https` / `socks5` / `socks5h` |
+| `PROXY_STRATEGY` | `"round_robin"` | `round_robin` / `random` / `fastest` |
+| `PROXY_MAX_FAILURES` | `3` | 连续失败多少次后暂停一个代理 |
+| `PROXY_BAN_TIME` | `300` | 代理暂停多少秒后再给一次机会 |
+| `PROXY_HEALTHCHECK_URL` | `None` | 健康检查地址；设置后每 `PROXY_HEALTHCHECK_INTERVAL` 秒经每个代理请求一次 |
+| `PROXY_HEALTHCHECK_INTERVAL` | `30` | 两轮健康检查的间隔（秒） |
+| `PROXY_HEALTHCHECK_FAILS` | `10` | 健康检查连续失败多少次后永久剔除 |
+| `PROXY_RETRY_TIMES` | `2` | 一个请求最多立即换几次代理，之后交给内置重试 |
+| `PROXY_ON_EXHAUSTED` | `"fail"` | 没有可用代理时：`fail` 请求以 `ProxyExhausted` 结束，`direct` 不用代理直连 |

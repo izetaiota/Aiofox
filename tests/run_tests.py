@@ -22,6 +22,13 @@ from test_metrics import (
     TestPrometheusText,
     TestMetricsEndToEnd,
 )
+from test_proxy_pool import (
+    TestProxy,
+    TestProxyPool,
+    TestProxyPoolEndToEnd,
+    TestProxyPoolMiddleware,
+    TestSocksWithAiohttp,
+)
 from test_adaptive_concurrency import (
     TestAdaptiveConcurrencyMiddleware,
     TestAdaptiveConcurrencyWithRealDownloader,
@@ -129,6 +136,10 @@ TEST_CASES = (
     TestPrometheusText,
     TestPrometheusExporter,
     TestLogStats,
+    TestProxy,
+    TestProxyPool,
+    TestProxyPoolMiddleware,
+    TestSocksWithAiohttp,
     TestAdaptiveConcurrencyMiddleware,
     TestAdaptiveConcurrencyWithRealDownloader,
     TestPy312Upgrade,
@@ -205,6 +216,7 @@ TEST_CASES = (
     TestBrowserCacheEndToEnd,
     TestAutoRoutingEndToEnd,
     TestMetricsEndToEnd,
+    TestProxyPoolEndToEnd,
     TestPageActionsWithBrowser,
     TestPageOptionsWithBrowser,
 )
