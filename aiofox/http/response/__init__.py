@@ -15,6 +15,11 @@ class Response:
     #: cache (``aiofox.libs.httpcache``), ``None`` on every other response
     cached_at: float | None = None
 
+    #: why the response counts as banned (``status_403``, ``pattern``,
+    #: ``selector`` or ``spider``): set by ``BanDetectionMiddleware``, ``None``
+    #: on every other response
+    ban_reason: str | None = None
+
     def __init__(self, url: str, status: int = 200, headers: Any = None, body: bytes = b'', flags: Any = None, request: Any = None, certificate: Any = None, _response: Any = None) -> None:
         self.headers = headers or {}
         self.status = int(status)

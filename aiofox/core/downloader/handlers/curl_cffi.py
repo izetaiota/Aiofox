@@ -23,6 +23,9 @@ class CurlCffiDownloadHandler:
     every request a session of its own); everything else goes with the request,
     the proxy, the browser to impersonate and the cookies included, of which
     the session keeps none.
+
+    The browser imitated is ``meta["impersonate"]``, else ``CURL_IMPERSONATE``,
+    else, with ``TLS_CIPHERS`` on, one of the browsers below picked at random.
     """
 
     logger: Any
@@ -36,6 +39,8 @@ class CurlCffiDownloadHandler:
         self._warned_no_verify = False
         # made on the first request, inside the running loop
         self._session: AsyncSession | None = None
+        # the browsers CURL_IMPERSONATE names, none or one or several
+        self.impersonate = self._impersonate(settings.get('CURL_IMPERSONATE'))
         self.browsers = [
             "chrome99",
             "chrome100",
@@ -66,6 +71,26 @@ class CurlCffiDownloadHandler:
     def from_crawler(cls, crawler: Crawler) -> CurlCffiDownloadHandler:
         return cls.from_settings(crawler.settings, crawler)
 
+    @staticmethod
+    def _impersonate(value: Any) -> list[str]:
+        """The browsers a ``CURL_IMPERSONATE`` value names: none, one, or several (a request picks one)."""
+        if not value:
+            return []
+        if isinstance(value, str):
+            return [value]
+        return [str(name) for name in value]
+
+    def _browser_to_imitate(self, request: Request) -> str | None:
+        """The browser *request* imitates: ``meta["impersonate"]``, else ``CURL_IMPERSONATE``, else
+        with ``TLS_CIPHERS`` on one of ``browsers`` at random. ``meta["impersonate"] = False``: none."""
+        choice = request.meta.get('impersonate')
+        if choice is None:
+            choice = self.impersonate or (
+                self.browsers if request.meta.get('TLS_CIPHERS') or self.settings.get('TLS_CIPHERS') else [])
+        if not choice:
+            return None
+        return random.choice(choice) if isinstance(choice, list) else str(choice)
+
     async def download_request(self, request: Request, spider: Spider) -> TextResponse:
         if not self.verify and not self._warned_no_verify:
             self._warned_no_verify = True
@@ -83,8 +108,9 @@ class CurlCffiDownloadHandler:
             'discard_cookies': True,
         }
 
-        if request.meta.get('TLS_CIPHERS') or self.settings.get('TLS_CIPHERS'):
-            session_kwargs['impersonate'] = random.choice(self.browsers)
+        browser = self._browser_to_imitate(request)
+        if browser:
+            session_kwargs['impersonate'] = browser
 
         if request.meta.get("proxy"):
             session_kwargs['proxies'] = {

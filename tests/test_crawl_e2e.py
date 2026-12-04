@@ -199,6 +199,23 @@ class _Handler(BaseHTTPRequestHandler):
             echoed = json.dumps({name.lower(): value for name, value in self.headers.items()})
             self._respond(200, echoed.encode(), content_type='application/json')
             return
+        elif path in ('/banned', '/banned/then'):
+            # the site refuses: always for /banned; for /banned/then the first `times` times (1 by
+            # default), with `status` (403 by default)
+            if path == '/banned' or hit <= int((parse_qs(query).get('times') or ['1'])[0]):
+                params = parse_qs(query)
+                status = int((params.get('status') or ['403'])[0])
+                self._respond(status, b'<html><body><h1>Forbidden</h1></body></html>')
+                return
+            body = PAGE % b'allowed'
+        elif path == '/captcha':
+            body = b'<html><body><form id="captcha">Verify you are human</form></body></html>'
+        elif path == '/banned/browser':
+            # refused unless a browser asks: Chromium says what it wants the page for
+            if 'Sec-Fetch-Dest' not in self.headers:
+                self._respond(403, b'<html><body><h1>Forbidden</h1></body></html>')
+                return
+            body = PAGE % b'browser'
         elif path == '/needs-js':
             body = NEEDS_JS_PAGE
         elif path == '/spa':

@@ -22,6 +22,7 @@ from test_metrics import (
     TestPrometheusText,
     TestMetricsEndToEnd,
 )
+from test_ban_detection import TestBanDetectionEndToEnd, TestBanDetectionMiddleware
 from test_proxy_pool import (
     TestProxy,
     TestProxyPool,
@@ -29,6 +30,7 @@ from test_proxy_pool import (
     TestProxyPoolMiddleware,
     TestSocksWithAiohttp,
 )
+from test_fingerprints import TestImpersonate, TestImpersonateEndToEnd, TestInitScripts, TestInitScriptsWithBrowser
 from test_adaptive_concurrency import (
     TestAdaptiveConcurrencyMiddleware,
     TestAdaptiveConcurrencyWithRealDownloader,
@@ -140,6 +142,9 @@ TEST_CASES = (
     TestProxyPool,
     TestProxyPoolMiddleware,
     TestSocksWithAiohttp,
+    TestBanDetectionMiddleware,
+    TestInitScripts,
+    TestImpersonate,
     TestAdaptiveConcurrencyMiddleware,
     TestAdaptiveConcurrencyWithRealDownloader,
     TestPy312Upgrade,
@@ -217,6 +222,9 @@ TEST_CASES = (
     TestAutoRoutingEndToEnd,
     TestMetricsEndToEnd,
     TestProxyPoolEndToEnd,
+    TestBanDetectionEndToEnd,
+    TestInitScriptsWithBrowser,
+    TestImpersonateEndToEnd,
     TestPageActionsWithBrowser,
     TestPageOptionsWithBrowser,
 )

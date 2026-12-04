@@ -31,8 +31,9 @@ USER_AGENT = ["Mozilla/5.0 (Windows NT 10.0; Win64; x64) …", "Mozilla/5.0 (Mac
 | `RedirectMiddleware` | 600 | `REDIRECT_ENABLED` | 在引擎里跟随重定向 |
 | `CookiesMiddleware` | 700 | `COOKIES_ENABLED` | 记住并回传 Cookie |
 | `HttpCacheMiddleware` | 750 | `HTTPCACHE_ENABLED` | 把响应缓存到磁盘 |
-| `ProxyPoolMiddleware` | 760 | `PROXY_POOL_ENABLED` | 给每个请求分配代理，连接出错立即换一个，见[代理池](./anti-block.md) |
+| `ProxyPoolMiddleware` | 760 | `PROXY_POOL_ENABLED` | 给每个请求分配代理，连接出错立即换一个，见[代理池](./anti-block.md#1-代理池) |
 | `HybridRoutingMiddleware` | 800 | `AUTO_BROWSER_ENABLED` | 需要 JavaScript 的页面自动改走浏览器 |
+| `BanDetectionMiddleware` | 810 | `BAN_DETECTION_ENABLED` | 认出被站点拒绝的响应（403、验证码页），标记，并换一种方式重新请求，见[代理池与反爬检测](./anti-block.md) |
 | `MetricsMiddleware` | 845 | `METRICS_ENABLED` | 按爬虫和域名记录尝试、响应、失败与耗时，见[运行指标与 Prometheus](./metrics.md) |
 | `DownloaderStats` | 850 | `DOWNLOADER_STATS` | 请求 / 响应计数与字节数 |
 | `VerboseLoggingMiddleware` | 900 | `VERBOSE_LOGGING` | 打印每个请求与响应的头和正文 |
@@ -181,7 +182,40 @@ class ByHeaderPolicy(CachePolicy):
 
 ---
 
-## 8. 调整顺序、替换与禁用
+## 8. 反爬检测
+
+`BAN_DETECTION_ENABLED = True` 后，被站点拒绝的响应会被标记出来：
+
+| 规则 | 设置 | 原因 |
+|---|---|---|
+| 状态码在列表里 | `BAN_STATUS_CODES`（默认 `[403, 429]`） | `status_403` 这样的 `status_<状态码>` |
+| 正文里找到正则（不区分大小写） | `BAN_PATTERNS`，如 `captcha` | `pattern` |
+| HTML 里出现某个 CSS 选择器 | `BAN_SELECTORS`，如 `#captcha` | `selector` |
+| 爬虫钩子 `is_banned(response)` 返回真 | 写在爬虫类里，可以是协程函数 | `spider` |
+
+被判为封禁的响应带 `ban_reason`（原因），`flags` 里有 `banned` 与 `banned_<原因>`。接着做什么由 `BAN_ACTION` 决定：
+
+| 取值 | 做法 |
+|---|---|
+| `none`（默认） | 只标记，响应照常往下走 |
+| `retry` | 等 `BAN_RETRY_DELAY` 秒（默认 5）后重新请求 |
+| `proxy` | 把当前代理暂停 `PROXY_BAN_TIME` 秒，换一个代理重新请求（需要开启代理池） |
+| `browser` | 改走浏览器重新请求 |
+
+每个请求最多重新请求 `BAN_MAX_DIVERT` 次（默认 1），之后响应带着标记交给回调。爬虫类里还可以写 `handle_ban(response, reason)`，返回自己要发的请求，代替 `BAN_ACTION`。
+
+```python
+def parse(self, response):
+    if response.ban_reason:
+        self.logger.warning(f"Refused: {response.url} ({response.ban_reason})")
+        return
+```
+
+判断顺序、与重试 / 缓存 / 自动路由的先后、统计项见[代理池与反爬检测](./anti-block.md)。
+
+---
+
+## 9. 调整顺序、替换与禁用
 
 项目里用 `DOWNLOADER_MIDDLEWARES` 在内置清单之上叠加，数值为 `None` 表示禁用：
 

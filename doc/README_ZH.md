@@ -22,7 +22,7 @@
 | [调试工具](./debugging.md) | `aiofox shell` 交互式控制台、`aiofox list`、`VERBOSE_LOGGING` 详细日志、`SNAPSHOT_DIR` 离线快照、类型注解与 mypy |
 | [Playwright 浏览器渲染](./playwright.md) | 按请求切换 HTTP / 浏览器、安装、等待页面渲染、页面动作与截图、按请求的 Cookie 与代理、上下文指纹设置、`session_id` 会话隔离、资源拦截、并发与崩溃恢复、当前限制与排错 |
 | [运行指标与 Prometheus](./metrics.md) | 内置指标（按爬虫和域名的尝试 / 响应 / 失败 / 耗时、Item 去向、下载器 gauge）、`crawler.metrics` 读取与自定义指标、统计汇总、`/metrics` 端点与相关设置 |
-| [代理池](./anti-block.md) | 内置代理池中间件：三种来源与定时刷新、轮换策略、连接失败立即换代理、暂停与健康检查、池子耗尽时的两种选择、各处理器对 http / SOCKS 代理的支持与统计 |
+| [代理池与反爬检测](./anti-block.md) | 内置代理池中间件：三种来源与定时刷新、轮换策略、连接失败立即换代理、暂停与健康检查、池子耗尽时的两种选择、各处理器对 http / SOCKS 代理的支持与统计；内置反爬检测中间件：状态码 / 正则 / 选择器 / 爬虫钩子四种判断、响应标记、等一会儿 / 换代理 / 改走浏览器三种重新请求方式与次数上限；curl_cffi 与 Playwright 的指纹配置 |
 | [实战场景示例手册](./examples.md) | 表单/JSON POST、代理池、内置重试配置与自定义重试中间件、`Item` 模型与 JSONL/CSV 导出、自定义 Pipeline、Redis 分布式外部投递、多 Spider 编排、`curl_cffi` TLS 指纹、cURL 导入与 Node.js JS 签名、JS 渲染页面抓取 |
 | [核心类与工具集 API 参考](./api-reference.md) | `Settings` 类型安全读取、`StatsCollector`、队列工厂与序列化转换、`call_grace_instance` 依赖注入、`aiofox.utils.tools` 与 `othtypes` 工具集 |
 | [高频问题与源码级踩坑指南（FAQ）](./faq.md) | Redis 回调序列化限制、POST Body 恢复规则、空 `start_urls` 校验、`custom_settings` 生效范围、`Settings.freeze`、`-o` 导出格式与追加规则、重复请求被去重丢弃、自动重试开关、按域名并发、CLI 日志选项、Playwright 安装、`SPIDER_IDLE`、Windows 图标兼容与性能排障 |
@@ -105,7 +105,7 @@ python -m mypy
 ## 文档边界说明
 
 - `doc/` 目录下的功能文档均严格对应**当前仓库已实现的代码与功能**，可直接对照源码使用；唯一的例外是 [差距分析与优化路线](./gap-analysis.md)——它是前瞻性的差距分析与待办清单，描述的是**尚未实现**的能力（文中「Aiofox 现状」一栏已对照源码核实）。
-- 根目录 [README.md](../README.md) 中标注 `🚧 规划中` 的 Web UI、分布式分片等仍属于后续路线图扩展，落地后会补充对应专题文档；已实现的浏览器渲染见 [Playwright 浏览器渲染](./playwright.md)，代理池见 [代理池](./anti-block.md)，运行指标见 [运行指标与 Prometheus](./metrics.md)，断点续爬、内置中间件、文件 / 图片管道与调试工具分别见 [断点续爬与 Redis](./persistence.md)、[内置中间件与缓存](./middlewares.md)、[文件与图片管道](./pipelines.md)、[调试工具](./debugging.md)。
+- 根目录 [README.md](../README.md) 中标注 `🚧 规划中` 的 Web UI、分布式分片等仍属于后续路线图扩展，落地后会补充对应专题文档；已实现的浏览器渲染见 [Playwright 浏览器渲染](./playwright.md)，代理池与反爬检测见 [代理池与反爬检测](./anti-block.md)，运行指标见 [运行指标与 Prometheus](./metrics.md)，断点续爬、内置中间件、文件 / 图片管道与调试工具分别见 [断点续爬与 Redis](./persistence.md)、[内置中间件与缓存](./middlewares.md)、[文件与图片管道](./pipelines.md)、[调试工具](./debugging.md)。
 
 ---
 

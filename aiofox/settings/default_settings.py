@@ -167,6 +167,7 @@ DOWNLOADER_MIDDLEWARES_BASE = {
     'aiofox.libs.httpcache.HttpCacheMiddleware': 750,
     'aiofox.libs.downloadermiddlewares.proxypool.ProxyPoolMiddleware': 760,
     'aiofox.libs.downloadermiddlewares.hybridrouting.HybridRoutingMiddleware': 800,
+    'aiofox.libs.downloadermiddlewares.bandetect.BanDetectionMiddleware': 810,
     'aiofox.libs.metrics.middleware.MetricsMiddleware': 845,
     'aiofox.libs.downloadermiddlewares.stats.DownloaderStats': 850,
     'aiofox.libs.downloadermiddlewares.debug.VerboseLoggingMiddleware': 900,
@@ -248,6 +249,20 @@ PROXY_HEALTHCHECK_INTERVAL = 30  # seconds between two rounds of health checks
 PROXY_HEALTHCHECK_FAILS = 10  # health checks failed in a row before a proxy is put out for good
 PROXY_RETRY_TIMES = 2  # how many times a failed proxy is swapped at once for one request
 PROXY_ON_EXHAUSTED = 'fail'  # no proxy left: fail (the request is dropped) or direct (it goes without one)
+
+# Ban detection (aiofox.libs.downloadermiddlewares.bandetect, see doc/anti-block.md): mark the
+# responses the site refused, and fetch their requests again another way
+BAN_DETECTION_ENABLED = False  # mark the responses that show the site refused the request
+BAN_STATUS_CODES: list[int] = [403, 429]  # status codes that count as banned
+BAN_PATTERNS: list[str] = []  # case-insensitive regular expressions searched in the body of a response
+BAN_SELECTORS: list[str] = []  # CSS selectors: banned when one of them is in the HTML
+BAN_ACTION = 'none'  # what to do about a banned response: none / retry / proxy / browser
+BAN_RETRY_DELAY = 5  # seconds to wait before the request is fetched again (BAN_ACTION = 'retry')
+BAN_MAX_DIVERT = 1  # how many times a request is fetched again another way, at the most
+
+# Browser fingerprint (see doc/anti-block.md and doc/playwright.md)
+PLAYWRIGHT_INIT_SCRIPTS: list[str] = []  # JavaScript run in every page before its own scripts; a ".js" entry is a file
+CURL_IMPERSONATE = None  # the browser curl_cffi imitates: a name, or a list one is picked from per request
 
 TLS_CIPHERS = False
 

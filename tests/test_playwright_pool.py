@@ -134,11 +134,15 @@ class FakeContext:
         self.pages = []
         self.closed = False
         self.cookie_batches = []  # the lists add_cookies() was given
+        self.init_scripts = []  # the scripts add_init_script() was given
 
     async def new_page(self):
         page = FakePage(self)
         self.pages.append(page)
         return page
+
+    async def add_init_script(self, script=None, path=None):
+        self.init_scripts.append(script if script is not None else path)
 
     async def cookies(self):
         return [{'name': 'sid', 'value': '1', 'domain': 'example.com'}]

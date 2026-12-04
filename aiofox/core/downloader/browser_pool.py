@@ -15,6 +15,7 @@ import inspect
 import time
 from collections import deque
 from collections.abc import Sequence
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from aiofox.exceptions import NotConfigured
@@ -85,6 +86,15 @@ def _context_kwargs(settings: Settings) -> dict[str, Any]:
     return kwargs
 
 
+def _script(entry: str) -> str:
+    """The JavaScript of one ``PLAYWRIGHT_INIT_SCRIPTS`` entry: the entry itself,
+    or the contents of the ``.js`` file it names."""
+    entry = entry.strip()
+    if entry.endswith('.js'):
+        return Path(entry).read_text(encoding='utf-8')
+    return entry
+
+
 class BrowserPool:
     """Owns the Playwright browser and the pool of reusable contexts.
 
@@ -95,12 +105,15 @@ class BrowserPool:
 
     ``context_kwargs`` are passed to every ``Browser.new_context()`` call:
     the browser fingerprint (user agent, viewport, locale, time zone...).
+    ``init_scripts`` are run in every context before the scripts of the pages
+    it loads (``PLAYWRIGHT_INIT_SCRIPTS``).
     """
 
     def __init__(self, *, browser_type: str = 'chromium', headless: bool = True,
                  launch_args: Sequence[str] = (), max_contexts: int = 8,
                  context_max_uses: int = 50, context_idle_timeout: float = 60.0,
-                 context_kwargs: dict[str, Any] | None = None, logger: Any = None) -> None:
+                 context_kwargs: dict[str, Any] | None = None, logger: Any = None,
+                 init_scripts: Sequence[str] = ()) -> None:
         self.browser_type = browser_type
         self.headless = headless
         self.launch_args = list(launch_args or [])
@@ -108,6 +121,7 @@ class BrowserPool:
         self.context_max_uses = max(1, int(context_max_uses))
         self.context_idle_timeout = max(0.0, float(context_idle_timeout))
         self.context_kwargs = dict(context_kwargs or {})
+        self.init_scripts = [_script(entry) for entry in init_scripts]
         self.logger = logger
 
         self._playwright: Any = None
@@ -132,6 +146,7 @@ class BrowserPool:
             context_idle_timeout=settings.getfloat('PLAYWRIGHT_CONTEXT_IDLE_TIMEOUT'),
             context_kwargs=_context_kwargs(settings),
             logger=logger,
+            init_scripts=settings.getlist('PLAYWRIGHT_INIT_SCRIPTS'),
         )
 
     # -- browser lifecycle ---------------------------------------------------
@@ -343,7 +358,16 @@ class BrowserPool:
 
     async def _new_context(self, context_kwargs: dict[str, Any] | None = None) -> Any:
         browser = await self.start()
-        return await browser.new_context(**{**self.context_kwargs, **(context_kwargs or {})})
+        context = await browser.new_context(**{**self.context_kwargs, **(context_kwargs or {})})
+        add_init_script = getattr(context, 'add_init_script', None)
+        if self.init_scripts:
+            if not callable(add_init_script):
+                raise NotConfigured(
+                    'PLAYWRIGHT_INIT_SCRIPTS needs a browser context with add_init_script(), '
+                    'which this Playwright does not have')
+            for script in self.init_scripts:
+                await add_init_script(script)
+        return context
 
     def stats(self) -> dict[str, bool | int]:
         """Snapshot of the pool state, for logging and tests."""

@@ -122,14 +122,18 @@ aiofox/
 ├── libs/
 │   ├── statscollectors.py      # StatsCollector / MemoryStatsCollector / DummyStatsCollector
 │   ├── job.py                  # JobDir：JOBDIR 续爬状态目录的读写（crawl_state.pickle）
+│   ├── proxypool.py            # ProxyPool / Proxy：代理池与每个代理的健康记录（失败次数、暂停、延迟）
 │   ├── downloadermiddlewares/
 │   │   ├── stats.py            # DownloaderStats 流量与状态码统计中间件
 │   │   ├── retry.py            # RetryMiddleware 指数退避重试中间件
 │   │   ├── hybridrouting.py    # HybridRoutingMiddleware：需要 JS 的页面自动改走浏览器
+│   │   ├── proxypool.py        # ProxyPoolMiddleware：给请求分配代理，连接失败立即换（PROXY_POOL_ENABLED）
+│   │   ├── bandetect.py        # BanDetectionMiddleware：标记被站点拒绝的响应，并换方式重新请求（BAN_DETECTION_ENABLED）
 │   │   ├── redirect.py / cookies.py / defaultheaders.py / useragent.py / httperror.py
 │   │   │                       # 按需开启的内置中间件（REDIRECT_ENABLED 等设置打开才生效）
 │   │   ├── debug.py            # VerboseLoggingMiddleware：请求/响应头与正文的详细日志
 │   │   └── snapshot.py         # SnapshotMiddleware：每个响应存为离线快照（aiofox shell --snapshot）
+│   ├── metrics/                # 运行指标：Counter / Gauge / Histogram 与进程级注册表、MetricsMiddleware、PrometheusExporter
 │   ├── httpcache/              # HttpCacheMiddleware 磁盘 HTTP 缓存（middleware / policy / storage）
 │   ├── pipelines/              # FilesPipeline / ImagesPipeline：按内容哈希存储的文件与图片下载管道
 │   └── extensions/

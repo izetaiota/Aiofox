@@ -30,6 +30,7 @@ NEWSPIDER_MODULE = 'spiders'
 # PLAYWRIGHT_LOCALE = None  # 上下文语言，如 "zh-CN"
 # PLAYWRIGHT_TIMEZONE_ID = None  # 上下文时区，如 "Asia/Shanghai"
 # PLAYWRIGHT_EXTRA_CONTEXT_ARGS = {}  # 其它 new_context() 参数
+# PLAYWRIGHT_INIT_SCRIPTS = []  # 每个浏览器上下文先于页面脚本运行的 JS；以 .js 结尾的条目是文件路径
 # PLAYWRIGHT_PAGE_TIMEOUT = 30  # 导航、等待、页面动作与截图共用的时间预算（秒）
 
 # SCRAPER_SLOT_MAX_ACTIVE_SIZE = 500000
@@ -108,6 +109,15 @@ NEWSPIDER_MODULE = 'spiders'
 # PROXY_LIST_URL = None  # 代理接口地址，每 PROXY_REFRESH_INTERVAL 秒重新读取
 # PROXY_STRATEGY = 'round_robin'  # round_robin / random / fastest
 # PROXY_ON_EXHAUSTED = 'fail'  # 没有可用代理时：fail 请求失败 / direct 直连
+
+# 反爬检测：标记被站点拒绝的响应，必要时换一种方式重新请求（详见 doc/anti-block.md）
+# BAN_DETECTION_ENABLED = False  # 403 / 429、含验证码特征的页面等标记为 banned
+# BAN_ACTION = 'none'  # none 只标记 / retry 等一会儿重抓 / proxy 换一个代理 / browser 改走浏览器
+# BAN_MAX_DIVERT = 1  # 每个请求最多重新请求几次，之后原样交给回调
+
+# 指纹（详见 doc/anti-block.md）
+# TLS_CIPHERS = False  # HTTP 处理器随机选用 TLS 加密套件；curl_cffi 处理器随机选用浏览器指纹
+# CURL_IMPERSONATE = None  # curl_cffi 处理器模仿的浏览器，如 "chrome124"，或一个列表每次随机选一个
 
 # 调试工具（详见 doc/debugging.md）
 # VERBOSE_LOGGING = False  # 以 DEBUG 级别打印每个请求与响应的头和正文

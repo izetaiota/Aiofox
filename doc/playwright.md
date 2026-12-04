@@ -161,7 +161,7 @@ meta = {"playwright": True, "playwright_screenshot": {"full_page": True}}  # 选
 
 > **HTTP 缓存不保存截图。** 开启 `HTTPCACHE_ENABLED` 后，缓存命中读回的响应没有 `playwright_screenshot`，需要截图的请求请加 `meta["dont_cache"] = True`，或接受从磁盘上的文件读取。
 
-### 3.5 浏览器指纹：UA、视口、语言、时区
+### 3.5 浏览器指纹：UA、视口、语言、时区、初始化脚本
 
 池里每个上下文在创建时带上同一组参数，由这几个设置拼成：
 
@@ -174,6 +174,17 @@ PLAYWRIGHT_EXTRA_CONTEXT_ARGS = {"device_scale_factor": 2}   # 其它 new_contex
 ```
 
 不设置时沿用 Playwright 自己的默认值（视口 1280×720，其余跟随浏览器）。`PLAYWRIGHT_VIEWPORT` 与 `PLAYWRIGHT_EXTRA_CONTEXT_ARGS` 也可以写成 JSON 字符串（便于用 `-s` 传）。
+
+**在每个页面里先运行一段脚本**：`PLAYWRIGHT_INIT_SCRIPTS` 是一组 JS 字符串（以 `.js` 结尾的条目是文件路径），每个浏览器上下文创建时注册它们，上下文里每个新页面、每次导航都会先运行，页面的脚本开始执行时它们已经生效：
+
+```python
+PLAYWRIGHT_INIT_SCRIPTS = [
+    'Object.defineProperty(navigator, "webdriver", {get: () => undefined});',
+    "stealth.js",       # 文件路径
+]
+```
+
+脚本要自己写，Aiofox 不附带现成的反检测脚本；说明见[代理池与反爬检测 §3](./anti-block.md)。
 
 ---
 
@@ -296,7 +307,7 @@ meta = {"playwright": True,
 - 可调用形式的页面动作必须能被 pickle（模块级的函数），lambda 与闭包无法进入调度队列。
 - 没有会话持久化（`storage_state` 导入导出），会话只在一次抓取内有效。
 - HTTP 缓存不保存截图（见 3.4）。
-- 不包含反检测 / 指纹伪装能力；3.5 的设置只是把上下文参数开放出来。
+- 不内置反检测 / 指纹伪装方案：3.5 的设置只是把上下文参数和初始化脚本开放出来，脚本要自己写。
 
 还需要更多页面交互能力时，可以让回调直接用 `engine.download()` 发起一个带页面动作的浏览器请求，见[文件与图片管道 §6](./pipelines.md)。
 
@@ -315,6 +326,7 @@ meta = {"playwright": True,
 | `PLAYWRIGHT_LOCALE` | `None` | 上下文语言，如 `"zh-CN"` |
 | `PLAYWRIGHT_TIMEZONE_ID` | `None` | 上下文时区，如 `"Asia/Shanghai"` |
 | `PLAYWRIGHT_EXTRA_CONTEXT_ARGS` | `{}` | 其它 `new_context()` 参数 |
+| `PLAYWRIGHT_INIT_SCRIPTS` | `[]` | 每个浏览器上下文先于页面脚本运行的 JS；`.js` 结尾的条目是文件路径 |
 | `PLAYWRIGHT_MAX_PAGES` | `4` | 全局同时渲染的页面数 |
 | `PLAYWRIGHT_MAX_CONTEXTS` | `8` | 同时存在的匿名上下文上限（含一次性上下文） |
 | `PLAYWRIGHT_CONTEXT_MAX_USES` | `50` | 匿名上下文渲染多少页面后回收 |

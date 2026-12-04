@@ -18,7 +18,15 @@
   - 没有可用代理时由 `PROXY_ON_EXHAUSTED` 决定：`fail`（默认）让请求以 `ProxyExhausted` 结束，不带着本机 IP 发出去；`direct` 不用代理直连。
   - 按请求控制：`meta["dont_use_proxy"]` 不用代理池；请求自带的 `meta["proxy"]` 代理池不改动。池子挂在 `crawler.proxy_pool` 上。
 - **aiohttp 处理器支持 SOCKS 代理**：`socks5://` / `socks5h://`（需装 `aiofox[socks]`，没装时请求以说明原因的 `NotConfigured` 失败）；HTTP 代理仍随请求传递，SOCKS 代理各有一组会话。
-- **文档**：新增 `doc/metrics.md`、`doc/anti-block.md`。
+- **反爬检测**（`aiofox.libs.downloadermiddlewares.bandetect`，`BAN_DETECTION_ENABLED`，默认关闭）：
+  - 下载器中间件 `BanDetectionMiddleware`（权重 810）认出被站点拒绝的响应：状态码在 `BAN_STATUS_CODES`（默认 `[403, 429]`）里、正文里找到 `BAN_PATTERNS` 中的正则（不区分大小写）、HTML 里出现 `BAN_SELECTORS` 中的选择器，或爬虫钩子 `is_banned(response)` 返回真（钩子返回假可以否定规则，可以是协程函数）。
+  - 被判为封禁的响应带 `ban_reason`（`status_<状态码>` / `pattern` / `selector` / `spider`），`flags` 里有 `banned` 与 `banned_<原因>`。
+  - `BAN_ACTION` 决定接着做什么：`none`（默认）只标记；`retry` 等 `BAN_RETRY_DELAY` 秒后重新请求（429 / 503 带 `Retry-After` 时等得更久）；`proxy` 把当前代理暂停 `PROXY_BAN_TIME` 秒并换一个代理重新请求；`browser` 改走浏览器重新请求。每个请求最多重新请求 `BAN_MAX_DIVERT` 次（默认 1）。爬虫钩子 `handle_ban(response, reason)` 可以返回自己要发的请求。
+  - `meta["dont_detect_ban"] = True` 的请求不做检测；从 HTTP 缓存读出的响应只标记，不重新请求。
+- **指纹配置**：
+  - `PLAYWRIGHT_INIT_SCRIPTS`：每个浏览器上下文先于页面脚本运行的 JS（`.js` 结尾的条目是文件路径）。
+  - `CURL_IMPERSONATE` 与单请求 `meta["impersonate"]`：指定 curl_cffi 处理器模仿的浏览器（一个名字，或每个请求随机选一个的列表）。不设置时仍是原行为（`TLS_CIPHERS = True` 才随机模仿）。
+- **文档**：新增 `doc/metrics.md`、`doc/anti-block.md`（代理池、反爬检测、指纹配置）。
 - **运行指标**（`aiofox.libs.metrics`，不引入运行时依赖）：
   - 下载器中间件 `MetricsMiddleware`（权重 845，`METRICS_ENABLED`，默认开启）按爬虫和域名记录：请求尝试数、按状态码的响应数、按异常的失败数、每次尝试的耗时直方图，以及 Item 的去向（`scraped` / `dropped` / `error`）；下载器的在途、排队、传输中与并发上限作为 gauge 在采集时实时读取。域名标签上限 `METRICS_MAX_DOMAINS`（默认 1000），超出部分记为 `other`。
   - 指标挂在 `crawler.metrics` 上（进程级注册表），可读取，也可加自定义的 counter / gauge / histogram。

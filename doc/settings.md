@@ -87,6 +87,7 @@ Aiofox 使用带优先级的 `Settings` 对象，数值越高优先级越高：
 | `DOWNLOAD_KEEP_ALIVE` | `True` | httpx / aiohttp / requests / curl_cffi 处理器在请求之间复用连接，到爬虫结束时才关闭；`False` 时每个请求新建并随即关闭。请求头、请求体、Cookie、超时、重定向仍按请求传递，详见[核心组件指南 1.2 节](./components.md) |
 | `DOWNLOAD_TLS_VERIFY` | `True` | 是否校验 HTTPS 证书，对 httpx / aiohttp / requests / curl_cffi 处理器生效。`False` 时跳过校验，并在首次请求前记一条 WARNING；对浏览器请求不生效 |
 | `TLS_CIPHERS` | `False` | 为 `True` 时启用随机 TLS 加密套件（`anti_useragent.utils.cipers.generate_cipher`）或 `curl_cffi` 浏览器指纹模拟；httpx / aiohttp 处理器开启后按 4 个加密套件各留一组客户端，请求随机选一组 |
+| `CURL_IMPERSONATE` | `None` | `curl_cffi` 处理器模仿的浏览器，如 `"chrome124"`；列表时每个请求随机选一个。不设置时只有 `TLS_CIPHERS = True` 才模仿（内置的一组浏览器里随机）。可被单请求 `meta["impersonate"]` 覆盖（`False` 表示这个请求不模仿），见[代理池与反爬检测](./anti-block.md) |
 
 ### 2.6 调度器与分布式队列配置
 
@@ -123,7 +124,7 @@ Aiofox 底层采用 `loguru` 记录彩色结构化日志：
 | 配置项 | 默认值 | 说明 |
 |---|---|---|
 | `DOWNLOADER_MIDDLEWARES` | `{}` | 用户自定义下载器中间件 `{类路径: 权重}`，设为 `None` 可禁用基础中间件 |
-| `DOWNLOADER_MIDDLEWARES_BASE` | `HttpErrorMiddleware: 50`, `UserAgentMiddleware: 400`, `AdaptiveConcurrencyMiddleware: 500`, `DefaultHeadersMiddleware: 550`, `RetryMiddleware: 550`, `RedirectMiddleware: 600`, `CookiesMiddleware: 700`, `HttpCacheMiddleware: 750`, `ProxyPoolMiddleware: 760`, `HybridRoutingMiddleware: 800`, `MetricsMiddleware: 845`, `DownloaderStats: 850`, `VerboseLoggingMiddleware: 900`, `SnapshotMiddleware: 950` | 框架内置下载器中间件清单（建议勿直接覆写，通过 `DOWNLOADER_MIDDLEWARES` 增删）。其中 `AdaptiveConcurrencyMiddleware`、`RetryMiddleware`、`MetricsMiddleware`、`DownloaderStats` 默认生效，其余按需开启，见 §2.15、§2.17、§2.18 与 §2.19 |
+| `DOWNLOADER_MIDDLEWARES_BASE` | `HttpErrorMiddleware: 50`, `UserAgentMiddleware: 400`, `AdaptiveConcurrencyMiddleware: 500`, `DefaultHeadersMiddleware: 550`, `RetryMiddleware: 550`, `RedirectMiddleware: 600`, `CookiesMiddleware: 700`, `HttpCacheMiddleware: 750`, `ProxyPoolMiddleware: 760`, `HybridRoutingMiddleware: 800`, `BanDetectionMiddleware: 810`, `MetricsMiddleware: 845`, `DownloaderStats: 850`, `VerboseLoggingMiddleware: 900`, `SnapshotMiddleware: 950` | 框架内置下载器中间件清单（建议勿直接覆写，通过 `DOWNLOADER_MIDDLEWARES` 增删）。其中 `AdaptiveConcurrencyMiddleware`、`RetryMiddleware`、`MetricsMiddleware`、`DownloaderStats` 默认生效，其余按需开启，见 §2.15、§2.17、§2.18、§2.19 与 §2.20 |
 | `ITEM_PIPELINES` | `{}` | 用户自定义 Item 处理管道 `{类路径: 权重}`，按权重从小到大执行；管道抛出 `DropItem` 的 Item 不会被导出 |
 | `EXTENSIONS` | `{}` | 用户自定义扩展 `{类路径: 权重}` |
 | `EXTENSIONS_BASE` | `CoreStats: 0`, `LogStats: 0`, `PrometheusExporter: 0`, `FeedExporter: 500` | 框架内置扩展（`PrometheusExporter` 由 `PROMETHEUS_ENABLED` 打开，见 §2.18） |
@@ -185,8 +186,9 @@ Aiofox 底层采用 `loguru` 记录彩色结构化日志：
 | `PLAYWRIGHT_LOCALE` | `None` | 浏览器上下文语言，如 `"zh-CN"` |
 | `PLAYWRIGHT_TIMEZONE_ID` | `None` | 浏览器上下文时区，如 `"Asia/Shanghai"` |
 | `PLAYWRIGHT_EXTRA_CONTEXT_ARGS` | `{}` | 传给 `Browser.new_context()` 的其它参数，如 `{"device_scale_factor": 2}` |
+| `PLAYWRIGHT_INIT_SCRIPTS` | `[]` | 每个浏览器上下文先于页面脚本运行的 JS；以 `.js` 结尾的条目是文件路径 |
 
-以上五个「指纹」设置是每个 `new_context()` 调用的参数，全部不设置即保持 Playwright 的默认行为；页面动作、截图、按请求的 Cookie / 代理见 [Playwright 浏览器渲染](./playwright.md)。
+以上五个「指纹」设置是每个 `new_context()` 调用的参数，全部不设置即保持 Playwright 的默认行为；初始化脚本在每个页面、每次导航时先于页面脚本运行。页面动作、截图、按请求的 Cookie / 代理见 [Playwright 浏览器渲染](./playwright.md)。
 
 ### 2.12 Item 导出（Feed Export）
 
@@ -312,7 +314,7 @@ DI_CREATE_CLS = {
 
 ### 2.19 代理池
 
-`ProxyPoolMiddleware`（权重 760）给每个请求分配一个代理，连接出错时立即换一个。来源、策略、健康检查和各处理器对代理协议的支持见[代理池](./anti-block.md)。
+`ProxyPoolMiddleware`（权重 760）给每个请求分配一个代理，连接出错时立即换一个。来源、策略、健康检查和各处理器对代理协议的支持见[代理池](./anti-block.md#1-代理池)。
 
 | 配置项 | 默认值 | 说明 |
 |---|---|---|
@@ -330,3 +332,17 @@ DI_CREATE_CLS = {
 | `PROXY_HEALTHCHECK_FAILS` | `10` | 健康检查连续失败多少次后永久剔除 |
 | `PROXY_RETRY_TIMES` | `2` | 一个请求最多立即换几次代理，之后交给内置重试 |
 | `PROXY_ON_EXHAUSTED` | `"fail"` | 没有可用代理时：`fail` 请求以 `ProxyExhausted` 结束，`direct` 不用代理直连 |
+
+### 2.20 反爬检测
+
+`BanDetectionMiddleware`（权重 810）标记被站点拒绝的响应，并按 `BAN_ACTION` 换一种方式重新请求。判断规则、爬虫钩子（`is_banned` / `handle_ban`）与响应上的标记见[代理池与反爬检测](./anti-block.md)。
+
+| 配置项 | 默认值 | 说明 |
+|---|---|---|
+| `BAN_DETECTION_ENABLED` | `False` | 启用反爬检测中间件 |
+| `BAN_STATUS_CODES` | `[403, 429]` | 命中即判为封禁的状态码 |
+| `BAN_PATTERNS` | `[]` | 在响应正文里查找的正则（不区分大小写） |
+| `BAN_SELECTORS` | `[]` | HTML 里出现即判为验证页的 CSS 选择器（只检查 HTML 响应） |
+| `BAN_ACTION` | `"none"` | `none` 只标记 / `retry` 等 `BAN_RETRY_DELAY` 秒后重抓 / `proxy` 暂停当前代理并换一个重抓 / `browser` 改走浏览器重抓 |
+| `BAN_RETRY_DELAY` | `5` | `retry` 之前等待的秒数；429 / 503 带 `Retry-After` 时取两者中较长的，不超过 `RETRY_MAX_AFTER` |
+| `BAN_MAX_DIVERT` | `1` | 每个请求最多重新请求几次，之后响应带着标记原样交给回调 |

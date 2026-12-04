@@ -72,8 +72,8 @@ Crawlee 原生就做了浏览器上下文池、指纹、代理健康检查、页
 | 差距点 | 成熟参照 | Aiofox 现状 |
 |---|---|---|
 | 浏览器上下文隔离、Cookie / Session 隔离 | Crawlee 上下文池 | 🟡 部分实现（v0.1.x 浏览器侧，v0.2.x 补 HTTP 侧 Cookie）：浏览器侧 `meta["session_id"]` 绑定独立 `BrowserContext`（Cookie / 存储隔离，页面失败不丢会话），匿名请求复用上下文池；HTTP 侧 `CookiesMiddleware`（`COOKIES_ENABLED`）记住并回传 `Set-Cookie`，`meta["cookiejar"]` 可分罐。基线 `a367b42`：❌ 无浏览器代码；HTTP 侧同样没有会话隔离（httpx 后端每个请求新建 `AsyncClient`，响应的 `Set-Cookie` 不会自动带入后续请求） |
-| 指纹管理：User-Agent、viewport、WebGL、Canvas 指纹，stealth 集成 | Crawlee fingerprint | 🟡 部分实现（v0.2.x）：上下文指纹设置 `PLAYWRIGHT_USER_AGENT` / `PLAYWRIGHT_VIEWPORT` / `PLAYWRIGHT_LOCALE` / `PLAYWRIGHT_TIMEZONE_ID` / `PLAYWRIGHT_EXTRA_CONTEXT_ARGS`（任意 `new_context()` 参数）；WebGL / Canvas 指纹与 stealth 集成仍无 |
-| 代理健康检测：失效代理自动剔除、代理轮换策略 | Crawlee（这块做得很成熟） | ✅ 已实现（v0.3.x）：代理池 `ProxyPoolMiddleware`（`PROXY_POOL_ENABLED`，权重 760）——列表 / 文件 / 接口三种来源与定时刷新，`round_robin` / `random` / `fastest` 三种策略，连接失败立即换代理（`PROXY_RETRY_TIMES`），连续失败暂停（`PROXY_MAX_FAILURES` / `PROXY_BAN_TIME`），`PROXY_HEALTHCHECK_URL` 定期检查并永久剔除失效代理，池子耗尽时按 `PROXY_ON_EXHAUSTED` 失败或直连。http / socks5 / socks5h 代理在 httpx、aiohttp、requests、curl_cffi 四个处理器上都经本地代理实测。文档 [代理池](./anti-block.md)。基线 `a367b42`：❌ 无 | — |
+| 指纹管理：User-Agent、viewport、WebGL、Canvas 指纹，stealth 集成 | Crawlee fingerprint | 🟡 部分实现（v0.2.x）：上下文指纹设置 `PLAYWRIGHT_USER_AGENT` / `PLAYWRIGHT_VIEWPORT` / `PLAYWRIGHT_LOCALE` / `PLAYWRIGHT_TIMEZONE_ID` / `PLAYWRIGHT_EXTRA_CONTEXT_ARGS`（任意 `new_context()` 参数）；v0.3.x 新增 `PLAYWRIGHT_INIT_SCRIPTS`（每个上下文先于页面脚本运行的 JS）。WebGL / Canvas 指纹与 stealth 集成仍无（脚本要自己写），见[代理池与反爬检测](./anti-block.md) |
+| 代理健康检测：失效代理自动剔除、代理轮换策略 | Crawlee（这块做得很成熟） | ✅ 已实现（v0.3.x）：代理池 `ProxyPoolMiddleware`（`PROXY_POOL_ENABLED`，权重 760）——列表 / 文件 / 接口三种来源与定时刷新，`round_robin` / `random` / `fastest` 三种策略，连接失败立即换代理（`PROXY_RETRY_TIMES`），连续失败暂停（`PROXY_MAX_FAILURES` / `PROXY_BAN_TIME`），`PROXY_HEALTHCHECK_URL` 定期检查并永久剔除失效代理，池子耗尽时按 `PROXY_ON_EXHAUSTED` 失败或直连。http / socks5 / socks5h 代理在 httpx、aiohttp、requests、curl_cffi 四个处理器上都经本地代理实测。文档 [代理池](./anti-block.md#1-代理池)。基线 `a367b42`：❌ 无 | — |
 | 交互封装：点击、滚动、表单、等待选择器、拦截不必要资源（图片、字体，节省带宽） | Playwright auto-wait | ✅ 已实现（v0.2.x）：声明式页面动作 `meta["playwright_page_action"]`（click / fill / press / scroll / wait_for / wait，`aiofox/core/downloader/playwright_actions.py`）与接收页面的可调用动作；截图 `meta["playwright_screenshot"]`（响应 meta 或落盘 `playwright_screenshot_path`）；等待选择器（`playwright_wait_for`）、导航停止条件（`playwright_wait_until`）与默认拦截 `image` / `media` / `font`（`PLAYWRIGHT_BLOCK_RESOURCES`）为 v0.1.x 已有。文档 [Playwright 浏览器渲染](./playwright.md)。基线 `a367b42`：❌ 无 |
 | 异常兜底：页面崩溃、浏览器进程卡死、超时、页面无响应时自动重启实例 | Crawlee | ✅ 已实现（v0.1.x）：浏览器断开即自动重启并重试当前请求（`PLAYWRIGHT_MAX_RESTARTS`）；页面超时 / `net::ERR_*` 映射为 `TimeoutError` / `ConnectionError` 交给内置重试；失败的页面其匿名上下文被回收。基线 `a367b42`：❌ 无 |
 
@@ -119,10 +119,10 @@ Scrapy 的 Item / ItemLoader、校验、清洗、多条 Pipeline 链（入库、
 | 能力 | Aiofox 现状 | 差距与待办 |
 |---|---|---|
 | 基础：UA 池、Header 随机化 | 🟡 部分实现（v0.2.x）：`USER_AGENT` / `DEFAULT_HEADERS` 支持 str / 列表（按下载槽固定轮换）/ callable；`anti-header`、`anti-useragent` 深度随机化仍要在 `process_request` 里手写 | 深度 UA / Header 随机化 |
-| 进阶：TLS 指纹 / JA3 | 🟡 `TLS_CIPHERS = True`（全局或单请求 `meta`）时，`curl_cffi` 后端随机模拟浏览器 TLS 指纹（chrome99 … safari15_5，`aiofox/core/downloader/handlers/curl_cffi.py:58-59`）；aiohttp / httpx / requests 后端只做随机 cipher 套件。UA 与 TLS 指纹不联动，也不能按请求指定浏览器 | UA 与 TLS 指纹联动；按请求 / 会话固定浏览器 |
-| 浏览器指纹 | 🟡 部分实现（v0.2.x，见第 2 节）：上下文级 UA / viewport / locale / 时区可配 | WebGL / Canvas 指纹、stealth 集成 |
-| Cloudflare / 人机验证识别 | ❌ 无 | **只做检测与分流，不内置破解验证** |
-| 错误分类：封禁、验证码、网络波动、页面结构变更 | 🟡 只有基础异常类型（`TimeoutError`、`ConnectionError`、`DownloadError`、`IgnoreRequest`） | 封禁 / 验证码 / 波动 / 结构变更分类 |
+| 进阶：TLS 指纹 / JA3 | 🟡 `TLS_CIPHERS = True`（全局或单请求 `meta`）时，`curl_cffi` 后端随机模拟浏览器 TLS 指纹（chrome99 … safari15_5，`aiofox/core/downloader/handlers/curl_cffi.py`）；aiohttp / httpx / requests 后端只做随机 cipher 套件。v0.3.x 起可以用 `CURL_IMPERSONATE` 或单请求 `meta["impersonate"]` 指定模仿的浏览器。UA 与 TLS 指纹不联动 | UA 与 TLS 指纹联动 |
+| 浏览器指纹 | 🟡 部分实现（v0.2.x，见第 2 节）：上下文级 UA / viewport / locale / 时区可配；v0.3.x 新增初始化脚本 `PLAYWRIGHT_INIT_SCRIPTS` | WebGL / Canvas 指纹、stealth 集成 |
+| Cloudflare / 人机验证识别 | ✅ 检测与分流已实现（v0.3.x）：`BanDetectionMiddleware`（`BAN_DETECTION_ENABLED`，权重 810）按状态码（`BAN_STATUS_CODES`）、正文正则（`BAN_PATTERNS`）、CSS 选择器（`BAN_SELECTORS`）与爬虫钩子 `is_banned` 判断，响应带 `ban_reason` 与 `banned` 标志；`BAN_ACTION` 为 `retry` / `proxy` / `browser` 时换一种方式重新请求，钩子 `handle_ban` 可自定义。不内置验证码破解。文档 [代理池与反爬检测](./anti-block.md)。基线 `a367b42`：❌ 无 | 验证码破解（不做） |
+| 错误分类：封禁、验证码、网络波动、页面结构变更 | 🟡 封禁 / 验证码页面由反爬检测标记（`response.ban_reason`，v0.3.x）；网络波动为 `TimeoutError` / `ConnectionError`（内置重试）；页面结构变更没有分类 | 页面结构变更分类 |
 | 监控指标：成功率、失败率、每个域名耗时、代理错误统计 | 🟢 按爬虫和域名的指标已实现（v0.3.x）：`MetricsMiddleware`（权重 845）记录尝试、响应（按状态码）、失败（按异常）、耗时直方图与 Item 去向，下载器的在途 / 排队 / 传输中 / 并发上限为 gauge；`crawler.metrics` 可读、可加自定义指标；`PrometheusExporter`（`PROMETHEUS_ENABLED`）提供 `/metrics` 端点。`LogStats` + 内存 Stats 另有总数与按域名的汇总。文档 [运行指标与 Prometheus](./metrics.md)。代理错误统计随代理池（见上）。基线 `a367b42`：🟡 只有总数，没有按域名的统计 | — |
 | 会话保持 | 🟡 部分实现（v0.3.x）：浏览器侧 `session_id` 独立上下文已实现；HTTP 侧默认复用连接（`DOWNLOAD_KEEP_ALIVE`，Cookie 不跨请求保留，`CookiesMiddleware` 负责跨请求携带），但没有会话池，也不支持代理 / 指纹与会话的绑定。基线 `a367b42`：❌ 无会话池；httpx 后端每请求新建客户端（无连接复用），aiohttp 后端开启 `REQUESTS_SESSION_STATS` 后全局共享一个会话 | HTTP 会话隔离池：独立 Cookie、指纹、代理绑定；浏览器会话持久化（`storage_state`） |
 
@@ -176,7 +176,7 @@ Scrapy 的 Item / ItemLoader、校验、清洗、多条 Pipeline 链（入库、
 | P3 | 标准中间件、重试、限速 | 内置 RetryMiddleware（错误分类、最大次数、指数退避、`Retry-After`）；DefaultHeaders / UA / Cookies / Redirect 中间件；按域名 slot；修复自适应并发 | 1.2、4 | 已完成（`v0.2.x`）：DefaultHeaders / UA / Cookies / Redirect / HttpCache 中间件（重试、按域名 Slot、自适应并发修复为 `v0.1.x`） |
 | P4 | Item 与 Pipeline 导出 | Item / 校验；Feed Exporter（打通已声明的 `-o` / `-O` / `-t`）；文件 / 图片 Pipeline | 3 | `Item` / 校验、Feed Exporter 已完成（`-o` / `-O` / `-t` 已打通）；文件 / 图片 Pipeline 已完成（`v0.2.x`）；MongoDB / MySQL 管道未做 |
 | P5 | 文档、示例、CLI、调试 shell | `aiofox shell` / `list`；分场景示例；CI；issue / PR 模板 | 6、7 | `aiofox new` / `run`、`doc/playwright.md` 与混合示例（`v0.1.x`），`shell` / `list`、调试与专题文档、自动路由示例（`v0.2.x`）已完成；CI、issue / PR 模板未做 |
-| P6 | 代理健康、指纹、监控指标 | 代理池 + 健康检测 + 轮换策略；UA / TLS 指纹联动；Prometheus 指标 | 5 | `curl_cffi` 浏览器模拟已可用，可作为基础 |
+| P6 | 代理健康、指纹、监控指标 | 代理池 + 健康检测 + 轮换策略；UA / TLS 指纹联动；Prometheus 指标 | 5 | 已完成（`v0.3.x`）：代理池 + 健康检测、Prometheus 指标、反爬检测标记与分流、`CURL_IMPERSONATE` 与初始化脚本；UA / TLS 指纹联动未做 |
 
 ### 9.1 进度跟踪
 
@@ -185,7 +185,7 @@ Scrapy 的 Item / ItemLoader、校验、清洗、多条 Pipeline 链（入库、
 - [x] **P3** 标准中间件、重试、限速 — 已完成（重试、按域名 Slot、自适应并发修复为 `v0.1.x`；DefaultHeaders / UA / Cookies / Redirect / HttpCache 为 `v0.2.x`）
 - [x] **P4** Item 与 Pipeline 导出 — 已完成（Item / 校验 / Feed Exporter 为 `v0.1.x`；文件 / 图片 Pipeline 为 `v0.2.x`）
 - [ ] **P5** 文档、示例、CLI、调试 shell — `shell` / `list`、调试与专题文档、自动路由示例已完成（`v0.2.x`）；CI、issue / PR 模板未做
-- [ ] **P6** 代理健康、指纹、监控指标
+- [ ] **P6** 代理健康、指纹、监控指标 — 代理池（含健康检测）、运行指标与 Prometheus 导出、反爬检测标记与分流、`CURL_IMPERSONATE` / `PLAYWRIGHT_INIT_SCRIPTS` 已完成（`v0.3.x`）；UA / TLS 指纹联动未做
 
 ---
 

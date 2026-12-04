@@ -39,6 +39,8 @@ aiofox version     # AIOFOX 0.2.0
 | `tests/test_handler_connections.py` | 四个 HTTP 处理器对本地服务的连接计数（12 个请求只占 1 个连接，并发时在途各占一个）、`DOWNLOAD_KEEP_ALIVE = False`、请求级 Cookie 不串到下一个请求、库自己跟随重定向时的 Cookie、`DOWNLOAD_TLS_VERIFY` 与 `close()` |
 | `tests/test_metrics.py` | 指标类型（counter / gauge / histogram）与注册表、`MetricsMiddleware` 的计数（响应、失败、被错误过滤丢弃的响应、域名上限、统计汇总、下载器 gauge、Item 去向）、Prometheus 文本格式（用官方解析器校验）、端点的启停与端口占用、`LogStats` 日志行，以及本地抓取后的指标与 `/metrics` 端到端测试 |
 | `tests/test_proxy_pool.py` | 代理与代理池（规范化、选择策略、失败暂停与恢复、刷新与剔除）、`ProxyPoolMiddleware` 单元测试（分配、绕过、换代理重试、耗尽）、aiohttp 处理器缺 `aiohttp-socks` 时的提示，以及经本地转发代理的端到端抓取：五个 HTTP 处理器各用自己的代理、出错即换、暂停后恢复、从接口读取代理、健康检查剔除、代理用完时的两种选择、SOCKS 代理（`tests/proxies.py` 里的极简 SOCKS5 服务，没装对应的 SOCKS 库时自动跳过） |
+| `tests/test_ban_detection.py` | `BanDetectionMiddleware` 单元测试（状态码 / 正则 / 选择器 / 爬虫钩子四种判断与标记、只标记 / 等一会儿 / 换代理 / 改走浏览器、次数上限、缓存命中、`handle_ban` 自定义分流），以及本地服务 403 与验证码页面上的端到端抓取（标记后进回调、等一会儿拿到真页面、分流用完之后内置重试接手、经另一个代理、在浏览器里；浏览器用例未装 Playwright 时自动跳过） |
+| `tests/test_fingerprints.py` | `PLAYWRIGHT_INIT_SCRIPTS`（用假 Playwright 看每个上下文收到的脚本、`.js` 文件条目、缺 `add_init_script` 时的提示，加一次真实浏览器抓取）与 `CURL_IMPERSONATE` / `meta["impersonate"]`（用替身记录 curl_cffi 收到的参数，加一次对本地服务的真实请求）；依赖缺失时自动跳过 |
 | `tests/test_adaptive_concurrency.py` | `AdaptiveConcurrencyMiddleware` 耗时统计、动态调并发与上下限保护 |
 | `tests/test_py312_upgrade.py` | Python 3.12 升级、打包元数据、`CoreStats` UTC、`AioHttpDownloadHandler`、`AsyncRedis.aclose`、`cmdline`、`find_spec`、`AIOFOX_*` 环境变量与 `aiofox.cfg` 回归测试 |
 | `tests/test_downloader_slots.py` | 按域名划分的下载 Slot、浏览器 Slot 与页面并发上限、`download_slot` 分组、Slot 延迟、运行期并发调整、请求路由与 `DOWNLOAD_HANDLER` 设置（含无项目环境） |
