@@ -6,6 +6,7 @@ import asyncio
 import importlib.util
 import json
 import threading
+import time
 import unittest
 from types import SimpleNamespace
 from typing import Any
@@ -251,9 +252,15 @@ class TestHandlerTlsFlags(unittest.IsolatedAsyncioTestCase):
     async def test_the_sessions_a_busier_moment_made_are_closed_afterwards(self):
         made: list[MagicMock] = []
 
+        def answer(*args: Any, **kwargs: Any) -> MagicMock:
+            # a request takes a little, as a real one does: requests made at once are in flight
+            # together (an answer that comes before the loop turns would end them one by one)
+            time.sleep(0.05)
+            return library_answer()
+
         def session() -> MagicMock:
             made.append(MagicMock(cookies={}))
-            made[-1].request.return_value = library_answer()
+            made[-1].request.side_effect = answer
             return made[-1]
 
         with patch.object(requests, 'Session', side_effect=session):
