@@ -4,6 +4,8 @@ import requests
 from anti_header import Headers
 from anti_useragent.utils.cipers import generate_cipher
 
+from aiofox.core.downloader.handlers._errors import raise_download_error
+
 
 class RequestsDownloadHandler:
 
@@ -48,7 +50,10 @@ class RequestsDownloadHandler:
 
 
         
-        response = await asyncio.to_thread(requests.request, request.method, request.url, **requests_client_session)
+        try:
+            response = await asyncio.to_thread(requests.request, request.method, request.url, **requests_client_session)
+        except Exception as e:
+            raise_download_error(e, request, self.logger)
 
         return self.di.get("response")(
             str(response.url),

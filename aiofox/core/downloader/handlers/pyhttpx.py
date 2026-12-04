@@ -3,6 +3,8 @@ import pyhttpx
 
 from anti_header import Headers
 
+from aiofox.core.downloader.handlers._errors import raise_download_error
+
 
 class PyHttpxDownloadHandler:
 
@@ -27,7 +29,8 @@ class PyHttpxDownloadHandler:
             'timeout': self.settings.get('DOWNLOAD_TIMEOUT'),
             'cookies': dict(request.cookies),
             'headers': headers,
-            'allow_redirects': True,
+            # the redirect middleware turns this off to see the 3xx responses itself
+            'allow_redirects': request.meta.get('allow_redirects', True),
             "data": request.body,
             "json": request.json
         }
@@ -37,8 +40,11 @@ class PyHttpxDownloadHandler:
             self.logger.debug(f"use {request.meta['proxy']} crawling: {request.url}")
         
         session_args = {'http2': True}
-        with pyhttpx.HttpSession(**session_args) as session:
-            response = await asyncio.to_thread(session.request, request.method, request.url, **pyhttpx_client_session)
+        try:
+            with pyhttpx.HttpSession(**session_args) as session:
+                response = await asyncio.to_thread(session.request, request.method, request.url, **pyhttpx_client_session)
+        except Exception as e:
+            raise_download_error(e, request, self.logger)
 
         return self.di.get("response")(
             str(request.url),

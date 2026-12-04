@@ -1,5 +1,6 @@
 from contextlib import suppress
 
+import json
 import re
 import parsel
 from w3lib.encoding import (html_body_declared_encoding, html_to_unicode,
@@ -79,7 +80,17 @@ class TextResponse(Response):
 
     @property
     async def json(self):
-        return await call_helper(self._response.json)
+        """The body parsed as JSON.
+
+        The library that downloaded the response parses it when it can (it may
+        have the parsed body at hand); responses built by Aiofox itself, such
+        as browser renderings and cache hits, are parsed here.
+        """
+        response = self._response
+        parse = getattr(response, 'json', None) if response is not None else None
+        if callable(parse):
+            return await call_helper(parse)
+        return json.loads(self.text)
 
     @memoizemethod_noargs
     def _headers_encoding(self):

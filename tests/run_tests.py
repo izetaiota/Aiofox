@@ -56,6 +56,31 @@ from test_redis_scheduler import (
 from test_crawl_e2e import TestCrawlEndToEnd, TestHybridCrawlWithBrowser, TestLateMarkupWithBrowser
 from test_jobdir import TestJobDir, TestMemorySchedulerJobDir, TestJobDirResumeEndToEnd
 from test_graceful_shutdown import TestCloseOpenSpiders, TestGracefulShutdownEndToEnd
+from test_queue_convert import TestRequestRoundTrip
+from test_builtin_middlewares import (
+    TestHeaderHelpers,
+    TestOptIn,
+    TestDefaultHeaders,
+    TestUserAgent,
+    TestRedirect,
+    TestHttpError,
+    TestCookies,
+    TestHybridRouting,
+    TestHttpCache,
+    TestDownloadErrorMapping,
+    TestHeadersContainer,
+    TestIgnoredRequests,
+    TestResponseJson,
+)
+from test_middlewares_e2e import (
+    TestRedirectsEndToEnd,
+    TestCookiesEndToEnd,
+    TestRequestHeadersEndToEnd,
+    TestHttpErrorEndToEnd,
+    TestHttpCacheEndToEnd,
+    TestBrowserCacheEndToEnd,
+    TestAutoRoutingEndToEnd,
+)
 
 
 TEST_CASES = (
@@ -90,6 +115,20 @@ TEST_CASES = (
     TestRedisScheduler,
     TestRedisDupeFilter,
     TestRedisConfiguration,
+    TestRequestRoundTrip,
+    TestHeaderHelpers,
+    TestOptIn,
+    TestDefaultHeaders,
+    TestUserAgent,
+    TestRedirect,
+    TestHttpError,
+    TestCookies,
+    TestHybridRouting,
+    TestHttpCache,
+    TestDownloadErrorMapping,
+    TestHeadersContainer,
+    TestIgnoredRequests,
+    TestResponseJson,
     TestJobDir,
     TestMemorySchedulerJobDir,
     TestCloseOpenSpiders,
@@ -98,6 +137,13 @@ TEST_CASES = (
     TestGracefulShutdownEndToEnd,
     TestHybridCrawlWithBrowser,
     TestLateMarkupWithBrowser,
+    TestRedirectsEndToEnd,
+    TestCookiesEndToEnd,
+    TestRequestHeadersEndToEnd,
+    TestHttpErrorEndToEnd,
+    TestHttpCacheEndToEnd,
+    TestBrowserCacheEndToEnd,
+    TestAutoRoutingEndToEnd,
 )
 
 

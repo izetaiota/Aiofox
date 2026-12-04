@@ -5,6 +5,8 @@ import httpx
 from anti_header import Headers
 from anti_useragent.utils.cipers import generate_cipher
 
+from aiofox.core.downloader.handlers._errors import raise_download_error
+
 
 class HttpxDownloadHandler:
 
@@ -55,7 +57,8 @@ class HttpxDownloadHandler:
         session_kwargs = {
             'timeout': self.settings.get('DOWNLOAD_TIMEOUT'),
             'headers': headers,
-            'follow_redirects': True,
+            # the redirect middleware turns this off to see the 3xx responses itself
+            'follow_redirects': request.meta.get('allow_redirects', True),
         }
         if request.json is not None:
             session_kwargs['json'] = request.json
@@ -78,17 +81,8 @@ class HttpxDownloadHandler:
                 cookies=response.cookies,
                 _response=response)
 
-        except httpx.TimeoutException as e:
-            self.logger.warning(f"Request to {request.url} timed out: {str(e)}")
-            raise self.di.get("exceptions").TimeoutError(f"Request to {request.url} timed out") from e
-
-        except httpx.RequestError as e:
-            self.logger.warning(f"Request to {request.url} failed: {str(e)}")
-            raise self.di.get("exceptions").ConnectionError(f"Request to {request.url} failed: {str(e)}") from e
-
         except Exception as e:
-            self.logger.error(f"Unexpected error when downloading {request.url}: {str(e)}")
-            raise self.di.get("exceptions").DownloadError(f"Unexpected error: {str(e)}") from e
+            raise_download_error(e, request, self.logger)
 
     async def close(self):
         await asyncio.sleep(0.1)

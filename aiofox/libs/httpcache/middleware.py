@@ -1,0 +1,84 @@
+"""The HTTP cache as a downloader middleware (setting ``HTTPCACHE_ENABLED``)."""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+
+from aiofox.dupefilters import request_fingerprint
+from aiofox.exceptions import NotConfigured
+from aiofox.inject import load_object
+from aiofox.utils.log import logger as _module_logger
+
+
+class HttpCacheMiddleware:
+    """Answer requests with the response stored for them, and store new responses.
+
+    A request is matched with its stored response by *cache key*: the request
+    fingerprint (method, URL, payload), in a namespace of its own for browser
+    requests, so that a rendered page and its plain HTML never mix. A request
+    may choose its key with ``meta["cache_key"]`` (a string, or a callable
+    returning one), and keep itself out of the cache with
+    ``meta["dont_cache"] = True``.
+
+    A response served from the cache has the ``cached`` flag; what is stored
+    is decided by the policy and where by the storage (see ``aiofox.libs.httpcache``).
+    """
+
+    def __init__(self, settings, stats=None):
+        if not settings.getbool('HTTPCACHE_ENABLED'):
+            raise NotConfigured
+        self.settings = settings
+        self.storage = load_object(settings['HTTPCACHE_STORAGE'])(settings)
+        self.policy = load_object(settings['HTTPCACHE_POLICY'])(settings)
+        self.stats = stats
+        self.logger = getattr(self, 'logger', None) or _module_logger
+
+    @classmethod
+    def from_crawler(cls, crawler):
+        return cls(crawler.settings, getattr(crawler, 'stats', None))
+
+    async def process_request(self, request, spider):
+        if not self.policy.should_cache_request(request):
+            return
+        key = self._cache_key(request)
+        cached = await asyncio.to_thread(self.storage.retrieve_response, spider, key)
+        self._count('httpcache/retrieve')
+        if cached is None:
+            self._count('httpcache/miss')
+            self.logger.debug("Cache miss for {request}", **{'request': request}, extra={'spider': spider})
+            return
+        cached.flags.append('cached')
+        if self.policy.should_use_cached_response(cached, request) \
+                and self.policy.is_cached_response_fresh(cached, request):
+            self._count('httpcache/hit')
+            cached.flags.append('fresh')
+            self.logger.debug("Cache hit for {request}", **{'request': request}, extra={'spider': spider})
+            return cached
+        # too old to be used as it is: the page is downloaded and stored again
+        self._count('httpcache/stale')
+        self.logger.debug("Cache is stale for {request}", **{'request': request}, extra={'spider': spider})
+
+    async def process_response(self, request, response, spider):
+        if 'cached' in response.flags:
+            return response
+        if not self.policy.should_cache_request(request) \
+                or not self.policy.should_cache_response(response, request):
+            self._count('httpcache/uncacheable')
+            return response
+        await asyncio.to_thread(self.storage.store_response, spider, self._cache_key(request), response)
+        self._count('httpcache/store')
+        return response
+
+    @staticmethod
+    def _cache_key(request) -> str:
+        key = request.meta.get('cache_key')
+        if callable(key):
+            key = key(request)
+        if key is None:
+            mode = 'browser' if request.meta.get('playwright', False) else 'http'
+            key = f'{mode}:{request_fingerprint(request)}'
+        return hashlib.sha1(str(key).encode('utf-8')).hexdigest()
+
+    def _count(self, key):
+        if self.stats:
+            self.stats.inc_value(key)

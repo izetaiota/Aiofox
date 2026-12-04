@@ -16,7 +16,7 @@ import unittest
 from collections import defaultdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, quote
 
 from aiofox import call_grace_instance
 from aiofox.exceptions import DropItem, NotConfigured
@@ -51,6 +51,12 @@ PNG_1X1 = bytes.fromhex(
     '44ae426082')
 
 
+# plain HTML with an empty placeholder: only a browser fills in the markup
+NEEDS_JS_PAGE = b"""<html><body><div id="app"></div><script>
+document.getElementById('app').innerHTML = '<span class="rendered">js</span>';
+</script></body></html>"""
+
+
 def playwright_available():
     return importlib.util.find_spec('playwright') is not None
 
@@ -61,6 +67,7 @@ class _Server(ThreadingHTTPServer):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.hits = defaultdict(int)
+        self.bodies = []  # the bodies of the POST requests, in arrival order
         self.lock = threading.Lock()
 
     def handle_error(self, request, client_address):
@@ -75,15 +82,25 @@ class _Handler(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
 
     def _respond(self, status, body, headers=None, content_type='text/html; charset=utf-8'):
+        """Answer; a header given as a list is sent once per item (``Set-Cookie``)."""
         self.send_response(status)
         self.send_header('Content-Type', content_type)
         self.send_header('Content-Length', str(len(body)))
         for name, value in (headers or {}).items():
-            self.send_header(name, value)
+            for item in (value if isinstance(value, (list, tuple)) else [value]):
+                self.send_header(name, item)
         self.end_headers()
         self.wfile.write(body)
 
     def do_GET(self):
+        self._handle()
+
+    def do_POST(self):
+        with self.server.lock:
+            self.server.bodies.append(self.rfile.read(int(self.headers.get('Content-Length') or 0)))
+        self._handle()
+
+    def _handle(self):
         with self.server.lock:
             self.server.hits[self.path] += 1
             hit = self.server.hits[self.path]
@@ -99,6 +116,31 @@ class _Handler(BaseHTTPRequestHandler):
                 b'<a href="/job/%d">%d</a>' % (n, n) for n in range(1, 13))
         elif path.startswith('/job/'):
             body = PAGE % path[len('/job/'):].encode()
+        elif path == '/redirect':
+            # a chain of `times` redirects that ends on `to`
+            params = parse_qs(query)
+            times = int((params.get('times') or ['1'])[0])
+            target = (params.get('to') or ['/ok'])[0]
+            status = int((params.get('status') or ['302'])[0])
+            if times > 1:
+                location = f'/redirect?to={quote(target, safe="")}&times={times - 1}&status={status}'
+            else:
+                location = target
+            self._respond(status, b'', {'Location': location})
+            return
+        elif path == '/loop':
+            self._respond(302, b'', {'Location': '/loop'})
+            return
+        elif path == '/cookies/set':
+            self._respond(200, b'cookies set', {'Set-Cookie': ['a=1; Path=/', 'b=2; Path=/']})
+            return
+        elif path == '/echo':
+            # the request headers, as the server received them
+            echoed = json.dumps({name.lower(): value for name, value in self.headers.items()})
+            self._respond(200, echoed.encode(), content_type='application/json')
+            return
+        elif path == '/needs-js':
+            body = NEEDS_JS_PAGE
         elif path == '/spa':
             body = SPA_PAGE
         elif path == '/spa-late':

@@ -145,11 +145,41 @@ EXTENSIONS_BASE = {
 DOWNLOADER_MIDDLEWARES_BASE = {
     # Engine side
     'aiofox.middleware.adaptive_concurrency.AdaptiveConcurrencyMiddleware': 500,
+    'aiofox.libs.downloadermiddlewares.httperror.HttpErrorMiddleware': 50,
+    'aiofox.libs.downloadermiddlewares.useragent.UserAgentMiddleware': 400,
+    'aiofox.libs.downloadermiddlewares.defaultheaders.DefaultHeadersMiddleware': 550,
     'aiofox.libs.downloadermiddlewares.retry.RetryMiddleware': 550,
+    'aiofox.libs.downloadermiddlewares.redirect.RedirectMiddleware': 600,
+    'aiofox.libs.downloadermiddlewares.cookies.CookiesMiddleware': 700,
+    'aiofox.libs.httpcache.HttpCacheMiddleware': 750,
+    'aiofox.libs.downloadermiddlewares.hybridrouting.HybridRoutingMiddleware': 800,
     'aiofox.libs.downloadermiddlewares.stats.DownloaderStats': 850,
     # Downloader side
 }
 DOWNLOADER_STATS = True
+
+# Built-in downloader middlewares. They are all opt-in: each one stays out of
+# the way until its setting turns it on (see doc/middlewares.md).
+DEFAULT_HEADERS = {}  # headers added to the requests that lack them; a list value rotates per domain
+USER_AGENT = None  # str: everywhere; list: one picked per domain; callable(request, spider)
+REDIRECT_ENABLED = False  # follow redirects in the engine, so every response meets the middlewares
+REDIRECT_MAX_TIMES = 20
+REDIRECT_STATUSES = [301, 302, 303, 307, 308]
+COOKIES_ENABLED = False  # remember the cookies sites set and send them back
+COOKIES_DEBUG = False
+HTTPERROR_ENABLED = False  # drop the responses whose status code is not allowed
+HTTPERROR_ALLOWED_CODES = []
+HTTPCACHE_ENABLED = False  # serve repeated requests from disk (see doc/middlewares.md)
+HTTPCACHE_DIR = 'httpcache'  # relative to the working directory
+HTTPCACHE_EXPIRATION_SECS = 0  # download again a cached response older than this; 0 never expires
+HTTPCACHE_IGNORE_HTTP_CODES = [429, 500, 502, 503, 504]  # responses with these statuses are not stored
+HTTPCACHE_IGNORE_SCHEMES = ['file']  # requests with these URL schemes are not cached
+HTTPCACHE_POLICY = 'aiofox.libs.httpcache.DummyPolicy'
+HTTPCACHE_STORAGE = 'aiofox.libs.httpcache.FileSystemCacheStorage'
+AUTO_BROWSER_ENABLED = False  # send to the browser the responses that need JavaScript
+AUTO_BROWSER_URL_PATTERNS = []  # regular expressions
+AUTO_BROWSER_STATUS_CODES = []
+AUTO_BROWSER_MISSING_SELECTORS = []  # CSS selectors: routed when none of them is in the response
 
 # Feed export settings
 FEED_ENABLED = True

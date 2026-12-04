@@ -40,6 +40,18 @@ class IgnoreRequest(Exception):
     """Indicates a decision was made not to process a request"""
 
 
+class HttpError(IgnoreRequest):
+    """Indicates a HTTP error response (a status code that was not allowed).
+
+    Raised by :class:`aiofox.libs.downloadermiddlewares.httperror.HttpErrorMiddleware`;
+    the response is available as the ``response`` attribute.
+    """
+
+    def __init__(self, response, message=None):
+        super().__init__(message)
+        self.response = response
+
+
 class DontCloseSpider(Exception):
     """Request the spider not to be closed yet"""
     pass

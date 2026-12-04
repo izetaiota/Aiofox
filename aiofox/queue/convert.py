@@ -61,17 +61,16 @@ def request_from_dict(d, spider=None):
         eb = _get_method(spider, eb)
     request_cls = load_object(d['_class']) if '_class' in d else Request
 
-    _json, _body = None, None
-    if request_cls.__name__ in ["FormRequest"]:
-        if d.get('body') and isinstance(d.get('body'), dict):
-            _body = d['body']
-        elif d.get('body') and isinstance(d.get('body'), str):
-            _body = json.loads(d['body'])
-    elif request_cls.__name__ in ["JsonRequest"]:
-        if d.get('json') and isinstance(d.get('json'), dict):
-            _json = d['json']
-        elif d.get('json') and isinstance(d.get('json'), str):
-            _json = json.loads(d['json'])
+    # the payload is stored as the request held it: whatever the class, a plain
+    # Request with a POST body included (a JSON queue keeps a bytes body as
+    # text, which the handlers send the same way); the form and JSON request
+    # classes take their object back where the JSON queue made a string of it
+    _json, _body = d.get('json'), d.get('body')
+    name = request_cls.__name__
+    if name == 'FormRequest' and isinstance(_body, str):
+        _body = json.loads(_body)
+    elif name == 'JsonRequest' and isinstance(_json, str):
+        _json = json.loads(_json)
 
     return call_grace_instance(
             request_cls,

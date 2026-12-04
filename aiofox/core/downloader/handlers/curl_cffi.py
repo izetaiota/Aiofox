@@ -5,6 +5,8 @@ from curl_cffi.requests import AsyncSession
 
 from anti_header import Headers
 
+from aiofox.core.downloader.handlers._errors import raise_download_error
+
 
 class CurlCffiDownloadHandler:
 
@@ -50,7 +52,8 @@ class CurlCffiDownloadHandler:
             'timeout': self.settings.get('DOWNLOAD_TIMEOUT'),
             'cookies': dict(request.cookies),
             'headers': headers,
-            'allow_redirects': True,
+            # the redirect middleware turns this off to see the 3xx responses itself
+            'allow_redirects': request.meta.get('allow_redirects', True),
             "data": request.body,
             "json": request.json
         }
@@ -65,9 +68,12 @@ class CurlCffiDownloadHandler:
             }
             self.logger.debug(f"use {request.meta['proxy']} crawling: {request.url}")
         
-        async with AsyncSession() as session:
-            response = await session.request(request.method, request.url, **session_kwargs)
-            content = response.content
+        try:
+            async with AsyncSession() as session:
+                response = await session.request(request.method, request.url, **session_kwargs)
+                content = response.content
+        except Exception as e:
+            raise_download_error(e, request, self.logger)
 
         return self.di.get("response")(
             str(response.url),

@@ -1,8 +1,9 @@
 from urllib.parse import urlunparse
 
 from aiofox.exceptions import NotConfigured
-from aiofox.utils.tools import to_bytes
+from aiofox.utils.headers import get_all
 from aiofox.utils.othtypes import urlparse_cached
+from aiofox.utils.tools import to_bytes, to_unicode
 
 
 def global_object_name(obj):
@@ -20,7 +21,15 @@ def request_httprepr(request: "Request") -> bytes:
     s = to_bytes(request.method) + b" " + to_bytes(path) + b" HTTP/1.1\r\n"
     s += b"Host: " + to_bytes(parsed.hostname or b'') + b"\r\n"
     if request.headers:
-        s += request.headers.to_string() + b"\r\n"
+        to_string = getattr(request.headers, 'to_string', None)
+        if callable(to_string):
+            s += to_string() + b"\r\n"
+        else:
+            # a plain dict: a Request built without headers, completed by a middleware
+            for key in list(request.headers.keys()):
+                name = key.decode('utf-8', 'replace') if isinstance(key, bytes) else str(key)
+                for value in get_all(request.headers, name):
+                    s += to_bytes(to_unicode(key)) + b": " + to_bytes(to_unicode(value)) + b"\r\n"
     s += b"\r\n"
     s += str(request.body).encode() if request.body and isinstance(request.body, dict) else b""
     return s

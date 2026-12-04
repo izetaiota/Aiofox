@@ -6,6 +6,8 @@ import ujson
 from anti_header import Headers
 from anti_useragent.utils.cipers import generate_cipher
 
+from aiofox.core.downloader.handlers._errors import raise_download_error
+
 
 class AioHttpDownloadHandler:
 
@@ -49,6 +51,8 @@ class AioHttpDownloadHandler:
         session_kwargs = {
             'timeout': self._build_timeout(self.settings.get('DOWNLOAD_TIMEOUT', 20)),
             'cookies': dict(request.cookies),
+            # the redirect middleware turns this off to see the 3xx responses itself
+            'allow_redirects': request.meta.get('allow_redirects', True),
         }
         if request.json is not None:
             session_kwargs['json'] = request.json
@@ -69,20 +73,23 @@ class AioHttpDownloadHandler:
             session_kwargs["proxy"] = request.meta['proxy']
             self.logger.debug(f"use {request.meta['proxy']} crawling: {request.url}")
 
-        if self.session_stats:
-            if self.session is None or self.session.closed:
-                self.session = self._create_persistent_session()
-            async with self.session.request(request.method, request.url, **session_kwargs) as response:
-                content = await response.read()
-        else:
-            async with aiohttp.ClientSession(
-                timeout=self._build_timeout(self.settings.get('DOWNLOAD_TIMEOUT', 20)),
-                trust_env=True,
-                json_serialize=ujson.dumps,
-                connector=aiohttp.TCPConnector(ssl=False),
-            ) as session:
-                async with session.request(request.method, request.url, **session_kwargs) as response:
+        try:
+            if self.session_stats:
+                if self.session is None or self.session.closed:
+                    self.session = self._create_persistent_session()
+                async with self.session.request(request.method, request.url, **session_kwargs) as response:
                     content = await response.read()
+            else:
+                async with aiohttp.ClientSession(
+                    timeout=self._build_timeout(self.settings.get('DOWNLOAD_TIMEOUT', 20)),
+                    trust_env=True,
+                    json_serialize=ujson.dumps,
+                    connector=aiohttp.TCPConnector(ssl=False),
+                ) as session:
+                    async with session.request(request.method, request.url, **session_kwargs) as response:
+                        content = await response.read()
+        except Exception as e:
+            raise_download_error(e, request, self.logger)
 
         return self.di.get("response")(
             str(response.url),

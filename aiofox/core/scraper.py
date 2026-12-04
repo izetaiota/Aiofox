@@ -131,6 +131,10 @@ class Scraper:
             await self.crawler.engine.request_finished(original)
 
     async def _scrape2(self, result, request, spider):
+        if isinstance(result, self.di.get('exceptions').IgnoreRequest) and request.errback is None:
+            # a middleware decided to drop the request (an unwanted status code, ...):
+            # this is not a failure, there is nothing to run or to report
+            return None
         try:
             return await self.call_spider(result, request, spider)
         except (Exception, BaseException) as e:
