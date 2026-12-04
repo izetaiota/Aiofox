@@ -285,6 +285,27 @@ class TestCommandsAreRegistered(unittest.TestCase):
         self.assertIsInstance(commands['run'], run.Command)
 
 
+class TestCommandHelp(unittest.TestCase):
+    """`aiofox <command> -h`, and the help that comes with a usage error."""
+
+    def test_the_help_of_every_command_can_be_formatted(self):
+        # loading the commands binds the `aiofox.commands.list` submodule to the name `list`
+        # of the commands package: nothing defined there may rely on the built-in one
+        from aiofox import commands as commands_package
+        from aiofox.cmdline import _get_commands_dict
+        from aiofox.commands import AiofoxHelpFormatter
+        from aiofox.commands.list import Command as ListCommand
+        self.assertIs(commands_package.list, sys.modules[ListCommand.__module__])
+        for inproject in (False, True):
+            for name, command in sorted(_get_commands_dict(Settings(), inproject=inproject).items()):
+                with self.subTest(command=name, inproject=inproject):
+                    parser = argparse.ArgumentParser(
+                        formatter_class=AiofoxHelpFormatter, usage=f"aiofox {name} {command.syntax()}",
+                        conflict_handler='resolve', description=command.long_desc())
+                    command.settings = Settings()
+                    command.add_options(parser)
+                    self.assertIn(f"aiofox {name}", parser.format_help())
+
 
 if __name__ == '__main__':
     unittest.main()

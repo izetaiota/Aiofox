@@ -176,8 +176,10 @@ class AiofoxHelpFormatter(argparse.HelpFormatter):
                          max_help_position=max_help_position, width=width)
 
     def _join_parts(self, part_strings: Iterable[str]) -> str:
-        # a copy: the titles and underlines are inserted into the list
-        parts = self.format_part_strings(list(part_strings))
+        # a copy of the sequence, it gets the titles and underlines inserted; not written
+        # `list(...)`: once the commands were loaded, the name `list` of this module is
+        # the `aiofox.commands.list` submodule
+        parts = self.format_part_strings([*part_strings])
         return super()._join_parts(parts)
 
     def format_part_strings(self, part_strings: list[str]) -> list[str]:
