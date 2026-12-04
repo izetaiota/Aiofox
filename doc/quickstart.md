@@ -45,7 +45,7 @@ pip install -e .
 
 ```shell
 aiofox version
-# 输出：AIOFOX 0.1.0
+# 输出：AIOFOX 0.2.0
 
 aiofox -h
 ```

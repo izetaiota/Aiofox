@@ -12,9 +12,9 @@
 
 | Track | Target | Focus |
 |---|---|---|
-| `v0.1.0` | Released baseline | Package rebrand (`aioscpy` → `aiofox`), Python 3.12+ upgrade, modern HTTP/Redis/logging foundations & documentation |
-| `v0.1.x` | MVP (implemented, unreleased) | End-to-end **hybrid HTTP + Playwright** loop, duplicate filter, domain concurrency slots, retry, Item/export & streamlined CLI |
-| `v0.2.x` | Stable Beta (implemented on `main`, unreleased) | Reliability for small-to-medium production: crawl resume, Redis dupe filter, built-in opt-in middlewares & HTTP cache, Playwright interaction helpers, media pipelines, `aiofox shell`, full typing |
+| `v0.1.0` | Baseline | Package rebrand (`aioscpy` → `aiofox`), Python 3.12+ upgrade, modern HTTP/Redis/logging foundations & documentation |
+| `v0.1.x` | MVP (shipped in `v0.2.0`) | End-to-end **hybrid HTTP + Playwright** loop, duplicate filter, domain concurrency slots, retry, Item/export & streamlined CLI |
+| `v0.2.x` | Stable Beta (`v0.2.0`, released 2026-12-04) | Reliability for small-to-medium production: crawl resume, Redis dupe filter, built-in opt-in middlewares & HTTP cache, Playwright interaction helpers, media pipelines, `aiofox shell`, full typing |
 | `v0.3.x ~ v1.0.0` | Production & Ecosystem | Proxy pool health checks, observability (Prometheus / optional Web UI plugin), distributed sharding, Docker & community templates |
 
 ---
@@ -25,7 +25,7 @@ Already shipped in the current codebase:
 
 - [x] Python 3.12+ asyncio core engine (`anyio`, batched `task_beat`, periodic `heart_beat` GC, downloader/scraper backpressure)
 - [x] 5 pluggable HTTP backends (`httpx >= 0.28`, `aiohttp >= 3.10`, `requests`, `curl_cffi`, `pyhttpx`) with per-request `proxy` & `TLS_CIPHERS`
-- [x] Plugin-style Middleware, Item Pipeline, Extension & 15-Signal architecture + lightweight DI (`call_grace_instance`)
+- [x] Plugin-style Middleware, Item Pipeline, Extension & 14-Signal architecture + lightweight DI (`call_grace_instance`)
 - [x] Distributed `RedisScheduler` (`redis.asyncio` ZSET priority queue) + synchronous Redis producer queue & RabbitMQ queue utility
 - [x] `AdaptiveConcurrencyMiddleware` (runtime slot decoupling landed with the `v0.1.x` work below)
 - [x] PEP 621 `pyproject.toml`, `CHANGELOG.md`, 30 passing unit tests, and full `doc/` suite (Quick Start, Architecture, Settings, Components, Examples, API Reference, FAQ, Migration)
@@ -36,7 +36,7 @@ Already shipped in the current codebase:
 
 **Goal:** Run a complete hybrid HTTP / Playwright crawl inside a single `Spider`, with reliable basic scheduling, duplicate filtering, retries, and structured data export.
 
-> **Status (2026-12-03):** implemented on `main`, not released yet. What shipped is listed in the [Changelog](./CHANGELOG.md); the browser pipeline is documented in [doc/playwright.md](./doc/playwright.md). Requests opt in explicitly with `meta["playwright"] = True`; the automatic HTTP-to-browser routing rule landed with `v0.2.x` below.
+> **Status (2026-12-04):** shipped in `v0.2.0`. What shipped is listed in the [Changelog](./CHANGELOG.md); the browser pipeline is documented in [doc/playwright.md](./doc/playwright.md). Requests opt in explicitly with `meta["playwright"] = True`; the automatic HTTP-to-browser routing rule landed with `v0.2.x` below.
 
 ### Core Hybrid Scheduler (Differentiated Feature)
 - [x] **Browser pool reuse & automatic recycle**: manage long-lived Playwright browser instances and recycle idle/over-used contexts without frequent cold starts; isolate browser concurrency from the HTTP slot so slow page renders never block HTTP throughput
@@ -67,7 +67,7 @@ Already shipped in the current codebase:
 
 **Goal:** Production-ready reliability and developer ergonomics for small-to-medium workloads.
 
-> **Status (2026-12-04):** everything below is implemented on `main` (fast-forwarded from `feat/v0.2.x`), not released, except the MongoDB / MySQL reference pipelines, which stay open. What shipped is listed in the [Changelog](./CHANGELOG.md); the guides are [doc/persistence.md](./doc/persistence.md), [doc/middlewares.md](./doc/middlewares.md), [doc/pipelines.md](./doc/pipelines.md) and [doc/debugging.md](./doc/debugging.md).
+> **Status (2026-12-04):** everything below shipped in `v0.2.0`, except the MongoDB / MySQL reference pipelines, which stay open. What shipped is listed in the [Changelog](./CHANGELOG.md); the guides are [doc/persistence.md](./doc/persistence.md), [doc/middlewares.md](./doc/middlewares.md), [doc/pipelines.md](./doc/pipelines.md) and [doc/debugging.md](./doc/debugging.md).
 
 ### Persistence & Resume
 - [x] `RedisDupeFilter` (pairing with existing `RedisScheduler`) — shared fingerprints across workers, `DUPEFILTER_KEY` / `DUPEFILTER_TIMEOUT`

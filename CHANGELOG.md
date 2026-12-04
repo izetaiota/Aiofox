@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-04
+
 ### Added
 - **HTTP / Playwright 混合抓取**：带 `meta["playwright"] = True` 的请求交给浏览器下载处理器（`aiofox.core.downloader.handlers.playwright`），其余请求照常走 HTTP 后端，两种请求可在同一个 Spider 中产出 Item。
   - `BrowserPool`（`aiofox/core/downloader/browser_pool.py`）在整个抓取期间复用一个浏览器实例与一组 `BrowserContext`，按需启动、随爬虫关闭；`meta["session_id"]` 把请求绑定到独立的会话上下文。

@@ -33,7 +33,7 @@ class TestPy312Upgrade(unittest.IsolatedAsyncioTestCase):
             data = tomllib.load(f)
         self.assertEqual(data["project"]["name"], "aiofox")
         self.assertEqual(data["project"]["requires-python"], ">=3.12")
-        self.assertEqual(aiofox.__version__, "0.1.0")
+        self.assertEqual(aiofox.__version__, "0.2.0")
 
     def test_default_settings_module_paths(self):
         self.assertEqual(default_settings.BOT_NAME, "aiofox")
