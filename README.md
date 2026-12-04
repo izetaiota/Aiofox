@@ -14,7 +14,7 @@
 
 **Aiofox** is a fast, high-level asynchronous web crawling and scraping framework built on **Python 3.12+ asyncio**. Derived from [aioscpy](https://github.com/ihandmine/aioscpy), it keeps the Scrapy-style developer experience while modernizing the engine, HTTP backends, packaging, and distributed scheduling for the current Python ecosystem.
 
-> **Status:** hybrid HTTP + Playwright rendering, crawl resume (graceful shutdown, `JOBDIR`, Redis queue with acknowledgements), opt-in downloader middlewares and an HTTP cache, `FilesPipeline` / `ImagesPipeline`, `aiofox shell`, full type annotations, built-in retry and duplicate filtering, per-domain concurrency, `Item` validation and feed export are released as **v0.2.0** (see the [Changelog](https://github.com/izetaiota/Aiofox/blob/main/CHANGELOG.md)). Advanced anti-block features are still on the roadmap.
+> **Status:** hybrid HTTP + Playwright rendering, crawl resume (graceful shutdown, `JOBDIR`, Redis queue with acknowledgements), opt-in downloader middlewares and an HTTP cache, `FilesPipeline` / `ImagesPipeline`, `aiofox shell`, full type annotations, built-in retry and duplicate filtering, per-domain concurrency, `Item` validation and feed export are released as **v0.2.0** (see the [Changelog](https://github.com/izetaiota/Aiofox/blob/main/CHANGELOG.md)). Connection reuse, runtime metrics with a Prometheus endpoint, a proxy pool with health checks, ban detection, CI and a Dockerfile are on their way in **v0.3.0**.
 
 ## ✨ Features
 
@@ -22,8 +22,10 @@
 
 - **Scrapy-style API, fully asyncio-native** — `Spider`, `Request` / `FormRequest` / `JsonRequest`, `TextResponse` (CSS / XPath / `follow` / `follow_all` / `await response.json`), downloader middlewares, item pipelines, extensions, 14 signals, and priority-aware `Settings`.
 - **Hybrid HTTP + Playwright in one spider** — flag the requests that need JavaScript with `meta["playwright"] = True`; they are rendered by a pooled browser (optional extra) with `session_id` context isolation, resource blocking, wait strategies and automatic restart after a crash, while every other request keeps going through HTTP.
-- **5 pluggable HTTP backends** — `httpx` (default), `aiohttp`, `requests`, `curl_cffi`, and `pyhttpx`, switched with a single `DOWNLOAD_HANDLER` setting.
+- **5 pluggable HTTP backends** — `httpx` (default), `aiohttp`, `requests`, `curl_cffi`, and `pyhttpx`, switched with a single `DOWNLOAD_HANDLER` setting; the first four keep their connections open between requests (`DOWNLOAD_KEEP_ALIVE`), verify TLS certificates (`DOWNLOAD_TLS_VERIFY`) and take `socks5` / `socks5h` proxies as well as `http` ones.
 - **Built-in reliability** — per-domain concurrency and delay slots, `RetryMiddleware` with exponential backoff that honours `Retry-After`, and a memory `DupeFilter` wired into the scheduler.
+- **Proxy pool & ban detection (opt-in)** — `PROXY_POOL_ENABLED` hands every request a proxy from a list, a file or an API and swaps it at once when the connection fails; failing proxies are paused, health-checked and dropped. `BAN_DETECTION_ENABLED` marks the responses that show the site refused the request (status codes, body patterns, CSS selectors, a spider hook) and fetches them again later, through another proxy or in the browser, up to `BAN_MAX_DIVERT` times.
+- **Runtime metrics & Prometheus** — `MetricsMiddleware` counts attempts, responses, failures and latency per spider and domain, follows where the items go and what the downloader is doing, all readable on `crawler.metrics`; `PROMETHEUS_ENABLED` serves them at `/metrics` in the Prometheus text format, without a new runtime dependency.
 - **Crawl resume & graceful shutdown** — `Ctrl+C` / `SIGTERM` close the open spiders the normal way (in-flight requests go back to the scheduler, `finish_reason` is `shutdown`); set `JOBDIR` and the queue, the in-flight requests and the seen fingerprints survive an interruption; the Redis queue acknowledges requests and hands a dead worker's in-flight requests back to the queue.
 - **Opt-in downloader middlewares & HTTP cache** — all registered in `DOWNLOADER_MIDDLEWARES_BASE`, each off until its setting turns it on: auto-routing of pages that turn out to need JavaScript to the browser, `DEFAULT_HEADERS` / `USER_AGENT` (a list value is picked per domain and kept), redirects with cross-host credential stripping, cookies with named jars, non-2xx filtering, and a disk HTTP cache; verbose logging and response snapshots for debugging.
 - **Item model and feed export** — declarative `Item` / `Field` with validation before the pipelines, and JSON Lines / CSV export through `-o` / `-O` / `-t` or the `FEEDS` setting.
@@ -32,14 +34,14 @@
 - **Distributed crawling with Redis** — `RedisScheduler` backed by `redis.asyncio` sorted-set priority queues with per-worker heartbeats and in-flight recovery, `RedisDupeFilter` sharing fingerprints across workers, plus a synchronous producer queue for external task feeders.
 - **Debugging CLI & typed package** — `aiofox shell` interactive console (`fetch` / `view` / `--snapshot`, runs with the project's settings and middlewares) and `aiofox list`; the whole package is type-annotated and ships `py.typed`, checked with mypy (`pip install "aiofox[dev]"` then `python -m mypy`).
 - **Adaptive concurrency & backpressure** — optional `AdaptiveConcurrencyMiddleware` that tunes concurrency from response latency, plus downloader/scraper backpressure and heartbeat-driven garbage collection.
-- **Proxy & TLS control per request** — `meta["proxy"]`, random TLS cipher suites, and browser impersonation via `curl_cffi` (`TLS_CIPHERS`).
+- **Proxy & TLS control per request** — `meta["proxy"]` (HTTP and SOCKS, see the `socks` extra), random TLS cipher suites, the browser `curl_cffi` imitates (`CURL_IMPERSONATE` or `meta["impersonate"]`), and `PLAYWRIGHT_INIT_SCRIPTS` run in every browser context before the pages' own scripts.
 - **Lightweight dependency injection & loguru logging** — automatic `self.di` / `self.logger` injection, console Unicode icon auto-detection, and file log rotation.
 
 ### 🚧 Roadmap Highlights (see [ROADMAP.md](https://github.com/izetaiota/Aiofox/blob/main/ROADMAP.md))
 
 - **`v0.1.x` (MVP)** — shipped in `v0.2.0`: hybrid HTTP + Playwright browser pool (`meta["playwright"] = True`, resource blocking, `session_id` context isolation, crash restart), memory `DupeFilter`, per-domain concurrency slots, exponential-backoff `RetryMiddleware`, `Item` validation + JSONL/CSV export (`-o`), and `aiofox new` / `aiofox run` CLI shortcuts.
 - **`v0.2.x` (Stable Beta)** — shipped in `v0.2.0`: crawl resume (graceful shutdown, `JOBDIR`, crash-safe Redis queue, `RedisDupeFilter`), opt-in downloader middlewares (auto browser routing, headers / UA, redirects, cookies, HTTP error filtering, HTTP cache), Playwright page actions / screenshots / per-request cookies & proxies / context fingerprint settings, `engine.download()`, `FilesPipeline` / `ImagesPipeline`, `aiofox shell` / `aiofox list`, full type annotations with `py.typed` + mypy. Still open: MongoDB / MySQL sample pipelines.
-- **`v0.3.x ~ v1.0.0` (Ecosystem)** — Proxy pool with health checks (`http` / `https` / `socks5`), anti-crawl detection markers, Prometheus metrics, optional Web UI plugin, distributed sharding, and Docker deployment.
+- **`v0.3.x` (Ecosystem & Advanced)** — coming in `v0.3.0`: connection reuse in the HTTP handlers, runtime metrics with the Prometheus endpoint, the proxy pool with health checks, ban detection markers and diversions, fingerprint settings, new examples (login, JSON API, proxy pool, Redis workers), GitHub Actions CI and a Dockerfile. Still open: the optional Web UI and distributed sharding (`v1.0.0`).
 
 ## 📦 Requirements & Installation
 
@@ -59,6 +61,9 @@ pip install aiofox[aiohttp,httpx]
 pip install "aiofox[playwright]"
 pip install "aiofox[images]"
 pip install "aiofox[dev]"
+
+# SOCKS proxies with the httpx, requests and aiohttp backends
+pip install "aiofox[socks]"
 
 # Latest version from GitHub
 pip install git+https://github.com/izetaiota/Aiofox
@@ -82,11 +87,27 @@ pip install -e .
 | `aiofox[aiohttp]` | `aiohttp`, `cryptography` | `AioHttpDownloadHandler` |
 | `aiofox[requests]` | `requests` | `RequestsDownloadHandler` |
 | `aiofox[curl_cffi]` | `curl_cffi` | Browser TLS impersonation via `CurlCffiDownloadHandler` |
+| `aiofox[pyhttpx]` | `pyhttpx` | `PyHttpxDownloadHandler` |
+| `aiofox[socks]` | `httpx[socks]`, `requests[socks]`, `aiohttp-socks` | `socks5://` and `socks5h://` proxies with the httpx, requests and aiohttp backends (`curl_cffi` needs nothing more) |
 | `aiofox[rabbitmq]` | `pika` | RabbitMQ priority queue utilities |
 | `aiofox[playwright]` | `playwright` | Browser rendering for requests with `meta["playwright"] = True`; run `playwright install chromium` afterwards |
 | `aiofox[images]` | `Pillow` | `ImagesPipeline` thumbnails and size filters |
-| `aiofox[dev]` | `mypy`, `fakeredis[lua]`, `Pillow` | Type checking and the test suite (the Redis tests run on fakeredis) |
-| `aiofox[all]` | all optional HTTP & queue extras | Everything except the `playwright`, `images` and `dev` extras |
+| `aiofox[dev]` | `ruff`, `mypy`, `fakeredis[lua]`, `Pillow`, `prometheus_client`, the SOCKS libraries | Linting, type checking and the test suite (the Redis tests run on fakeredis) |
+| `aiofox[all]` | all optional HTTP & queue extras | Everything except the `playwright`, `images`, `pyhttpx`, `socks` and `dev` extras |
+
+### Run from Docker
+
+```shell
+# The HTTP backends, and Playwright with Chromium
+docker build -t aiofox .
+# The HTTP backends only: a much smaller image
+docker build --target http -t aiofox:http .
+
+# Run the spiders of a project on the host
+docker run --rm -v "$PWD:/project" -w /project aiofox:http crawl myspider
+```
+
+`deploy/docker-compose.yml` starts Redis and a worker on a shared queue (the `example/redis_workers` crawl); add `--scale worker=3` to start more of them.
 
 ## 🚀 Quick Start
 
@@ -162,6 +183,16 @@ class JsQuotesSpider(Spider):
 
 A larger runnable example that mixes static pages, author pages and JS pages in one crawl lives in [`example/hybrid_quotes.py`](https://github.com/izetaiota/Aiofox/blob/main/example/hybrid_quotes.py). [`example/auto_routing_quotes.py`](https://github.com/izetaiota/Aiofox/blob/main/example/auto_routing_quotes.py) shows the opt-in auto-routing instead: every page is first requested over HTTP, and only the pages whose quotes are missing from the response are re-requested in the browser.
 
+More runnable examples, all against the same site:
+
+| Example | What it shows |
+|---|---|
+| [`example/single_quotes.py`](https://github.com/izetaiota/Aiofox/blob/main/example/single_quotes.py) | The smallest spider: a listing, pagination, items |
+| [`example/login_quotes.py`](https://github.com/izetaiota/Aiofox/blob/main/example/login_quotes.py) | Logging in through a form that carries a CSRF token, then crawling as that user (`COOKIES_ENABLED`) |
+| [`example/ajax_quotes.py`](https://github.com/izetaiota/Aiofox/blob/main/example/ajax_quotes.py) | Reading the JSON API behind a site instead of its HTML (`await response.json`) |
+| [`example/proxy_pool_quotes.py`](https://github.com/izetaiota/Aiofox/blob/main/example/proxy_pool_quotes.py) | Every request through a proxy of the pool; a refused page is asked for again through another one |
+| [`example/redis_workers/`](https://github.com/izetaiota/Aiofox/tree/main/example/redis_workers) | A crawl shared by several worker processes through a Redis queue, fed from outside (`feeder.py`) |
+
 ### Run Spiders
 
 ```shell
@@ -211,7 +242,10 @@ if __name__ == '__main__':
 
 | Key | Type | Status | Description |
 |---|---|---|---|
-| `proxy` | `str \| dict` | ✅ `v0.1.x` | Per-request proxy (`httpx` also accepts a dict for scheme-specific `mounts`) |
+| `proxy` | `str \| dict` | ✅ `v0.1.x` | Per-request proxy (`httpx` also accepts a dict for scheme-specific `mounts`); a proxy of the pool is marked by `proxy_pool` |
+| `impersonate` | `str \| False` | ✅ `v0.3.x` | The browser `CurlCffiDownloadHandler` imitates for this request (`"chrome124"`); `False` imitates none |
+| `dont_use_proxy` | `bool` | ✅ `v0.3.x` | Keep this request away from the proxy pool |
+| `dont_detect_ban` | `bool` | ✅ `v0.3.x` | Skip ban detection for this request's response |
 | `TLS_CIPHERS` | `bool` | ✅ `v0.1.x` | Enable random TLS cipher suites or `curl_cffi` browser impersonation for this request |
 | `allow_redirects` | `bool` | ✅ `v0.1.x` | Follow redirects in `RequestsDownloadHandler` (default `True`) |
 | `playwright` | `bool` | ✅ `v0.1.x` | Route this request through the Playwright browser pool (HTTP is the default) |
@@ -308,6 +342,26 @@ JOBDIR = "crawl-state/my_spider"            # directory for the crawl state
 SHUTDOWN_TIMEOUT = 10                       # seconds spiders get to close on Ctrl+C / SIGTERM
 ```
 
+### Proxy Pool, Ban Detection & Metrics
+
+```python
+# Proxy pool: every request gets a proxy, swapped at once when the connection fails
+PROXY_POOL_ENABLED = True
+PROXY_LIST = ["127.0.0.1:7890", "user:pass@10.0.0.1:8080", "socks5://10.0.0.2:1080"]
+PROXY_STRATEGY = "round_robin"              # or random / fastest
+PROXY_HEALTHCHECK_URL = "https://example.com/ping"   # proxies that keep failing are dropped
+
+# Mark the responses that show the site refused the request, and fetch them again another way
+BAN_DETECTION_ENABLED = True
+BAN_STATUS_CODES = [403, 429]
+BAN_PATTERNS = ["captcha", "verify you are human"]
+BAN_ACTION = "proxy"                        # none / retry / proxy / browser
+BAN_MAX_DIVERT = 1
+
+# Runtime metrics are always collected on crawler.metrics; this also serves them
+PROMETHEUS_ENABLED = True                   # http://127.0.0.1:8080/metrics
+```
+
 ### Response Parsing API
 
 ```python
@@ -341,11 +395,13 @@ The full documentation lives in [`doc/`](https://github.com/izetaiota/Aiofox/tre
 | [Files & Images Pipelines](https://github.com/izetaiota/Aiofox/blob/main/doc/pipelines.md) | `FilesPipeline` / `ImagesPipeline`, content-hash storage, thumbnails and size filters, `engine.download()` |
 | [Debugging Tools](https://github.com/izetaiota/Aiofox/blob/main/doc/debugging.md) | `aiofox shell`, `aiofox list`, verbose logging, offline snapshots, type checking |
 | [Playwright Browser Rendering](https://github.com/izetaiota/Aiofox/blob/main/doc/playwright.md) | Per-request HTTP / browser routing, waits, `session_id` isolation, page actions, screenshots, per-request cookies & proxies, crash recovery |
-| [Practical Examples](https://github.com/izetaiota/Aiofox/blob/main/doc/examples.md) | POST requests, proxies, built-in retry, Item model and JSONL/CSV export, custom pipelines, JS pages, auto browser routing, HTTP cache, file / image pipelines, crawl resume, Redis producers, multi-spider runs |
+| [Runtime Metrics & Prometheus](https://github.com/izetaiota/Aiofox/blob/main/doc/metrics.md) | Built-in metrics per spider and domain, `crawler.metrics`, custom metrics, the `/metrics` endpoint |
+| [Proxy Pool & Ban Detection](https://github.com/izetaiota/Aiofox/blob/main/doc/anti-block.md) | Proxy sources and strategies, swapping and health checks, ban rules and the ways out of a refused response, fingerprint settings |
+| [Practical Examples](https://github.com/izetaiota/Aiofox/blob/main/doc/examples.md) | POST requests, the proxy pool, built-in retry, Item model and JSONL/CSV export, custom pipelines, JS pages, auto browser routing, HTTP cache, file / image pipelines, crawl resume, Redis producers, multi-spider runs |
 | [API Reference](https://github.com/izetaiota/Aiofox/blob/main/doc/api-reference.md) | `Settings`, `StatsCollector`, queues, `JobDir`, media pipelines, snapshot helpers, `call_grace_instance`, `aiofox.utils` |
 | [FAQ & Troubleshooting](https://github.com/izetaiota/Aiofox/blob/main/doc/faq.md) | Redis callback rules, empty `start_urls`, `custom_settings` scope, `Settings.freeze`, resume after Ctrl+C, unencodable requests, files not downloading, performance |
 | [Migration from aioscpy](https://github.com/izetaiota/Aiofox/blob/main/doc/migrate-from-aioscpy.md) | Rename mapping, step-by-step migration, Python 3.12 changes |
-| [Testing & Contributing](https://github.com/izetaiota/Aiofox/blob/main/doc/testing-and-contributing.md) | Unit tests, coverage, profiling, type checking, PEP 621 packaging |
+| [Testing & Contributing](https://github.com/izetaiota/Aiofox/blob/main/doc/testing-and-contributing.md) | Unit tests, coverage, profiling, type checking, ruff, GitHub Actions, PEP 621 packaging, the Docker image |
 | [Roadmap](https://github.com/izetaiota/Aiofox/blob/main/ROADMAP.md) | Versioned roadmap (`v0.1.x` MVP → `v1.0.0`) & design tradeoffs |
 | [Gap Analysis & Backlog (中文)](https://github.com/izetaiota/Aiofox/blob/main/doc/gap-analysis.md) | Competitor gap analysis (Scrapy / Crawlee / scrapy-playwright / aioscpy), code-verified status, P1–P6 priorities, known defects |
 | [Changelog](https://github.com/izetaiota/Aiofox/blob/main/CHANGELOG.md) | Release history |
@@ -356,7 +412,7 @@ The full documentation lives in [`doc/`](https://github.com/izetaiota/Aiofox/tre
 python -W default -m tests.run_tests
 ```
 
-The suite runs 424 tests (about five minutes); the end-to-end crawls dominate the runtime because each waits for the engine's 5-second idle heartbeat. The browser tests skip themselves unless the optional extra and a browser binary are installed (`pip install "aiofox[playwright]" && python -m playwright install chromium`), as do the Redis tests without `fakeredis` and the image-pipeline tests without Pillow (`pip install "aiofox[dev]"` installs both).
+The suite runs 566 tests (about ten minutes); the end-to-end crawls dominate the runtime because each waits for the engine's 5-second idle heartbeat. The browser tests skip themselves unless the optional extra and a browser binary are installed (`pip install "aiofox[playwright]" && python -m playwright install chromium`), as do the Redis tests without `fakeredis` and the image-pipeline tests without Pillow (`pip install "aiofox[dev]"` installs both).
 
 Type check the package with (configuration in `pyproject.toml` under `[tool.mypy]`):
 

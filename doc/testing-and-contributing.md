@@ -12,7 +12,7 @@ cd Aiofox
 python -m venv .venv
 source .venv/Scripts/activate   # Windows Git Bash（Linux/macOS 用 .venv/bin/activate）
 pip install -e .
-pip install -e ".[dev]"         # 开发 / 测试依赖：mypy、fakeredis[lua]、Pillow、ruff、prometheus_client、httpx[socks]（见 pyproject.toml 的 [project.optional-dependencies]）
+pip install -e ".[dev]"         # 开发 / 测试依赖：mypy、fakeredis[lua]、Pillow、ruff、prometheus_client 与三个 SOCKS 库（见 pyproject.toml 的 [project.optional-dependencies]）
 ```
 
 确认环境版本：
@@ -69,10 +69,11 @@ aiofox version     # AIOFOX 0.2.0
 python -W default -m tests.run_tests
 ```
 
-端到端抓取是整套测试的主要耗时来源：每个用例都要等待引擎 5 秒心跳判定空闲。以下用例在依赖缺失时自动跳过（`pip install "aiofox[playwright]" && python -m playwright install chromium` 装齐浏览器环境；`pip install "aiofox[dev]"` 装齐 fakeredis / Pillow / mypy）：
+端到端抓取是整套测试的主要耗时来源：每个用例都要等待引擎 5 秒心跳判定空闲。以下用例在依赖缺失时自动跳过（`pip install "aiofox[playwright]" && python -m playwright install chromium` 装齐浏览器环境；`pip install "aiofox[dev]"` 装齐 fakeredis / Pillow / mypy / SOCKS 库）：
 
-- 真实浏览器用例（`test_crawl_e2e.py`、`test_middlewares_e2e.py` 与 `test_debugging.py` 中驱动真实浏览器的部分）需要 Playwright 与 chromium；
-- `test_redis_scheduler.py` 里连接 Redis 的用例（`TestRedisQueue` / `TestRedisScheduler` / `TestRedisDupeFilter`）需要 `fakeredis[lua]`（`TestRedisConfiguration` 只构造客户端，不需要）；
+- 真实浏览器用例（`test_crawl_e2e.py`、`test_middlewares_e2e.py`、`test_ban_detection.py`、`test_fingerprints.py` 与 `test_debugging.py` 中驱动真实浏览器的部分）需要 Playwright 与 chromium；
+- `test_redis_scheduler.py` 里连接 Redis 的用例（`TestRedisQueue` / `TestProducerQueue` / `TestRedisScheduler` / `TestRedisDupeFilter`）需要 `fakeredis[lua]`（`TestRedisConfiguration` 只构造客户端，不需要）；
+- `test_proxy_pool.py` 的 SOCKS 用例只跑装了对应 SOCKS 库的处理器（httpx 需要 `socksio`，requests 需要 `PySocks`，aiohttp 需要 `aiohttp-socks`），curl_cffi 用例与 `test_fingerprints.py` 的 `CURL_IMPERSONATE` 用例需要 curl_cffi；
 - `test_files_pipeline.py` 的图片管道用例（`TestImagesPipeline`，含缩略图与尺寸过滤）需要 Pillow；
 - `test_type_annotations.py` 的 `TestMypy` 需要 mypy。
 
@@ -115,6 +116,10 @@ ruff check .
 ```shell
 # 1. 单文件爬虫（默认 HttpxDownloadHandler）
 python -W default example/single_quotes.py
+
+# 1b. 登录、JSON 接口两个示例（对 quotes.toscrape.com 实跑，各导出 100 条）
+aiofox runspider example/login_quotes.py -o login_quotes.jsonl -L INFO
+aiofox runspider example/ajax_quotes.py -o ajax_quotes.jsonl -L INFO
 
 # 2. 项目模式爬虫（验证 aiofox.cfg 与 find_spec 加载）
 cd example/project_quotes

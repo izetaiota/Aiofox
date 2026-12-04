@@ -35,11 +35,13 @@ pip install -e .
 | `pip install "aiofox[aiohttp]"` | `aiohttp`, `cryptography` | `AioHttpDownloadHandler` |
 | `pip install "aiofox[requests]"` | `requests` | `RequestsDownloadHandler` |
 | `pip install "aiofox[curl_cffi]"` | `curl_cffi` | 使用浏览器 TLS 指纹模拟的 `CurlCffiDownloadHandler` |
+| `pip install "aiofox[pyhttpx]"` | `pyhttpx` | `PyHttpxDownloadHandler` |
+| `pip install "aiofox[socks]"` | `httpx[socks]`, `requests[socks]`, `aiohttp-socks` | `socks5://` / `socks5h://` 代理（httpx、requests、aiohttp 处理器；curl_cffi 处理器原生支持，见[代理池与反爬检测](./anti-block.md)） |
 | `pip install "aiofox[rabbitmq]"` | `pika` | 使用 RabbitMQ 队列模块 |
 | `pip install "aiofox[playwright]"` | `playwright` | 渲染 JS 页面的浏览器下载后端（装完还需执行 `playwright install chromium` 下载浏览器内核，见 [Playwright 浏览器渲染](./playwright.md)） |
 | `pip install "aiofox[images]"` | `Pillow>=10` | `ImagesPipeline` 的缩略图生成与尺寸过滤（见 [文件与图片管道](./pipelines.md)） |
-| `pip install "aiofox[dev]"` | `mypy>=2.4`, `fakeredis[lua]>=2.24`, `Pillow>=10` | 开发环境：类型检查与测试（见 [调试工具 §5](./debugging.md)） |
-| `pip install "aiofox[all]"` | `cryptography`, `httpx[http2]>=0.23.0`, `curl_cffi`, `pika` | 安装全部 HTTP 后端与消息队列依赖（不含 `playwright`，浏览器内核体积较大，按需单独安装） |
+| `pip install "aiofox[dev]"` | `mypy>=2.4`, `ruff`, `fakeredis[lua]>=2.24`, `Pillow>=10`, `prometheus_client`, `httpx[socks]`, `requests[socks]`, `aiohttp-socks` | 开发环境：静态检查、类型检查与测试（见 [测试、调试与开发贡献指南](./testing-and-contributing.md)） |
+| `pip install "aiofox[all]"` | `cryptography`, `httpx[http2]>=0.23.0`, `curl_cffi`, `pika` | 安装全部 HTTP 后端与消息队列依赖（不含 `playwright`、`pyhttpx`、`socks`，按需单独安装） |
 
 ### 1.3 验证安装
 
@@ -377,6 +379,10 @@ req = Request(**kwargs)
 | `example/single_quotes.py` | 单文件爬虫完整示例：展示 `anti_header` 请求头、分页跟进与 Spider 级钩子 |
 | `example/hybrid_quotes.py` | HTTP 与浏览器混合抓取：列表页走 HTTP、详情页走 Playwright 渲染，带会话隔离与 JSONL 导出（见 [Playwright 浏览器渲染](./playwright.md)） |
 | `example/auto_routing_quotes.py` | 自动路由到浏览器：`AUTO_BROWSER_MISSING_SELECTORS` 把需要 JS 的页面自动送进 Playwright 渲染并保存整页截图（见 [内置中间件与缓存](./middlewares.md)） |
+| `example/login_quotes.py` | 登录：取出表单里的 CSRF 令牌，用 `FormRequest` 提交，带着会话 Cookie 抓取（`COOKIES_ENABLED`，见[实战场景示例手册 §14](./examples.md)） |
+| `example/ajax_quotes.py` | JSON 接口：读 `/api/quotes`，翻页信息来自返回的 JSON（见[实战场景示例手册 §15](./examples.md)） |
+| `example/proxy_pool_quotes.py` | 代理池：每个请求经池里的代理发出，被站点拒绝的页面换代理重抓（见[代理池与反爬检测](./anti-block.md)） |
+| `example/redis_workers/` | 多进程共享 Redis 队列：`quotes_worker.py` 每个 worker 进程跑一份，`feeder.py` 从外部投递种子请求（见[实战场景示例手册 §16](./examples.md)） |
 | `example/project_quotes/` | 标准项目模式完整示例（含 `aiofox.cfg`、`settings.py`、`spiders/quotes.py`、`start.py`） |
 | `cegex/baidu.py` | 切换 `RequestsDownloadHandler` 与 `TLS_CIPHERS` 的演示脚本 |
 | `cegex/httpbin.py` | 异步解析 JSON（`await response.json`）与并发控制示例 |

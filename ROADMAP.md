@@ -99,23 +99,25 @@ Already shipped in the current codebase:
 
 **Goal:** Align with mainstream production scraping expectations while keeping the core lean.
 
+> **Status (2026-12-04):** the ticked items below are `v0.3.0`, together with connection reuse in the HTTP handlers (`DOWNLOAD_KEEP_ALIVE`, `DOWNLOAD_TLS_VERIFY`) that came out of it; the unticked ones stay open for `v1.0.0`. What shipped is listed in the [Changelog](./CHANGELOG.md); the guides are [doc/anti-block.md](./doc/anti-block.md) and [doc/metrics.md](./doc/metrics.md).
+
 ### Anti-Crawling & Proxy Pool
-- [ ] Proxy pool (`http` / `https` / `socks5`) with health checks, auto-eviction of dead proxies, and rotation (`doc/anti-block.md`)
-- [ ] Extended fingerprint configuration integration (TLS, WebGL) — configuration integration only, **no built-in captcha bypass**
-- [ ] Anti-crawl detection markers (detect captcha / ban signals and expose diversion hooks for user-defined handling)
+- [x] Proxy pool (`http` / `socks5` / `socks5h`; `https` proxies depend on the HTTP library) with health checks, auto-eviction of dead proxies, and rotation (`PROXY_POOL_ENABLED`)
+- [x] Extended fingerprint configuration integration: the browser `curl_cffi` imitates (`CURL_IMPERSONATE`), scripts run in every browser context (`PLAYWRIGHT_INIT_SCRIPTS`) — configuration integration only, **no built-in captcha bypass**
+- [x] Anti-crawl detection markers (status codes, body patterns, CSS selectors, a spider hook) and the ways out of a refused response: later, through another proxy, in the browser, or whatever the spider's `handle_ban` returns (`BAN_DETECTION_ENABLED`)
 
 ### Observability
-- [ ] Structured runtime metrics: success/failure rates, per-domain latency, active concurrency
-- [ ] Optional Prometheus metrics exporter & CLI progress stats
+- [x] Structured runtime metrics: attempts, responses, failures, per-domain latency, Item outcomes, downloader gauges
+- [x] Optional Prometheus metrics exporter (`PROMETHEUS_ENABLED`) & CLI progress stats (`LogStats` with the failed-request count)
 - [ ] Optional lightweight Web UI monitor (delivered as an independent plugin / extra)
 
 ### Distributed Crawling
 - [ ] Multi-node task sharding and status synchronization built on minimal `BaseQueue` / `BaseDupeFilter` abstractions
 
 ### Community & Deployment
-- [ ] Expanded scenario examples: login flows, pagination, AJAX APIs, proxy pools, distributed setups
-- [ ] GitHub Issue & PR templates, CI workflows (pytest/unittest, lint, build checks)
-- [ ] Official Dockerfile and deployment examples
+- [x] Expanded scenario examples: login flows, pagination, AJAX APIs, proxy pools, distributed setups (`example/login_quotes.py`, `example/ajax_quotes.py`, `example/proxy_pool_quotes.py`, `example/redis_workers/`)
+- [x] GitHub Issue & PR templates, CI workflows (unittest, lint, build checks)
+- [x] Official Dockerfile and deployment examples (`Dockerfile`, `deploy/docker-compose.yml`)
 
 ### Extra Features
 - [ ] Pluggable cache backends (local disk / Redis)

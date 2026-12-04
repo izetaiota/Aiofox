@@ -124,7 +124,7 @@ Scrapy 的 Item / ItemLoader、校验、清洗、多条 Pipeline 链（入库、
 | Cloudflare / 人机验证识别 | ✅ 检测与分流已实现（v0.3.x）：`BanDetectionMiddleware`（`BAN_DETECTION_ENABLED`，权重 810）按状态码（`BAN_STATUS_CODES`）、正文正则（`BAN_PATTERNS`）、CSS 选择器（`BAN_SELECTORS`）与爬虫钩子 `is_banned` 判断，响应带 `ban_reason` 与 `banned` 标志；`BAN_ACTION` 为 `retry` / `proxy` / `browser` 时换一种方式重新请求，钩子 `handle_ban` 可自定义。不内置验证码破解。文档 [代理池与反爬检测](./anti-block.md)。基线 `a367b42`：❌ 无 | 验证码破解（不做） |
 | 错误分类：封禁、验证码、网络波动、页面结构变更 | 🟡 封禁 / 验证码页面由反爬检测标记（`response.ban_reason`，v0.3.x）；网络波动为 `TimeoutError` / `ConnectionError`（内置重试）；页面结构变更没有分类 | 页面结构变更分类 |
 | 监控指标：成功率、失败率、每个域名耗时、代理错误统计 | 🟢 按爬虫和域名的指标已实现（v0.3.x）：`MetricsMiddleware`（权重 845）记录尝试、响应（按状态码）、失败（按异常）、耗时直方图与 Item 去向，下载器的在途 / 排队 / 传输中 / 并发上限为 gauge；`crawler.metrics` 可读、可加自定义指标；`PrometheusExporter`（`PROMETHEUS_ENABLED`）提供 `/metrics` 端点。`LogStats` + 内存 Stats 另有总数与按域名的汇总。文档 [运行指标与 Prometheus](./metrics.md)。代理错误统计随代理池（见上）。基线 `a367b42`：🟡 只有总数，没有按域名的统计 | — |
-| 会话保持 | 🟡 部分实现（v0.3.x）：浏览器侧 `session_id` 独立上下文已实现；HTTP 侧默认复用连接（`DOWNLOAD_KEEP_ALIVE`，Cookie 不跨请求保留，`CookiesMiddleware` 负责跨请求携带），但没有会话池，也不支持代理 / 指纹与会话的绑定。基线 `a367b42`：❌ 无会话池；httpx 后端每请求新建客户端（无连接复用），aiohttp 后端开启 `REQUESTS_SESSION_STATS` 后全局共享一个会话 | HTTP 会话隔离池：独立 Cookie、指纹、代理绑定；浏览器会话持久化（`storage_state`） |
+| 会话保持 | 🟡 部分实现（v0.3.x）：浏览器侧 `session_id` 独立上下文已实现；HTTP 侧默认复用连接（`DOWNLOAD_KEEP_ALIVE`，Cookie 不跨请求保留，`CookiesMiddleware` 负责跨请求携带，v0.3.x 起重定向途中设置的 Cookie 也记得住），但没有会话池，也不支持代理 / 指纹与会话的绑定。基线 `a367b42`：❌ 无会话池；httpx 后端每请求新建客户端（无连接复用），aiohttp 后端开启 `REQUESTS_SESSION_STATS` 后全局共享一个会话 | HTTP 会话隔离池：独立 Cookie、指纹、代理绑定；浏览器会话持久化（`storage_state`） |
 
 ---
 
@@ -136,12 +136,12 @@ Scrapy 的 Item / ItemLoader、校验、清洗、多条 Pipeline 链（入库、
 |---|---|---|
 | CLI 基础命令 | ✅ `startproject`、`genspider`、`onespider`、`crawl`、`runspider`、`version`；`v0.1.x` 新增 `new`、`run`；`v0.2.x` 新增 `shell`、`list` | — |
 | 交互调试 | 🟡 部分实现（v0.2.x）：`aiofox shell`（`fetch` / `view` / `await_`、`--snapshot` / `-c` / 标准输入 / `--spider`，下载走真实引擎与中间件）与 `aiofox list` 已实现（`aiofox/commands/shell.py`、`aiofox/commands/list.py`，文档 [调试工具](./debugging.md)）；`parse`、`fetch`、`bench` 命令仍无 | `parse`、`fetch`、`bench` |
-| 完整文档 | ✅ `doc/` 下 17 篇（快速开始、架构、配置参考、组件、示例、FAQ、API、迁移、测试贡献、中英文索引、Playwright、续爬与 Redis、内置中间件与缓存、文件与图片管道、调试工具、差距分析）+ `CHANGELOG.md`；`v0.2.x` 新增 `doc/persistence.md`、`doc/middlewares.md`、`doc/pipelines.md`、`doc/debugging.md` | 反爬专题文档（随功能落地） |
-| 示例 | 🟡 `doc/examples.md` 13 个场景（`v0.2.x` 新增自动路由、HTTP 缓存、文件 / 图片管道、断点续爬四节）+ `example/` 三个示例；缺登录态、代理池场景；`v0.1.x` 新增 `example/hybrid_quotes.py`（静态 HTTP + JS 渲染混合），`v0.2.x` 新增 `example/auto_routing_quotes.py`（自动路由 + 截图） | 登录态、代理池、分布式示例 |
+| 完整文档 | ✅ `doc/` 下 19 篇（快速开始、架构、配置参考、组件、示例、FAQ、API、迁移、测试贡献、中英文索引、Playwright、续爬与 Redis、内置中间件与缓存、文件与图片管道、调试工具、差距分析、运行指标与 Prometheus、代理池与反爬检测）+ `CHANGELOG.md`；`v0.2.x` 新增 `doc/persistence.md`、`doc/middlewares.md`、`doc/pipelines.md`、`doc/debugging.md`，`v0.3.x` 新增 `doc/metrics.md`、`doc/anti-block.md` | — |
+| 示例 | ✅ `doc/examples.md` 16 个场景（`v0.2.x` 新增自动路由、HTTP 缓存、文件 / 图片管道、断点续爬四节，`v0.3.x` 新增登录、JSON 接口、Redis 多进程三节，代理一节改为内置代理池）+ `example/` 七个示例：`v0.1.x` 的 `hybrid_quotes.py`（静态 HTTP + JS 渲染混合），`v0.2.x` 的 `auto_routing_quotes.py`（自动路由 + 截图），`v0.3.x` 的 `login_quotes.py`（CSRF 登录）、`ajax_quotes.py`（JSON 接口翻页）、`proxy_pool_quotes.py`（代理池 + 反爬检测）与 `redis_workers/`（多进程共享 Redis 队列 + 外部投递）。基线 `a367b42`：🟡 三个示例，缺登录态、代理池、分布式场景 | — |
 | 日志分级 | ✅ loguru 分级、级别图标、文件轮转（`LOG_FILE`） | — |
 | 请求 / 响应快照、错误栈 | ✅ 已实现（v0.2.x）：`SnapshotMiddleware`（`SNAPSHOT_DIR`，每个响应连同请求存一个 pickle，`meta["dont_snapshot"]` 排除），`aiofox shell --snapshot` 离线回放，`load_snapshot()` 可在代码里打开。文档 [调试工具](./debugging.md)。基线 `a367b42`：🟡 异常有 traceback 日志；没有请求 / 响应快照 | — |
 | 监控 | 🟢 Prometheus 指标已实现（v0.3.x，`PROMETHEUS_ENABLED`，文本格式自带渲染、无运行时依赖）；`LogStats` 周期日志带失败数与已用时间；没有 Web UI | Web UI（可选） |
-| 测试与 CI | 🟡 25 个测试模块共 424 个用例（`python -W default -m tests.run_tests`，含本地 HTTP 服务端到端、真实浏览器、fakeredis 上的 Redis 与类型注解 / mypy 测试；依赖缺失时相应用例自动跳过）；没有 CI 配置（仓库无 `.github/`） | None |
+| 测试与 CI | ✅ 30 个测试模块共 566 个用例（`python -W default -m tests.run_tests`，含本地 HTTP 服务端到端、真实浏览器、fakeredis 上的 Redis、连接复用 / 代理池 / 反爬检测与类型注解 / mypy 测试；依赖缺失时相应用例自动跳过）；GitHub Actions（`.github/workflows/ci.yml`）：`lint`（`ruff check` + `compileall` + `mypy`）、`test`（Ubuntu 上 Python 3.12 / 3.13 各跑一遍全量，装好 chromium）、`build`（`python -m build` + `twine check`），失败时保留测试日志 | — |
 
 ---
 
@@ -152,10 +152,10 @@ Scrapy 的 Item / ItemLoader、校验、清洗、多条 Pipeline 链（入库、
 | 标准打包 | ✅ PEP 621 `pyproject.toml`，`requires-python >= 3.12` | — |
 | 版本号、changelog、semver | ✅ `aiofox/VERSION` + `CHANGELOG.md`（Keep a Changelog + Semantic Versioning） | 持续维护 |
 | 类型注解 | ✅ 已实现（v0.2.x）：全包类型注解并随包发布 `py.typed`，`pyproject.toml` 配置 `[tool.mypy]`（仓库根目录 `python -m mypy`，0 错误），`tests/test_type_annotations.py` 守住注解完整。基线 `a367b42`：🟡 约 7% 的函数带返回类型注解（522 个中 38 个） | — |
-| 社区流程 | ❌ 没有 issue 模板、PR 模板、`CONTRIBUTING.md`（已有 `doc/testing-and-contributing.md` 作为贡献指南） | issue 模板、PR 模板、贡献指南 |
-| 兼容性 | ✅ 声明 Python 3.12 / 3.13，Windows / macOS / Linux；❌ 没有 Dockerfile | Docker 一键运行 |
+| 社区流程 | 🟡 issue 模板与 PR 模板已有（`v0.3.x`，`.github/ISSUE_TEMPLATE`、`.github/pull_request_template.md`）；`CONTRIBUTING.md` 仍无，贡献指南在 `doc/testing-and-contributing.md` | 英文贡献指南（`CONTRIBUTING.md`） |
+| 兼容性 | ✅ 声明 Python 3.12 / 3.13，Windows / macOS / Linux；`Dockerfile` 已有（`v0.3.x`：`python:3.12-slim` 上的 `http` 与带 Playwright + Chromium 的 `browser` 两个 target）与 `deploy/docker-compose.yml`（Redis + 共享队列的 worker） | — |
 | 依赖锁定 | 🟡 `playwright` extra 未锁版本；浏览器内核需手动执行 `playwright install chromium`，没有自动安装流程 | None |
-| 工具链配置 | 🟡 `[tool.mypy]` 已配置（v0.2.x）；pytest / ruff 仍无 | pytest / ruff 配置、统一 lint |
+| 工具链配置 | ✅ `[tool.mypy]`（v0.2.x）与 `[tool.ruff]`（v0.3.x，最小规则集 `E9` + `F`）已配置；测试用标准库 `unittest`（`python -m tests.run_tests`） | — |
 
 ---
 
@@ -175,7 +175,7 @@ Scrapy 的 Item / ItemLoader、校验、清洗、多条 Pipeline 链（入库、
 | P2 | 持久队列 + 断点续爬、基础去重 | request fingerprint + seen 集合（内存 / Redis）；job 持久化、暂停恢复 | 1.1 | 已完成（`v0.2.x`）：优雅退出、`JOBDIR` 续爬、Redis 队列确认与在途回收、`RedisDupeFilter`（`MemoryDupeFilter` 为 `v0.1.x`） |
 | P3 | 标准中间件、重试、限速 | 内置 RetryMiddleware（错误分类、最大次数、指数退避、`Retry-After`）；DefaultHeaders / UA / Cookies / Redirect 中间件；按域名 slot；修复自适应并发 | 1.2、4 | 已完成（`v0.2.x`）：DefaultHeaders / UA / Cookies / Redirect / HttpCache 中间件（重试、按域名 Slot、自适应并发修复为 `v0.1.x`） |
 | P4 | Item 与 Pipeline 导出 | Item / 校验；Feed Exporter（打通已声明的 `-o` / `-O` / `-t`）；文件 / 图片 Pipeline | 3 | `Item` / 校验、Feed Exporter 已完成（`-o` / `-O` / `-t` 已打通）；文件 / 图片 Pipeline 已完成（`v0.2.x`）；MongoDB / MySQL 管道未做 |
-| P5 | 文档、示例、CLI、调试 shell | `aiofox shell` / `list`；分场景示例；CI；issue / PR 模板 | 6、7 | `aiofox new` / `run`、`doc/playwright.md` 与混合示例（`v0.1.x`），`shell` / `list`、调试与专题文档、自动路由示例（`v0.2.x`）已完成；CI、issue / PR 模板未做 |
+| P5 | 文档、示例、CLI、调试 shell | `aiofox shell` / `list`；分场景示例；CI；issue / PR 模板 | 6、7 | 已完成：`aiofox new` / `run`、`doc/playwright.md` 与混合示例（`v0.1.x`），`shell` / `list`、调试与专题文档、自动路由示例（`v0.2.x`），CI、issue / PR 模板、登录 / JSON 接口 / 代理池 / Redis 多进程示例（`v0.3.x`） |
 | P6 | 代理健康、指纹、监控指标 | 代理池 + 健康检测 + 轮换策略；UA / TLS 指纹联动；Prometheus 指标 | 5 | 已完成（`v0.3.x`）：代理池 + 健康检测、Prometheus 指标、反爬检测标记与分流、`CURL_IMPERSONATE` 与初始化脚本；UA / TLS 指纹联动未做 |
 
 ### 9.1 进度跟踪
@@ -184,7 +184,7 @@ Scrapy 的 Item / ItemLoader、校验、清洗、多条 Pipeline 链（入库、
 - [x] **P2** 持久队列 + 断点续爬、基础去重 — 已完成（优雅退出、`JOBDIR` 续爬、Redis 队列确认与在途回收、`RedisDupeFilter`，`v0.2.x`）
 - [x] **P3** 标准中间件、重试、限速 — 已完成（重试、按域名 Slot、自适应并发修复为 `v0.1.x`；DefaultHeaders / UA / Cookies / Redirect / HttpCache 为 `v0.2.x`）
 - [x] **P4** Item 与 Pipeline 导出 — 已完成（Item / 校验 / Feed Exporter 为 `v0.1.x`；文件 / 图片 Pipeline 为 `v0.2.x`）
-- [ ] **P5** 文档、示例、CLI、调试 shell — `shell` / `list`、调试与专题文档、自动路由示例已完成（`v0.2.x`）；CI、issue / PR 模板未做
+- [x] **P5** 文档、示例、CLI、调试 shell — 已完成（`shell` / `list`、调试与专题文档、自动路由示例为 `v0.2.x`；CI、issue / PR 模板、登录 / JSON 接口 / 代理池 / Redis 多进程示例为 `v0.3.x`）
 - [ ] **P6** 代理健康、指纹、监控指标 — 代理池（含健康检测）、运行指标与 Prometheus 导出、反爬检测标记与分流、`CURL_IMPERSONATE` / `PLAYWRIGHT_INIT_SCRIPTS` 已完成（`v0.3.x`）；UA / TLS 指纹联动未做
 
 ---

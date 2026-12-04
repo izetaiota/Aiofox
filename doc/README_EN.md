@@ -16,9 +16,10 @@ Aiofox is derived from [ihandmine/aioscpy](https://github.com/ihandmine/aioscpy)
 
 - **Python 3.12+ Asyncio Engine**: Powered by `asyncio` + `anyio`, with batched scheduling (`task_beat`), periodic garbage collection (`heart_beat`), and downloader/scraper backpressure protection.
 - **Scrapy-like Developer Experience**: `Spider`, `Request` / `FormRequest` / `JsonRequest`, `TextResponse` (CSS / XPath / `follow` / `follow_all` / `await response.json`), Downloader Middlewares, Item Pipelines, Extensions, and 14 Signals.
-- **Multiple HTTP Backends**: Built-in `httpx` (default, compatible with `httpx >= 0.28`), `aiohttp` (`>= 3.10`), `requests`, `curl_cffi`, and `pyhttpx` handlers with per-request proxy and TLS cipher/impersonation options.
+- **Multiple HTTP Backends**: Built-in `httpx` (default, compatible with `httpx >= 0.28`), `aiohttp` (`>= 3.10`), `requests`, `curl_cffi`, and `pyhttpx` handlers with per-request proxy (`http` / `socks5` / `socks5h`) and TLS cipher/impersonation options; the first four keep their connections open between requests.
 - **Distributed Crawling**: Built-in `RedisScheduler` backed by `redis.asyncio` ZSET priority queues with per-worker heartbeats, request acknowledgements and in-flight recovery, `RedisDupeFilter` sharing fingerprints across workers, plus standalone synchronous Redis and RabbitMQ queue utilities.
 - **Adaptive Concurrency**: Built-in `AdaptiveConcurrencyMiddleware` adjusting concurrency dynamically based on response latency.
+- **Proxy Pool & Ban Detection**: Opt-in `ProxyPoolMiddleware` (proxies from a list, a file or an API, swapped at once when a connection fails, paused when they keep failing, health-checked) and `BanDetectionMiddleware` (marks the responses that show the site refused the request and fetches them again later, through another proxy or in the browser).
 - **Hybrid HTTP + Playwright Rendering**: Requests flagged with `meta["playwright"] = True` are rendered by a pooled browser (optional extra) with `session_id` context isolation, resource blocking, wait strategies and automatic browser restart; every other request keeps going through the HTTP downloader. Declarative page actions (click / fill / press / scroll / wait), screenshots, per-request `playwright_cookies` / `playwright_proxy` and context fingerprint settings (`PLAYWRIGHT_USER_AGENT`, `PLAYWRIGHT_VIEWPORT`, `PLAYWRIGHT_LOCALE`, `PLAYWRIGHT_TIMEZONE_ID`) are supported.
 - **Built-in Reliability**: Per-domain concurrency slots, `RetryMiddleware` (exponential backoff, honours `Retry-After`) and `MemoryDupeFilter` request deduplication.
 - **Crawl Resume & Graceful Shutdown**: `Ctrl+C` / `SIGTERM` close the open spiders normally (in-flight requests go back to the scheduler, `finish_reason` is `shutdown`); with `JOBDIR` set, the queue, the in-flight requests and the seen fingerprints survive an interruption.
@@ -27,11 +28,13 @@ Aiofox is derived from [ihandmine/aioscpy](https://github.com/ihandmine/aioscpy)
 - **Media Pipelines & `engine.download()`**: `FilesPipeline` / `ImagesPipeline` store the files and images an item lists by content hash (SHA-1), with thumbnails and size filters for images (Pillow); `await crawler.engine.download(request, spider)` bypasses the scheduler but keeps every downloader middleware.
 - **Debugging CLI & Type Annotations**: `aiofox shell` interactive console (`fetch` / `view` / `--snapshot`) and `aiofox list`; the whole package is type-annotated and ships `py.typed`, checked with mypy (`pip install "aiofox[dev]"` then `python -m mypy`).
 - **Lightweight Dependency Injection**: Automatic `self.di` and `loguru` logger injection with console Unicode icon auto-detection (`LOG_ICON` / `LOG_FILE_ICON`).
+- **Runtime Metrics**: `MetricsMiddleware` counts attempts, responses, failures and latency per spider and domain on `crawler.metrics`; `PROMETHEUS_ENABLED` serves them at `/metrics`.
+- **CI & Docker**: GitHub Actions (ruff, mypy, the test suite on Python 3.12 / 3.13, the package build) and a `Dockerfile` with an HTTP-only and a browser target.
 
 ### Planned Roadmap
 
 - MongoDB / MySQL sample pipelines.
-- Optional anti-block toolkit (proxy pool with health checks, isolated session pool, smart exponential retry).
+- Optional Web UI monitor plugin, distributed sharding, pluggable cache backends.
 
 ---
 
@@ -53,10 +56,12 @@ Optional extras:
 ```shell
 pip install "aiofox[httpx]"        # HTTP/2 support for httpx
 pip install "aiofox[curl_cffi]"    # Browser TLS impersonation via curl_cffi
+pip install "aiofox[pyhttpx]"      # The pyhttpx handler
+pip install "aiofox[socks]"        # socks5:// proxies with the httpx, requests and aiohttp handlers
 pip install "aiofox[rabbitmq]"     # RabbitMQ queue support (pika)
 pip install "aiofox[playwright]"   # JS page rendering; afterwards run: playwright install chromium
 pip install "aiofox[images]"       # Image pipelines: thumbnails and size filters (Pillow)
-pip install "aiofox[dev]"          # Type checking and test dependencies (mypy, fakeredis, Pillow)
+pip install "aiofox[dev]"          # Linting, type checking and test dependencies (ruff, mypy, fakeredis, Pillow)
 pip install "aiofox[all]"          # All optional HTTP & queue dependencies
 ```
 
@@ -124,7 +129,7 @@ from aiofox.http import Request
         yield Request(self.start_urls[0], meta={"playwright": True})
 ```
 
-See [Playwright Browser Rendering (中文)](./playwright.md) and the runnable examples `example/hybrid_quotes.py` and `example/auto_routing_quotes.py` (the latter sends pages to the browser only when the response shows they needed it).
+See [Playwright Browser Rendering (中文)](./playwright.md) and the runnable examples `example/hybrid_quotes.py` and `example/auto_routing_quotes.py` (the latter sends pages to the browser only when the response shows they needed it). `example/login_quotes.py` logs in through a CSRF-protected form, `example/ajax_quotes.py` reads the JSON API behind a site, `example/proxy_pool_quotes.py` goes through a proxy pool, and `example/redis_workers/` is a crawl shared by several processes through a Redis queue.
 
 Run tests and the type checker:
 
@@ -147,6 +152,8 @@ python -m mypy    # needs pip install "aiofox[dev]"; config in pyproject.toml [t
 - [Files & Images Pipelines（文件与图片管道）](./pipelines.md)
 - [Debugging Tools（调试工具）](./debugging.md)
 - [Playwright Browser Rendering](./playwright.md)
+- [Runtime Metrics & Prometheus（运行指标与 Prometheus）](./metrics.md)
+- [Proxy Pool & Ban Detection（代理池与反爬检测）](./anti-block.md)
 - [Practical Examples](./examples.md)
 - [API & Utilities Reference](./api-reference.md)
 - [FAQ & Troubleshooting](./faq.md)

@@ -116,6 +116,8 @@ USER_AGENT = "aiofox/0.2"
 - `meta["dont_merge_cookies"] = True`：这个请求设置的 Cookie 不并入罐（一次性请求）。
 - `Request(url, cookies={"a": "1"})` 的 Cookie 会随请求发出。
 - `COOKIES_DEBUG = True` 时，每次发送与接收 Cookie 都打 DEBUG 日志。
+- **重定向途中的 Cookie 也记得住**：登录这类「提交表单后被 302 带走」的流程，会话 Cookie 就设在那个 302 上。无论重定向由 HTTP 库自己跟随（默认）还是由 `RedirectMiddleware` 跟随，途中的每个响应都按各自的地址读进 Cookie 罐，跳到别的主机时设的 Cookie 留在那个主机上。
+- **请求里手写的 `Cookie` 头**：原样发出，再补上 Cookie 罐里适用于这个请求的 Cookie（同名以手写的为准）。重定向或重试产生的新请求会继承这个头，中间件记着自己写了什么：其中手写的部分继续保留，站点后来新设的值优先于旧值。
 - 浏览器请求由 Playwright 的上下文自己管理 Cookie，不经过这个中间件；给浏览器请求带 Cookie 用 `meta["playwright_cookies"]`，见 [Playwright 浏览器渲染](./playwright.md)。
 
 ---

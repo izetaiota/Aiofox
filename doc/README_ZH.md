@@ -23,11 +23,11 @@
 | [Playwright 浏览器渲染](./playwright.md) | 按请求切换 HTTP / 浏览器、安装、等待页面渲染、页面动作与截图、按请求的 Cookie 与代理、上下文指纹设置、`session_id` 会话隔离、资源拦截、并发与崩溃恢复、当前限制与排错 |
 | [运行指标与 Prometheus](./metrics.md) | 内置指标（按爬虫和域名的尝试 / 响应 / 失败 / 耗时、Item 去向、下载器 gauge）、`crawler.metrics` 读取与自定义指标、统计汇总、`/metrics` 端点与相关设置 |
 | [代理池与反爬检测](./anti-block.md) | 内置代理池中间件：三种来源与定时刷新、轮换策略、连接失败立即换代理、暂停与健康检查、池子耗尽时的两种选择、各处理器对 http / SOCKS 代理的支持与统计；内置反爬检测中间件：状态码 / 正则 / 选择器 / 爬虫钩子四种判断、响应标记、等一会儿 / 换代理 / 改走浏览器三种重新请求方式与次数上限；curl_cffi 与 Playwright 的指纹配置 |
-| [实战场景示例手册](./examples.md) | 表单/JSON POST、代理池、内置重试配置与自定义重试中间件、`Item` 模型与 JSONL/CSV 导出、自定义 Pipeline、Redis 分布式外部投递、多 Spider 编排、`curl_cffi` TLS 指纹、cURL 导入与 Node.js JS 签名、JS 渲染页面抓取 |
+| [实战场景示例手册](./examples.md) | 表单/JSON POST、登录（CSRF 令牌）、JSON 接口翻页、代理池、内置重试配置与自定义重试中间件、`Item` 模型与 JSONL/CSV 导出、自定义 Pipeline、Redis 分布式采集与外部投递（多进程共享队列示例）、多 Spider 编排、`curl_cffi` TLS 指纹、cURL 导入与 Node.js JS 签名、JS 渲染页面抓取 |
 | [核心类与工具集 API 参考](./api-reference.md) | `Settings` 类型安全读取、`StatsCollector`、队列工厂与序列化转换、`call_grace_instance` 依赖注入、`aiofox.utils.tools` 与 `othtypes` 工具集 |
 | [高频问题与源码级踩坑指南（FAQ）](./faq.md) | Redis 回调序列化限制、POST Body 恢复规则、空 `start_urls` 校验、`custom_settings` 生效范围、`Settings.freeze`、`-o` 导出格式与追加规则、重复请求被去重丢弃、自动重试开关、按域名并发、CLI 日志选项、Playwright 安装、`SPIDER_IDLE`、Windows 图标兼容与性能排障 |
 | [从 aioscpy 迁移与 Python 3.12 升级指南](./migrate-from-aioscpy.md) | `aioscpy` → `aiofox` 全量命名对照、分步迁移清单、Python 3.12 与现代依赖（`httpx`/`aiohttp`/`redis`）变更说明及排错表 |
-| [测试、调试与开发贡献指南](./testing-and-contributing.md) | `.venv` 开发环境、424 个单元与端到端测试（真实浏览器 / fakeredis / Pillow / mypy 缺失时相应测试自动跳过）、`python -m mypy` 类型检查、`ruff` 静态检查、GitHub Actions 持续集成、语法与端到端冒烟验证、`--profile` 剖析、PEP 621 打包发布、Docker 镜像与贡献规范 |
+| [测试、调试与开发贡献指南](./testing-and-contributing.md) | `.venv` 开发环境、566 个单元与端到端测试（真实浏览器 / fakeredis / Pillow / mypy 缺失时相应测试自动跳过）、`python -m mypy` 类型检查、`ruff` 静态检查、GitHub Actions 持续集成、语法与端到端冒烟验证、`--profile` 剖析、PEP 621 打包发布、Docker 镜像与贡献规范 |
 | [版本路线图（ROADMAP）](../ROADMAP.md) | `v0.1.0` 至 `v0.2.x` 的已完成内容与 `v0.3.x` → `v1.0.0` 迭代规划、设计取舍与待议事项 |
 | [差距分析与优化路线](./gap-analysis.md) | 对照 Scrapy / Crawlee / scrapy-playwright / aioscpy 的逐层差距分析、经源码核实的「Aiofox 现状」、P1–P6 补齐顺序、与 ROADMAP 的对应关系及现有缺陷清单 |
 | [版本变更日志（CHANGELOG）](../CHANGELOG.md) | 各版本新增、变更与修复记录 |
@@ -40,15 +40,17 @@ Aiofox 衍生自 [ihandmine/aioscpy](https://github.com/ihandmine/aioscpy)，保
 
 - **全异步引擎**：基于 `asyncio` + `anyio`，配合 `task_beat` 批量调度与 `heart_beat` 周期垃圾回收
 - **Scrapy 风格开发体验**：提供 `Spider`、`Request`/`FormRequest`/`JsonRequest`、`TextResponse`（CSS / XPath / `follow` / `follow_all`）、Middleware、Pipeline、Extension 与 Signal 完整生态
-- **多 HTTP 下载后端**：原生内置 `httpx`（默认）、`aiohttp`、`requests`、`curl_cffi`、`pyhttpx` 五种下载器，支持代理与 TLS 指纹切换
+- **多 HTTP 下载后端**：原生内置 `httpx`（默认）、`aiohttp`、`requests`、`curl_cffi`、`pyhttpx` 五种下载器，支持 http / socks5 代理与 TLS 指纹切换；前四个在请求之间复用连接，默认校验 HTTPS 证书
 - **开箱即用的分布式能力**：内置基于 `redis.asyncio` 的异步优先级队列调度器（`RedisScheduler`，带 worker 心跳、请求确认与在途回收）及同步生产者队列，`RedisDupeFilter` 跨进程共享指纹
 - **自适应并发与背压保护**：内置 `AdaptiveConcurrencyMiddleware` 与下载/解析双侧背压机制，下载并发按域名分 Slot 隔离
 - **内置重试与去重**：`RetryMiddleware` 指数退避重试并遵循 `Retry-After`，`MemoryDupeFilter` 在调度前过滤重复请求
+- **代理池与反爬检测**：`ProxyPoolMiddleware` 给每个请求分配代理（列表 / 文件 / 接口三种来源），连接出错立即换，连续失败暂停并做健康检查；`BanDetectionMiddleware` 按状态码、正文正则、CSS 选择器或爬虫钩子认出被站点拒绝的响应，打上标记并等一会儿 / 换代理 / 改走浏览器重新请求
+- **运行指标与 Prometheus**：`MetricsMiddleware` 按爬虫和域名记录尝试、响应、失败、耗时与 Item 去向，挂在 `crawler.metrics` 上可读可扩展；`PROMETHEUS_ENABLED` 一键提供 `/metrics` 端点，不引入运行时依赖
 - **断点续爬与优雅退出**：`Ctrl+C` / `SIGTERM` 走正常关闭流程（在途请求放回调度器，`finish_reason` 为 `shutdown`）；设置 `JOBDIR` 后队列、在途请求与去重指纹落盘，中断后可从断点继续
 - **内置中间件与 HTTP 缓存**：全部登记在 `DOWNLOADER_MIDDLEWARES_BASE`、按设置开启——自动路由到浏览器、默认请求头 / UA（列表值按域名随机选取并保持）、重定向（跨主机去凭证）、Cookie、HTTP 错误状态码过滤、磁盘 HTTP 缓存
 - **HTTP / 浏览器混合采集**：带 `meta["playwright"] = True` 的请求交给 Playwright 浏览器池（会话隔离、资源拦截、崩溃自动重启），其余请求照常走 HTTP；支持声明式页面动作（点击 / 填表 / 滚动 / 等待）、截图、按请求的 Cookie 与代理、上下文指纹设置
 - **Item 模型与数据导出**：声明式 `Item` / `Field` 自动校验，`-o` / `-O` / `-t` 一键导出 JSON Lines / CSV；`FilesPipeline` / `ImagesPipeline` 按内容哈希下载文件与图片（缩略图、尺寸过滤），`engine.download()` 供回调与管道直接下载
-- **调试命令与完整类型注解**：`aiofox shell` 交互式控制台（`fetch` / `view` / `--snapshot`）、`aiofox list`；全包类型注解并随包发布 `py.typed`，mypy 检查保持 0 错误（配置见 `pyproject.toml`）
+- **调试命令与完整类型注解**：`aiofox shell` 交互式控制台（`fetch` / `view` / `--snapshot`）、`aiofox list`；全包类型注解并随包发布 `py.typed`，mypy 检查保持 0 错误（配置见 `pyproject.toml`）；GitHub Actions 在 Python 3.12 / 3.13 上跑 ruff、mypy 与全量测试，仓库自带 `Dockerfile` 与 `deploy/docker-compose.yml`
 - **轻量依赖注入与日志适配**：通过 `call_grace_instance` 自动注入 `self.di` 与 `loguru` 日志器，自动适配控制台 Unicode 图标
 
 ---
@@ -86,6 +88,19 @@ aiofox runspider example/hybrid_quotes.py -o quotes.jsonl -L INFO
 # 自动路由示例：页面先走 HTTP，命中规则的再交给浏览器渲染并截图（依赖同上）
 aiofox runspider example/auto_routing_quotes.py -o auto_quotes.jsonl -L INFO
 
+# 登录示例：带 CSRF 令牌的表单，登录后带着会话 Cookie 抓取
+aiofox runspider example/login_quotes.py -o login_quotes.jsonl -L INFO
+
+# JSON 接口示例：直接读 /api/quotes，翻页信息来自返回的 JSON
+aiofox runspider example/ajax_quotes.py -o ajax_quotes.jsonl -L INFO
+
+# 代理池示例：把 PROXY_LIST 换成你自己的代理，或在命令行上传入
+aiofox runspider example/proxy_pool_quotes.py -s PROXY_LIST=127.0.0.1:7890,127.0.0.1:7891 -L INFO
+
+# Redis 多进程示例：每个终端一个 worker，再用 feeder.py 投递种子请求
+REDIS_URI=redis://127.0.0.1:6379/0 aiofox runspider example/redis_workers/quotes_worker.py -L INFO
+REDIS_URI=redis://127.0.0.1:6379/0 python example/redis_workers/feeder.py 10
+
 # 项目模式示例
 cd example/project_quotes
 aiofox crawl quotes
@@ -96,7 +111,8 @@ aiofox crawl quotes
 ```shell
 python -W default -m tests.run_tests
 
-# 类型检查（配置见 pyproject.toml 的 [tool.mypy]；需 pip install "aiofox[dev]"）
+# 静态检查与类型检查（需 pip install "aiofox[dev]"）
+python -m ruff check
 python -m mypy
 ```
 
