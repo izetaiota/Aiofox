@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, Self
 
 from aiofox import exceptions as aiofox_exceptions
 from aiofox.exceptions import NotConfigured
+from aiofox.utils.headers import get_header
 from aiofox.utils.log import logger as _module_logger
 
 if TYPE_CHECKING:
@@ -160,18 +161,11 @@ class RetryMiddleware:
     @staticmethod
     def _get_retry_after(response: Response) -> float | None:
         """Seconds to wait as requested by a ``Retry-After`` header, or ``None``."""
-        headers = response.headers
-        get = getattr(headers, 'get', None)
-        if get is None:
-            return None
-        value = get('Retry-After')
-        if value is None:
-            # Playwright responses carry a plain dict with byte keys
-            value = get(b'Retry-After')
+        # through the header helper: the containers the libraries produce differ in what a lookup
+        # with a bytes key does (httpx's raises AttributeError), and Playwright's uses byte keys
+        value = get_header(response.headers, 'Retry-After')
         if value is None:
             return None
-        if isinstance(value, (bytes, bytearray)):
-            value = value.decode('utf-8', 'ignore')
         try:
             return max(0.0, float(value))
         except (TypeError, ValueError):

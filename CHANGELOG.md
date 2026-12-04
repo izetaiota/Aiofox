@@ -39,6 +39,7 @@
 ### Fixed
 - 修复 `aiofox new` / `startproject` 生成的项目中间件模板引用了未导入的 `signals`，启用项目自带的下载器中间件即报 `NameError` 的问题。
 - aiohttp 处理器现在默认校验 TLS 证书（0.2.0 的连接器写死 `ssl=False`，不校验）。抓自签名或证书链不完整的站点时设 `DOWNLOAD_TLS_VERIFY = False`，该设置对 httpx / aiohttp / requests / curl_cffi 处理器都生效。
+- 修复默认的 httpx 处理器下，429 / 503 响应不带 `Retry-After` 头时 `RetryMiddleware` 抛 `AttributeError` 的问题（0.2.0 里这样的请求既不重试也不进回调，只记一条 ERROR）。
 
 ## [0.2.0] - 2026-12-04
 

@@ -4,6 +4,10 @@ from email.utils import format_datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
+import requests
+from multidict import CIMultiDict
+
 import aiofox.exceptions as aiofox_exceptions
 from aiofox.http import Request
 from aiofox.http.response.text import TextResponse
@@ -149,6 +153,30 @@ class TestRetryMiddleware(unittest.IsolatedAsyncioTestCase):
         resp = response(500, headers={b'Retry-After': b'30'})
         await middleware.process_response(Request('http://example.com/p'), resp, self.spider)
         self.sleep.assert_not_awaited()
+
+    async def test_retry_after_is_read_whatever_the_headers(self):
+        # the response headers are whatever the handler's library produced. httpx's refuse a
+        # lookup with a bytes key, which took a 429 or 503 without Retry-After down with an error
+        # instead of retrying it
+        library_headers = {
+            'httpx': httpx.Headers({'Content-Type': 'text/html'}),
+            'aiohttp': CIMultiDict({'Content-Type': 'text/html'}),
+            'requests': requests.structures.CaseInsensitiveDict({'Content-Type': 'text/html'}),
+            'Playwright': {b'Content-Type': b'text/html'},
+        }
+        for name, headers in library_headers.items():
+            with self.subTest(without_retry_after=name):
+                middleware = make_middleware(RETRY_BACKOFF_BASE=0)
+                result = await middleware.process_response(
+                    Request('http://example.com/p'), response(503, headers=headers), self.spider)
+                self.assertIsInstance(result, Request)
+            with self.subTest(with_retry_after=name):
+                middleware = make_middleware(RETRY_BACKOFF_BASE=0)
+                headers['Retry-After'] = '7'
+                result = await middleware.process_response(
+                    Request('http://example.com/p'), response(429, headers=headers), self.spider)
+                self.assertIsInstance(result, Request)
+                self.assertEqual(self.sleep.await_args.args[0], 7)
 
     async def test_disabled_raises_not_configured(self):
         with self.assertRaises(aiofox_exceptions.NotConfigured):
