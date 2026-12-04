@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import threading
 import warnings
 
 from typing import TYPE_CHECKING, Any
@@ -23,14 +22,19 @@ if TYPE_CHECKING:
 class RequestsDownloadHandler:
     """Downloads with requests, in worker threads.
 
-    Every thread gets a session of its own, with its connection pool:
-    ``DOWNLOAD_KEEP_ALIVE = False`` gives every request a session of its own
-    instead. The proxy, the headers, the cookies, the timeout and the TLS
-    verification go with the request.
+    A session is lent to one request at a time and kept for the requests that
+    follow, so requests that come one after the other share its connections
+    whatever worker thread they run on. The cookies go with the request, and
+    the jar is emptied when the request is over. ``DOWNLOAD_KEEP_ALIVE = False``
+    gives every request a session of its own. The proxy, the headers, the
+    cookies, the timeout and the TLS verification go with the request.
     """
 
     logger: Any
     di: Any
+
+    # sessions kept for the requests to come; a busier moment makes more, closed once over
+    IDLE_LIMIT = 4
 
     def __init__(self, settings: Settings, crawler: Crawler) -> None:
         self.settings = settings
@@ -38,10 +42,10 @@ class RequestsDownloadHandler:
         self.keep_alive = settings.getbool('DOWNLOAD_KEEP_ALIVE')
         self.verify = settings.getbool('DOWNLOAD_TLS_VERIFY')
         self._warned_no_verify = False
-        self._local = threading.local()
-        # every session made, for close()
+        # the sessions waiting for a request, and every one made and not closed yet
+        self._idle: list[requests.Session] = []
         self._sessions: list[requests.Session] = []
-        self._lock = threading.Lock()
+        self._closed = False
 
     @classmethod
     def from_settings(cls, settings: Settings, crawler: Crawler) -> RequestsDownloadHandler:
@@ -51,36 +55,38 @@ class RequestsDownloadHandler:
     def from_crawler(cls, crawler: Crawler) -> RequestsDownloadHandler:
         return cls.from_settings(crawler.settings, crawler)
 
-    def _session(self) -> requests.Session:
-        """This thread's session, made when it has none."""
-        session = getattr(self._local, 'session', None)
-        if session is None:
-            session = requests.Session()
-            self._local.session = session
-            with self._lock:
-                self._sessions.append(session)
-        return session
+    def _take(self) -> tuple[requests.Session, bool]:
+        """A session for a request, and whether it is kept afterwards."""
+        if not self.keep_alive:
+            return requests.Session(), False
+        if self._idle:
+            return self._idle.pop(), True
+        session = requests.Session()
+        self._sessions.append(session)
+        return session, True
 
-    def _send(self, method: str, url: str, request_kwargs: dict[str, Any]) -> requests.Response:
+    def _give_back(self, session: requests.Session, keep: bool) -> None:
+        """The session of a request that is over: kept for the next ones, or closed."""
+        if keep and not self._closed and len(self._idle) < self.IDLE_LIMIT:
+            self._idle.append(session)
+            return
+        session.close()
+        if session in self._sessions:
+            self._sessions.remove(session)
+
+    def _send(self, session: requests.Session, method: str, url: str,
+              request_kwargs: dict[str, Any]) -> requests.Response:
         """One request, in the worker thread; urllib3's warning about the
         disabled verification is not repeated: the handler said it once."""
-        if not self.keep_alive:
-            with requests.Session() as session:
-                return self._request(session, method, url, request_kwargs)
-        session = self._session()
         try:
-            return self._request(session, method, url, request_kwargs)
+            # requests.packages.urllib3 is urllib3 itself, filed under another name
+            urllib3: Any = requests.packages.urllib3  # type: ignore[attr-defined]
+            with warnings.catch_warnings():
+                warnings.simplefilter('ignore', urllib3.exceptions.InsecureRequestWarning)
+                return session.request(method, url, **request_kwargs)
         finally:
-            # cookies belong to the request and to the cookies middleware, not to the thread
+            # cookies belong to the request and to the cookies middleware, not to the session
             session.cookies.clear()
-
-    def _request(self, session: requests.Session, method: str, url: str,
-                 request_kwargs: dict[str, Any]) -> requests.Response:
-        # requests.packages.urllib3 is urllib3 itself, filed under another name
-        urllib3: Any = requests.packages.urllib3  # type: ignore[attr-defined]
-        with warnings.catch_warnings():
-            warnings.simplefilter('ignore', urllib3.exceptions.InsecureRequestWarning)
-            return session.request(method, url, **request_kwargs)
 
     async def download_request(self, request: Request, spider: Spider) -> TextResponse:
         if not self.verify and not self._warned_no_verify:
@@ -112,10 +118,13 @@ class RequestsDownloadHandler:
             }
             self.logger.debug(f"use {request.meta['proxy']} crawling: {request.url}")
 
+        session, keep = self._take()
         try:
-            response = await asyncio.to_thread(self._send, request.method, request.url, request_kwargs)
+            response = await asyncio.to_thread(self._send, session, request.method, request.url, request_kwargs)
         except Exception as e:
             raise_download_error(e, request, self.logger)
+        finally:
+            self._give_back(session, keep)
 
         return self.di.get("response")(
             str(response.url),
@@ -126,7 +135,8 @@ class RequestsDownloadHandler:
             _response=response)
 
     async def close(self) -> None:
-        with self._lock:
-            sessions, self._sessions = list(self._sessions), []
+        self._closed = True
+        sessions, self._sessions = self._sessions, []
+        self._idle.clear()
         for session in sessions:
             session.close()

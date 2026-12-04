@@ -20,10 +20,10 @@ Aiofox 内置 5 种下载器后端，均位于 `aiofox/core/downloader/handlers/
 
 ### 1.2 连接复用、Cookie 与证书校验
 
-httpx、aiohttp、requests、curl_cffi 四个处理器默认**复用连接**：httpx 与 aiohttp 把客户端（会话）留给之后的请求继续用，requests 在每个工作线程里保留一个 `Session`，curl_cffi 保留一个 `AsyncSession`，都到爬虫结束时才关闭。客户端里只放连接级的选项（证书校验、代理）；请求头、请求体、Cookie、超时、重定向仍然按请求传递。`pyhttpx` 处理器仍是每个请求新建连接。
+httpx、aiohttp、requests、curl_cffi 四个处理器默认**复用连接**：httpx、aiohttp 与 requests 把客户端（会话）留给之后的请求继续用，curl_cffi 保留一个 `AsyncSession`，都到爬虫结束时才关闭。客户端里只放连接级的选项（证书校验、代理）；请求头、请求体、Cookie、超时、重定向仍然按请求传递。`pyhttpx` 处理器仍是每个请求新建连接。
 
 - **`DOWNLOAD_KEEP_ALIVE = False`**：每个请求新建客户端，用完即关（0.2.0 的行为）。
-- **并发**：httpx / aiohttp 的客户端一次只借给一个请求，同时在途的请求各占一个客户端，空闲的留给之后的请求（每个代理、每种加密套件最多留 4 个，多出来的用完即关）。
+- **并发**：httpx / aiohttp / requests 的客户端一次只借给一个请求，同时在途的请求各占一个，空闲的留给之后的请求（httpx / aiohttp 每个代理、每种加密套件最多留 4 个，requests 最多留 4 个 `Session`，多出来的用完即关）。requests 处理器的请求在线程池里发出，一个接一个的请求可能落在不同的线程上，`Session` 不属于某个线程，所以它们仍然共用一条连接。
 - **代理**：httpx 只能在创建客户端时指定代理，所以每个在用的代理各有一组客户端，最多记 64 个代理（超出时最久没用的让出）；aiohttp 的 HTTP 代理随请求传递，SOCKS 代理属于会话（在连接器里），每个 SOCKS 代理各有一组会话；requests 与 curl_cffi 的代理都随请求传递。各处理器支持的代理协议见[代理池与反爬检测 §1.6](./anti-block.md#16-各处理器支持的代理协议)。
 - **`TLS_CIPHERS`**：连接和它建立时用的加密套件绑定，所以 httpx / aiohttp 处理器开启后按 4 个加密套件各留一组客户端，请求随机选一组（0.2.0 是每个请求随机一次）。requests 处理器改的是 urllib3 的默认套件，之后新建的连接使用；curl_cffi 处理器每个请求随机选一个浏览器指纹。
 - **Cookie**：请求结束后客户端的 Cookie 罐就被清空，响应的 `Set-Cookie` 不会带到下一个请求。请求自带的 `cookies` 随请求发出；HTTP 库自己跟随重定向时，重定向途中设置的 Cookie 只在这一个请求的重定向链里有效。想让 Cookie 跨请求保留，开启 `CookiesMiddleware`（`COOKIES_ENABLED = True`）。

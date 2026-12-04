@@ -35,9 +35,9 @@
   - 新扩展 `PrometheusExporter`（`PROMETHEUS_ENABLED`）：自己渲染 Prometheus 文本格式，用 aiohttp 起 `/metrics` 端点；一个进程只有一个端点，随第一个启用的爬虫启动、最后一个结束而关闭；端口被占用时记 ERROR，抓取照常进行。新增 `PROMETHEUS_HOST` / `PROMETHEUS_PORT`（`0` 为系统分配）/ `PROMETHEUS_PATH`。
 
 ### Changed
-- **HTTP 处理器默认复用连接**：httpx、aiohttp 处理器把客户端留给之后的请求，requests 处理器在每个工作线程里保留一个 `Session`，curl_cffi 处理器保留一个 `AsyncSession`，都到爬虫结束时才关闭（0.2.0 每个请求新建一个）。请求头、请求体、Cookie、超时、重定向仍按请求传递。
+- **HTTP 处理器默认复用连接**：httpx、aiohttp、requests 处理器把客户端（会话）留给之后的请求，curl_cffi 处理器保留一个 `AsyncSession`，都到爬虫结束时才关闭（0.2.0 每个请求新建一个）。请求头、请求体、Cookie、超时、重定向仍按请求传递。
   - 新增 `DOWNLOAD_KEEP_ALIVE`（默认 `True`；`False` 回到每个请求新建客户端）与 `DOWNLOAD_TLS_VERIFY`（默认 `True`，是否校验 HTTPS 证书）。
-  - httpx / aiohttp 的客户端一次只借给一个请求：同时在途的请求各占一个，空闲的留给之后的请求（每个代理、每种加密套件最多留 4 个）。httpx 只能在创建客户端时指定代理，所以每个在用的代理各有一组客户端，最多记 64 个。
+  - httpx / aiohttp / requests 的客户端一次只借给一个请求：同时在途的请求各占一个，空闲的留给之后的请求（httpx / aiohttp 每个代理、每种加密套件最多留 4 个，requests 最多留 4 个 `Session`；requests 的请求在线程池里发出，`Session` 不属于某个线程）。httpx 只能在创建客户端时指定代理，所以每个在用的代理各有一组客户端，最多记 64 个。
   - `TLS_CIPHERS` 开启时，httpx / aiohttp 处理器按 4 个加密套件各留一组客户端，请求随机选一组（0.2.0 是每个请求随机一次）。
   - Cookie 的处理与 0.2.0 一致：请求自带的 `cookies` 随请求发出，HTTP 库自己跟随重定向时途中的 Cookie 在这条重定向链里有效，但请求结束后客户端的 Cookie 罐被清空，不带到下一个请求。httpx 处理器不再使用 httpx 已弃用的逐请求 `cookies=` 参数；aiohttp 处理器的 Cookie 罐现在接受来自 IP 地址主机的 Cookie（与其余处理器一致）。
   - `REQUESTS_SESSION_STATS` 不再读取，留在 `settings.py` 里没有作用。

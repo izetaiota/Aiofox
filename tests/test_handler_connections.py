@@ -5,8 +5,10 @@ connections."""
 import asyncio
 import importlib.util
 import json
+import threading
 import unittest
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import aiohttp
@@ -62,6 +64,24 @@ def library_answer():
     return answer
 
 
+async def each_on_a_thread_of_its_own(func: Any, /, *args: Any, **kwargs: Any) -> Any:
+    """Stands in for asyncio.to_thread with every call on a thread of its own, the way the
+    pool of a loop hands calls that come one after the other to whatever worker is idle."""
+    loop = asyncio.get_running_loop()
+    future: asyncio.Future[Any] = loop.create_future()
+
+    def run() -> None:
+        try:
+            result = func(*args, **kwargs)
+        except Exception as exc:
+            loop.call_soon_threadsafe(future.set_exception, exc)
+        else:
+            loop.call_soon_threadsafe(future.set_result, result)
+
+    threading.Thread(target=run, daemon=True).start()
+    return await future
+
+
 class TestHandlerConnections(_CrawlCase):
     """Real handlers against the local server: how many connections a dozen
     requests take, and what the server is sent."""
@@ -85,6 +105,26 @@ class TestHandlerConnections(_CrawlCase):
                 self.assertEqual(self.hits('/a') - hits, 12)
                 # one connection served all twelve requests
                 self.assertEqual(self.server.connections - before, 1)
+
+    async def test_requests_share_a_session_whatever_the_thread(self):
+        """The worker threads behind a crawl change from one request to the next (seen on a
+        full run on Linux): a session per thread would open a connection per thread."""
+        before = self.server.connections
+        handler = self.handler(RequestsDownloadHandler)
+        threads: list[int] = []
+        send = requests.Session.request
+
+        def counted(session: Any, method: str, url: str, **kwargs: Any) -> Any:
+            threads.append(threading.get_ident())
+            return send(session, method, url, **kwargs)
+
+        with patch.object(requests.Session, 'request', counted), \
+                patch('aiofox.core.downloader.handlers.requests.asyncio.to_thread', each_on_a_thread_of_its_own):
+            for _ in range(12):
+                self.assertEqual((await self.fetch(handler)).status, 200)
+        self.assertEqual(len(set(threads)), 12)
+        self.assertEqual(len(handler._sessions), 1)
+        self.assertEqual(self.server.connections - before, 1)
 
     async def test_without_keep_alive_every_request_has_a_connection_of_its_own(self):
         for cls in installed_handlers():
@@ -205,6 +245,36 @@ class TestHandlerTlsFlags(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(session_cls.call_count, 1)
                 self.assertIs(session_cls.return_value.request.call_args.kwargs['verify'], verify)
                 self.assertEqual(handler.logger.warning.call_count, 0 if verify else 1)
+
+    async def test_the_sessions_a_busier_moment_made_are_closed_afterwards(self):
+        made: list[MagicMock] = []
+
+        def session() -> MagicMock:
+            made.append(MagicMock(cookies={}))
+            made[-1].request.return_value = library_answer()
+            return made[-1]
+
+        with patch.object(requests, 'Session', side_effect=session):
+            handler = self.handler(RequestsDownloadHandler)
+            # six requests at once take six sessions, lent one at a time
+            await asyncio.gather(*(handler.download_request(Request('http://example.com/'), SPIDER) for _ in range(6)))
+            self.assertEqual(len(made), 6)
+            # the requests over, the handler keeps IDLE_LIMIT sessions waiting and closes the rest
+            kept = list(handler._idle)
+            self.assertEqual(len(kept), handler.IDLE_LIMIT)
+            self.assertEqual(sum(session.close.called for session in made), 6 - handler.IDLE_LIMIT)
+            # the next request takes one of those, the one that came back last; nothing more is made
+            await handler.download_request(Request('http://example.com/'), SPIDER)
+            self.assertEqual(len(made), 6)
+            self.assertEqual([session.request.call_count for session in kept], [1, 1, 1, 2])
+            # a dozen at once: what is waiting is taken first, then more sessions are made
+            await asyncio.gather(*(handler.download_request(Request('http://example.com/'), SPIDER)
+                                   for _ in range(12)))
+            self.assertEqual(len(made), 6 + 12 - handler.IDLE_LIMIT)
+            self.assertEqual(len(handler._idle), handler.IDLE_LIMIT)
+            await handler.close()
+            self.assertTrue(all(session.close.called for session in made))
+            self.assertEqual((handler._idle, handler._sessions), ([], []))
 
     @unittest.skipUnless(importlib.util.find_spec('curl_cffi'), 'curl_cffi is not installed')
     async def test_curl_cffi_verifies_certificates_and_keeps_no_cookies(self):
