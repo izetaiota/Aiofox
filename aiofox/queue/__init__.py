@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 from aiofox.queue.compat import COMPAT_TYPE
@@ -32,7 +33,9 @@ class BaseQueue:
         self.spider = spider
 
     def _encode_request(self, request: Any) -> bytes:
-        obj = request_to_dict(request, self.spider)
+        # a producer outside a crawl gives the request as the queue stores it already, a mapping
+        # (``{"url": ..., "callback": "parse", ...}``); a crawl gives a Request
+        obj = dict(request) if isinstance(request, Mapping) else request_to_dict(request, self.spider)
         return self.serializer.dumps(obj)
 
     def _decode_request(self, encoded_request: bytes) -> dict:

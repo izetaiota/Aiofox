@@ -9,21 +9,25 @@ from aiofox.utils.tools import to_unicode
 
 
 def _request_byte2str(obj: dict[str, Any]) -> dict[str, Any]:
+    """The request as JSON keeps it: the body as text, the headers as text.
+
+    A producer outside a crawl may give the request as a mapping that holds
+    the ``url`` alone: what it leaves out is left out here too.
+    """
     _encoding = obj.get('_encoding', 'utf-8')
-    if isinstance(obj['body'], bytes):
-        _body = obj['body'].decode(_encoding)
-    elif isinstance(obj['body'], dict):
-        _body = json.dumps(obj['body'])
-    else:
-        _body = obj['body']
+    body = obj.get('body')
+    if isinstance(body, bytes):
+        body = body.decode(_encoding)
+    elif isinstance(body, dict):
+        body = json.dumps(body)
     _headers = {}
-    for k, v in obj['headers'].items():
+    for k, v in (obj.get('headers') or {}).items():
         if isinstance(k, bytes) or isinstance(v, bytes):
             _headers.update({to_unicode(k, encoding=_encoding): to_unicode(b','.join(v), encoding=_encoding)})
         else:
             _headers.update({k: v})
     obj.update({
-        'body': _body,
+        'body': body,
         'headers': _headers
     })
     return obj

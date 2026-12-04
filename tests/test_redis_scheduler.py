@@ -16,6 +16,7 @@ from aiofox.crawler import Crawler
 from aiofox.core.scheduler.redis import RedisScheduler
 from aiofox.dupefilters import RedisDupeFilter
 from aiofox.http import Request
+from aiofox.queue.redis._queue import PriorityQueue as SyncPriorityQueue
 from aiofox.queue.redis._queue_async import PriorityQueue, create_redis_client
 from aiofox.settings import Settings
 from aiofox.spider import Spider
@@ -252,6 +253,38 @@ class TestRedisQueue(_RedisCase):
         await queue.heartbeat()
         await queue.unregister()
         self.assertEqual(await queue.server.zcard(queue.workers_key), 0)
+
+
+@unittest.skipUnless(FAKE_REDIS, 'fakeredis[lua] is not installed')
+class TestProducerQueue(_RedisCase):
+    """The synchronous queue a producer outside a crawl writes to, read by the workers' queue."""
+
+    def producer(self, key):
+        from fakeredis import FakeRedis as SyncFakeRedis
+        client = SyncFakeRedis(server=self.server)
+        self.addCleanup(client.close)
+        return SyncPriorityQueue(server=client, key=key)
+
+    async def test_a_request_given_as_a_mapping_is_taken_by_the_workers(self):
+        key = 'quotes:requests'
+        producer = self.producer(key)
+        for page in (3, 1, 2):
+            producer.push({'url': f'http://example.com/page/{page}', 'callback': 'parse',
+                           'meta': {'page': page}, 'priority': 10 - page})
+        self.assertEqual(producer.qsize(), 3)
+        taken = await self.queue(key).pop(count=3)
+        # the higher the priority the earlier the request is taken; `callback` names the
+        # spider method that gets the response, and the rest is the request's
+        self.assertEqual(self.urls(taken), [f'http://example.com/page/{page}' for page in (1, 2, 3)])
+        self.assertEqual([request.meta['page'] for request in taken], [1, 2, 3])
+        self.assertEqual([request.callback.__name__ for request in taken], ['parse'] * 3)
+        self.assertEqual(producer.qsize(), 0)
+
+    async def test_a_request_object_is_stored_the_same_way(self):
+        producer = self.producer('sp:requests')
+        producer.push(Request('http://example.com/from-a-crawl', priority=5))
+        taken, = await self.queue('sp:requests').pop(count=1)
+        self.assertEqual((taken.url, taken.priority), ('http://example.com/from-a-crawl', 5))
 
 
 @unittest.skipUnless(FAKE_REDIS, 'fakeredis[lua] is not installed')

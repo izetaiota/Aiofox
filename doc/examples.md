@@ -285,16 +285,17 @@ TASK_BEAT_BATCH_SIZE = 100
 
 ### 5.2 外部生产者脚本投递种子任务
 
-利用 `aiofox.queue.redis._queue.priority_queue` 同步向同一 Redis 队列写入任务字典（`callback` 必须填写目标 Spider 中的实例方法名）：
+利用 `aiofox.queue.redis.priority_queue` 同步向同一 Redis 队列写入任务字典。每个任务就是一个映射：`url` 必填，`callback` 是目标 Spider 中接收响应的方法名（缺省为 `parse`），其余键（`method`、`headers`、`meta`、`priority` 等）与 `Request` 同名、可省略：
 
 ```python
 from aiofox.queue.redis import priority_queue
 
 queue = priority_queue(
-    key="quotes:requests",
+    key="quotes:requests",       # 即 worker 端 QUEUE_KEY = "%(spider)s:requests" 对爬虫 quotes 展开的结果
     redis_tcp={
         "host": "127.0.0.1",
         "port": 6379,
+        # 没有密码的 Redis 也要写这一项（值为 None）：不写的话助手会按自己的默认密码去连
         "password": "123456",
         "db": 1,
     },
@@ -305,14 +306,13 @@ for page in range(1, 11):
         {
             "url": f"https://quotes.toscrape.com/page/{page}/",
             "callback": "parse",
-            "method": "GET",
             "priority": 10 - page,  # 数值越大越先消费
             "meta": {"page": page},
         }
     )
 ```
 
-在多台机器上执行 `aiofox crawl quotes`，所有实例会自动共同消费 `quotes:requests` 队列。
+在多台机器上执行 `aiofox crawl quotes`，所有实例会自动共同消费 `quotes:requests` 队列。完整的多进程示例（两个 worker 进程 + 外部投递脚本 + `docker-compose.yml`）见 [§16](#16-多进程共享一个-redis-队列exampleredis_workers)。
 
 ---
 

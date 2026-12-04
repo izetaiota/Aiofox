@@ -69,6 +69,7 @@ from test_engine_request_tracking import TestDownloaderOutputTracking, TestScrap
 from test_error_logs import TestErrorLogs
 from test_stats import TestStatsClass
 from test_redis_scheduler import (
+    TestProducerQueue,
     TestRedisConfiguration,
     TestRedisDupeFilter,
     TestRedisQueue,
@@ -175,6 +176,7 @@ TEST_CASES = (
     TestErrorLogs,
     TestStatsClass,
     TestRedisQueue,
+    TestProducerQueue,
     TestRedisScheduler,
     TestRedisDupeFilter,
     TestRedisConfiguration,
