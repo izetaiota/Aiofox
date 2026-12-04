@@ -64,22 +64,30 @@ def library_answer():
     return answer
 
 
-async def each_on_a_thread_of_its_own(func: Any, /, *args: Any, **kwargs: Any) -> Any:
-    """Stands in for asyncio.to_thread with every call on a thread of its own, the way the
-    pool of a loop hands calls that come one after the other to whatever worker is idle."""
-    loop = asyncio.get_running_loop()
-    future: asyncio.Future[Any] = loop.create_future()
+class EachOnAThreadOfItsOwn:
+    """Stands in for asyncio.to_thread with every call on a new thread: harsher than the pool
+    of a loop, which hands calls that come one after the other to whatever worker is idle.
+    ``started`` tells the threads it started (a thread's ident is reused once it is over,
+    so idents cannot)."""
 
-    def run() -> None:
-        try:
-            result = func(*args, **kwargs)
-        except Exception as exc:
-            loop.call_soon_threadsafe(future.set_exception, exc)
-        else:
-            loop.call_soon_threadsafe(future.set_result, result)
+    def __init__(self) -> None:
+        self.started: list[threading.Thread] = []
 
-    threading.Thread(target=run, daemon=True).start()
-    return await future
+    async def __call__(self, func: Any, /, *args: Any, **kwargs: Any) -> Any:
+        loop = asyncio.get_running_loop()
+        future: asyncio.Future[Any] = loop.create_future()
+
+        def run() -> None:
+            self.started.append(threading.current_thread())
+            try:
+                result = func(*args, **kwargs)
+            except Exception as exc:
+                loop.call_soon_threadsafe(future.set_exception, exc)
+            else:
+                loop.call_soon_threadsafe(future.set_result, result)
+
+        threading.Thread(target=run, daemon=True).start()
+        return await future
 
 
 class TestHandlerConnections(_CrawlCase):
@@ -111,18 +119,12 @@ class TestHandlerConnections(_CrawlCase):
         full run on Linux): a session per thread would open a connection per thread."""
         before = self.server.connections
         handler = self.handler(RequestsDownloadHandler)
-        threads: list[int] = []
-        send = requests.Session.request
-
-        def counted(session: Any, method: str, url: str, **kwargs: Any) -> Any:
-            threads.append(threading.get_ident())
-            return send(session, method, url, **kwargs)
-
-        with patch.object(requests.Session, 'request', counted), \
-                patch('aiofox.core.downloader.handlers.requests.asyncio.to_thread', each_on_a_thread_of_its_own):
+        threads = EachOnAThreadOfItsOwn()
+        with patch('aiofox.core.downloader.handlers.requests.asyncio.to_thread', threads):
             for _ in range(12):
                 self.assertEqual((await self.fetch(handler)).status, 200)
-        self.assertEqual(len(set(threads)), 12)
+        # twelve requests on twelve threads, and still one session with one connection
+        self.assertEqual(len(threads.started), 12)
         self.assertEqual(len(handler._sessions), 1)
         self.assertEqual(self.server.connections - before, 1)
 
