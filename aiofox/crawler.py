@@ -12,7 +12,7 @@ from aiofox.settings import overridden_settings
 from aiofox.settings import Settings
 from aiofox.signalmanager import SignalManager
 from aiofox.utils.ossignal import install_shutdown_handlers, signal_names
-from aiofox.inject import DependencyInjection
+from aiofox.inject import DependencyInjection, load_object
 from aiofox import call_grace_instance
 from aiofox.spider import Spider
 
@@ -40,7 +40,9 @@ class Crawler:
         self.crawling = False
         self.spider = self._create_spider(*args, **kwargs)
         self.engine: Any = None
-        self.stats = call_grace_instance('stats', self)
+        # the collector follows STATS_CLASS as this crawler ended up with it (custom_settings,
+        # -s, code), not the value the settings were loaded with
+        self.stats = call_grace_instance(load_object(self.settings['STATS_CLASS']), self)
         self.DI = self._create_dependency()
         self.extensions = self.load('extension')
         self._close_wait: bool | None = None

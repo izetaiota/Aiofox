@@ -74,6 +74,7 @@
 - 修复 `aiofox.http` 与 `aiofox.queue.*` 的 `__all__` 里放的是对象而非名字，`from aiofox.http import *` 抛 `TypeError` 的问题。
 - 修复 `CrawlerProcess` 分多批运行爬虫时，`Ctrl+C` 的关闭流程因对已完成的批次调用 `.cancel()` 而中断的问题。
 - 修复信号处理器异常、起始请求生成失败、向调度器确认失败、爬取状态保存失败、调度器心跳失败、关闭爬虫失败这 6 处 ERROR 日志没有 traceback 的问题（loguru 不识别标准库的 `exc_info` 参数）。
+- 修复 `STATS_CLASS` 设置不生效的问题：统计收集器始终是默认的 `MemoryStatsCollector`，无法换成 `DummyStatsCollector` 或自定义类。
 
 ## [0.1.0] - 2026-12-03
 

@@ -432,6 +432,17 @@ class TestCrawlEndToEnd(_CrawlCase):
         self.assertEqual(stats.get('response_received_count'), 5)
         self.assertEqual(stats.get('finish_reason'), 'finished')
 
+    async def test_the_crawl_itself_does_not_depend_on_the_stats(self):
+        # STATS_CLASS names the collector: the dummy one counts nothing
+        crawler, _ = await self.crawl(
+            ListSpider, [f'{self.base}/list'], SPIDER_IDLE=False,
+            STATS_CLASS='aiofox.libs.statscollectors.DummyStatsCollector')
+        # dedupe, retry and parsing went on as with the default collector
+        self.assertEqual(self.hits('/a'), 1)
+        self.assertEqual(self.hits('/flaky'), 3)
+        self.assertIn(f'{self.base}/flaky', crawler.spider.visited)
+        self.assertEqual(crawler.stats.get_stats(), {})
+
     async def test_retry_gives_up_after_max_times(self):
         crawler, _ = await self.crawl(
             FailSpider, [f'{self.base}/fail'], SPIDER_IDLE=False, RETRY_TIMES=2)
