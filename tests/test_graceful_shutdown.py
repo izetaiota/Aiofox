@@ -61,7 +61,7 @@ class TestCloseOpenSpiders(unittest.IsolatedAsyncioTestCase):
         broken, healthy = make_engine(failing), make_engine()
         await make_process([broken, healthy])._close_open_spiders()
         healthy.close_spider.assert_awaited_once_with(healthy.spider, reason='shutdown')
-        broken.logger.error.assert_called_once()
+        broken.logger.exception.assert_called_once()
 
     async def test_a_spider_that_does_not_close_in_time_does_not_block_the_shutdown(self):
         never = asyncio.Event()

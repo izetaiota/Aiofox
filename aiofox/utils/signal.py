@@ -23,10 +23,9 @@ async def robustApplyWrap(f: typing.Callable[..., typing.Any], recv: typing.Any,
             return await result
     except (Exception, BaseException) as exc:  # noqa: E722
         if dont_log is None or not isinstance(exc, dont_log):
-            logger.error("Error caught on signal handler: {receiver}",
-                         **{'receiver': recv},
-                         exc_info=exc,
-                         extra={'spider': spider})
+            # `exception=exc`: loguru does not know the stdlib's `exc_info` keyword
+            logger.opt(exception=exc).error("Error caught on signal handler: {receiver}",
+                                            receiver=recv, extra={'spider': spider})
         return exc
 
 

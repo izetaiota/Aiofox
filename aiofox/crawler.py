@@ -216,9 +216,9 @@ class CrawlerProcess:
             await engine.close_spider(engine.spider, reason='shutdown')
         except (Exception, BaseException):
             # logged and not re-raised: the task is only awaited with asyncio.wait
-            engine.logger.error('Could not close spider {name} during shutdown',
-                                **{'name': engine.spider.name}, exc_info=True,
-                                extra={'spider': engine.spider})
+            engine.logger.exception('Could not close spider {name} during shutdown',
+                                     **{'name': engine.spider.name},
+                                     extra={'spider': engine.spider})
 
     async def _force_stop_reactor(self) -> None:
         asyncio.get_running_loop().stop()

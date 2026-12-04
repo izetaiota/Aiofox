@@ -149,7 +149,7 @@ class TestDownloaderOutputTracking(unittest.IsolatedAsyncioTestCase):
         engine.slot.add_request(request)
         await engine.request_finished(request)  # the request is done whatever the queue thinks
         self.assertEqual(engine.slot.inprogress, set())
-        engine.logger.error.assert_called_once()
+        engine.logger.exception.assert_called_once()  # with the traceback
 
 
 # -- scraper -----------------------------------------------------------------

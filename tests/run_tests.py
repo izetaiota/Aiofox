@@ -46,6 +46,7 @@ from test_cli_commands import (
     TestRunCommand,
 )
 from test_engine_request_tracking import TestDownloaderOutputTracking, TestScraper
+from test_error_logs import TestErrorLogs
 from test_redis_scheduler import (
     TestRedisConfiguration,
     TestRedisDupeFilter,
@@ -134,6 +135,7 @@ TEST_CASES = (
     TestCommandHelp,
     TestDownloaderOutputTracking,
     TestScraper,
+    TestErrorLogs,
     TestRedisQueue,
     TestRedisScheduler,
     TestRedisDupeFilter,

@@ -96,8 +96,8 @@ class ExecutionEngine:
                 self.slot.start_requests = None
             except Exception:
                 self.slot.start_requests = None
-                self.logger.error('Error while obtaining start requests',
-                                    exc_info=True, extra={'spider': spider})
+                self.logger.exception('Error while obtaining start requests',
+                                      extra={'spider': spider})
             else:
                 await self.crawl(request, spider)
 
@@ -200,9 +200,8 @@ class ExecutionEngine:
                 await release(request)
             except Exception:
                 # the request is done; a queue that cannot record it must not break the crawl
-                self.logger.error('Could not release request {request} in the scheduler',
-                                  **{'request': request}, exc_info=True,
-                                  extra={'spider': self.spider})
+                self.logger.exception('Could not release request {request} in the scheduler',
+                                      **{'request': request}, extra={'spider': self.spider})
 
     async def spider_is_idle(self, spider: Spider) -> bool:
         if self.scraper.slot.is_idle():
@@ -363,15 +362,14 @@ class ExecutionEngine:
                 try:
                     await self.call_helper(persist, slot)
                 except Exception:
-                    self.logger.error('Could not save the crawl state', exc_info=True,
-                                      extra={'spider': spider})
+                    self.logger.exception('Could not save the crawl state',
+                                          extra={'spider': spider})
             heartbeat = getattr(slot.scheduler, 'heartbeat', None)
             if not slot.closing and inspect.iscoroutinefunction(heartbeat):
                 try:
                     await self.call_helper(heartbeat)
                 except Exception:
-                    self.logger.error('Scheduler heartbeat failed', exc_info=True,
-                                      extra={'spider': spider})
+                    self.logger.exception('Scheduler heartbeat failed', extra={'spider': spider})
 
             # Log statistics
             co = '<logstats: %(spname)s> pid: %(pid)s, transferring: %(transfer)s, queue: %(queue)s, active: %(active)s, ingress: %(ingress)s, scraper-active: %(sactive)s, scraper-queue: %(squeue)s, scraper-size: %(size)s' % {
