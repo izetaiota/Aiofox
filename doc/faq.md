@@ -35,7 +35,7 @@ yield Request(url, callback=self.parse_detail, cb_kwargs={"tag": "detail"})
 ## Q3：重写了 `start_requests()` 后，为什么内存模式报 `Crawler not found task exists in spider.start_urls`？
 
 **原因**：
-`aiofox/crawler.py` 第 49 行在启动前会对内存调度器执行检查：
+`aiofox/crawler.py` 第 54 行在启动前会对内存调度器执行检查：
 
 ```python
 if not self.spider.start_urls and "memory" in self.settings['SCHEDULER']:
@@ -96,9 +96,12 @@ if not self.spider.start_urls and "memory" in self.settings['SCHEDULER']:
 - `SPIDER_IDLE = False`（`default_settings.py` 默认值）：队列和下载/解析槽均空闲时，引擎自动关闭爬虫。
 - `SPIDER_IDLE = True`：`spider_idle()` 抛出 `DontCloseSpider`，爬虫保持常驻等待新请求。
 
+此外，引擎的空闲判定还包括**在途请求**（已从调度器取出、响应尚未被爬虫处理完的请求，以及 `engine.download()` 的在途下载）与调度器的 `has_pending_requests()`。`RedisScheduler` 的实现里，队列空了但**其它存活 worker 仍有在途请求**时同样算「有活干」——那些请求的回调可能产出新任务，本 worker 不会退出。
+
 **解决**：
 - 一次性采集任务：确保 `SPIDER_IDLE = False`；
-- Redis 分布式常驻消费：设置 `SPIDER_IDLE = True`。
+- Redis 分布式常驻消费：设置 `SPIDER_IDLE = True`；
+- Redis 多 worker 下，先干完的 worker 会等其它存活 worker 的在途请求（那些请求可能产出新任务），属预期行为；确实要提前结束就 `Ctrl+C`（走正常关闭，见 Q17）。
 
 ---
 
@@ -210,7 +213,7 @@ elapsed = (datetime.now(timezone.utc) - stats.get_value("start_time")).total_sec
 - `--nolog`：等价于 `LOG_ENABLED = False`，移除全部日志处理器；
 - `--logfile FILE`：等价于 `LOG_FILE = True` + `LOG_FILENAME = FILE`，日志同时输出到控制台与该文件。
 
-直接创建 `Crawler`（未经 `CrawlerProcess`）的脚本不会触发这次重配置，只会使用导入 `aiofox.utils.log` 时的配置。
+直接创建 `Crawler`（未经 `CrawlerProcess`）的脚本不会触发这次重配置，只会使用导入 `aiofox.utils.log` 时的配置；需要时自己调用 `aiofox.utils.log.apply_log_settings(settings)`。`aiofox shell` 不经过 `CrawlerProcess`，由命令自己应用这些选项。
 
 ---
 
@@ -227,3 +230,60 @@ python -m playwright install chromium
 ```
 
 网络受限时可先设置 `PLAYWRIGHT_DOWNLOAD_HOST` 指向镜像再执行第二条命令。该失败会作为这一个请求的下载异常上报（ERROR 日志，并进入 `process_exception` / `errback` 链），其余 HTTP 请求不受影响。浏览器进程崩溃时框架会自动重启浏览器并重试当前请求（`PLAYWRIGHT_MAX_RESTARTS`）；页面超时与网络错误会被转换成 `TimeoutError` / `ConnectionError`，由内置重试处理（见 Q13）。详见 [Playwright 浏览器渲染](./playwright.md)。
+
+---
+
+## Q17：`Ctrl+C` 之后在途请求会丢吗？下次怎么从断点继续爬？
+
+**正常关闭不会丢**。`Ctrl+C` / `SIGTERM` 不再直接杀掉任务，而是走正常关闭流程：每个打开的爬虫以 `shutdown` 为原因关闭（最多等待 `SHUTDOWN_TIMEOUT`，默认 10 秒），正在下载、排队等待解析的请求放回调度器；再按一次 `Ctrl+C` 才立即退出。
+
+**单机续爬**：在 `custom_settings`（或 `settings.py`）里设置 `JOBDIR`（如 `"crawl-state/my_spider"`）。队列里的请求、在途请求与去重指纹会每 `JOBDIR_SAVE_INTERVAL`（默认 30 秒）以及关闭时写入该目录（先写临时文件再原子替换）；下次用**同一个 `JOBDIR`** 启动，日志出现 `Resuming crawl from …`，`start_requests()` 被跳过。`finish_reason == "finished"`（正常跑完）时状态文件自动删除；`shutdown` 或进程被杀则保留，供下次续爬。
+
+**Redis 多 worker**：不需要 `JOBDIR`。worker 被强杀后超过 `REDIS_WORKER_TTL`（默认 30 秒）没有心跳，它在途的请求由任意存活 worker 放回队列；存活 worker 卡住的请求在 `REDIS_INFLIGHT_TIMEOUT`（默认 600 秒，`0` 关闭）后被放回。续爬依赖同一个爬虫名（队列键与指纹键都带 `%(spider)s`）。
+
+**注意**：中断后新增的种子不会生效（续爬跳过 `start_requests()`）；两次快照之间完成的请求会被再抓一次；lambda 回调的请求无法保存（日志 `Cannot save request …`），`meta` 里也不能放不可 pickle 的对象（见 Q18）。详见[断点续爬与 Redis](./persistence.md)。
+
+---
+
+## Q18：日志出现 `Dropping <GET …>: the queue cannot encode it`，请求被丢了？
+
+**原因**：
+调度队列先把请求序列化再入队（内存队列用 pickle，Redis 队列用 JSON）。`request.meta` 里放了 lambda、闭包、局部函数等**不可序列化**的对象时，序列化抛异常；调度器捕获后只丢弃这一个请求（ERROR 日志、统计项 `scheduler/enqueued/error` 加 1），不让整个抓取挂掉。
+
+**解决**：
+`meta` 里只放可序列化的数据（字符串、数字、布尔、列表、字典）。需要按它分支行为时传一个标识（如 `meta["task"] = "detail"`），在回调里判断；回调本身也要是爬虫的实例方法（见 Q1）。
+
+---
+
+## Q19：不想事先判断哪个页面要 JS 渲染，能自动路由到浏览器吗？
+
+可以。开启 `AUTO_BROWSER_ENABLED = True` 后，请求先照常走 HTTP，响应需要浏览器时由内置的 `HybridRoutingMiddleware`（权重 800，登记在 `DOWNLOADER_MIDDLEWARES_BASE`）自动带 `meta["playwright"] = True` 重新请求一次，回调无需区分来源。命中任一规则即路由：
+
+- `AUTO_BROWSER_URL_PATTERNS`：URL 命中任一正则（如 `[r"/js/"]`）；
+- `AUTO_BROWSER_STATUS_CODES`：状态码在列表里（如 `[403, 521]`）；
+- `AUTO_BROWSER_MISSING_SELECTORS`：这些 CSS 选择器一个都不在页面里（只检查 HTML 响应）；
+- 爬虫定义 `needs_browser(self, response)` 钩子且返回真（可以是协程函数）。
+
+路由后的请求带 `meta["auto_routed"]`（命中的规则名），**只路由一次**；统计项 `hybrid/routed` 与 `hybrid/routed/<规则>` 记录次数；浏览器请求、已路由的请求与缓存命中的响应不会被再次检查。代价是每个被路由的页面多一次 HTTP 请求。完整示例见 [`example/auto_routing_quotes.py`](../example/auto_routing_quotes.py)，规则细节见[内置中间件与缓存 §2](./middlewares.md#2-自动路由到浏览器)。
+
+---
+
+## Q20：用了 `FilesPipeline`，文件为什么没下载？
+
+两个最常见的坑，日志里都不显眼：
+
+1. **`FILES_STORE` 没设置**。管道在 `from_crawler` 里发现 `FILES_STORE`（图片管道是 `IMAGES_STORE`）为空就抛 `NotConfigured`，整个管道不参与处理：启动日志里只有一条 `Disabled FilesPipeline: FILES_STORE is not set` 警告，抓取照常进行，Item 原样通过，只是不下载。在 `settings.py`（或 `custom_settings`）里设置 `FILES_STORE = "files"` 即启用，同时要在 `ITEM_PIPELINES` 里注册 `"aiofox.libs.pipelines.FilesPipeline"`。
+2. **Item 没声明结果字段**。管道下载完要把记录写进 `FILES_RESULT_FIELD`（默认 `files`）字段；`Item` 只接受声明过的字段，未声明时写入抛 `KeyError`，作为 Item 处理错误记进日志与统计，错误信息会提示声明 `files = Field(py_type=list)`。待下载 URL 的字段名也要对上 `FILES_URLS_FIELD`（默认 `file_urls`）。
+
+另外，记录里 `"status": "uptodate"` 表示该文件此前已下载过（按内容 SHA-1 命名，内容相同只存一份），不是没下载。详见[文件与图片管道](./pipelines.md)。
+
+---
+
+## Q21：想离线调试一个页面（不重复请求站点），怎么做？
+
+两步离线调试：
+
+1. **保存快照**：`settings.py` 里设 `SNAPSHOT_DIR = "snapshots"`，抓一遍，之后每个响应连同其请求各存为一个 pickle 文件（文件名是「方法 + URL」的哈希；`meta["dont_snapshot"] = True` 可排除单个请求）。
+2. **离线打开**：`aiofox shell --snapshot snapshots/<哈希>.pickle`，在带完整上下文的控制台里慢慢试选择器，全程不联网。
+
+`shell` 也可以直接抓线上页面：`aiofox shell <url>`（`--browser` 用 Playwright 渲染，`--spider NAME` 复用项目爬虫的钩子与 `custom_settings`，`-c CODE` 非交互执行一段代码便于写进脚本；配合 `HTTPCACHE_ENABLED` 缓存也常用）。只打开自己生成的快照：pickle 文件会执行其中包含的代码。详见[调试工具](./debugging.md)。

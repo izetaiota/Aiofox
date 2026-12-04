@@ -1,6 +1,6 @@
 # 测试、调试与开发贡献指南
 
-本文档面向 Aiofox 开发者，涵盖测试执行、端到端验证、性能剖析、打包发布规范及开源合规要求。
+本文档面向 Aiofox 开发者，涵盖测试执行、类型检查、端到端验证、性能剖析、打包发布规范及开源合规要求。
 
 ---
 
@@ -12,6 +12,7 @@ cd Aiofox
 python -m venv .venv
 source .venv/Scripts/activate   # Windows Git Bash（Linux/macOS 用 .venv/bin/activate）
 pip install -e .
+pip install -e ".[dev]"         # 开发 / 测试依赖：mypy、fakeredis[lua]、Pillow（见 pyproject.toml 的 [project.optional-dependencies]）
 ```
 
 确认环境版本：
@@ -33,16 +34,26 @@ aiofox version     # AIOFOX 0.1.0
 |---|---|
 | `tests/test_engine_memory_management.py` | `ExecutionEngine.heart_beat` 定期 GC 与异常处理 |
 | `tests/test_engine_task_beat.py` | `ExecutionEngine.task_beat` 批量拉取、活跃/空闲节拍与背压 |
+| `tests/test_engine_request_tracking.py` | 引擎把请求记为「在途」直到结果被处理完（持久化调度器据此在关闭时归还未完成请求）、调度器 `release` 与解析器输出处理 |
 | `tests/test_httpx_handler.py` | `HttpxDownloadHandler` 成功请求、bytes `content=`、代理（str/dict）与异常映射 |
 | `tests/test_adaptive_concurrency.py` | `AdaptiveConcurrencyMiddleware` 耗时统计、动态调并发与上下限保护 |
 | `tests/test_py312_upgrade.py` | Python 3.12 升级、打包元数据、`CoreStats` UTC、`AioHttpDownloadHandler`、`AsyncRedis.aclose`、`cmdline`、`find_spec`、`AIOFOX_*` 环境变量与 `aiofox.cfg` 回归测试 |
-| `tests/test_downloader_slots.py` | 按域名划分的下载 Slot、浏览器 Slot 与页面并发上限、`download_slot` 分组、Slot 延迟、运行期并发调整与请求路由 |
+| `tests/test_downloader_slots.py` | 按域名划分的下载 Slot、浏览器 Slot 与页面并发上限、`download_slot` 分组、Slot 延迟、运行期并发调整、请求路由与 `DOWNLOAD_HANDLER` 设置（含无项目环境） |
 | `tests/test_dupefilter.py` | 请求指纹、`MemoryDupeFilter`、调度器去重（`dont_filter`、统计、关闭时在途请求回队） |
 | `tests/test_retry_middleware.py` | `RetryMiddleware` 的状态码 / 异常重试、指数退避、`Retry-After` 与放弃规则 |
-| `tests/test_playwright_pool.py` | 用假 Playwright 测试 `BrowserPool` 与 `PlaywrightDownloadHandler`：上下文复用与回收、崩溃重启、会话上下文、资源拦截、等待与错误映射 |
+| `tests/test_playwright_pool.py` | 用假 Playwright 测试 `BrowserPool` 与 `PlaywrightDownloadHandler`：上下文复用与回收、崩溃重启、会话上下文、资源拦截、等待与错误映射、指纹设置、页面动作（click / fill / press / scroll / wait）、截图、按请求的 Cookie 与代理、`playwright_timeout` 时间预算 |
 | `tests/test_feed_export.py` | `Item` / `Field` 校验、JSON Lines / CSV 导出器、`FeedExporter` 与 CLI 导出选项 |
 | `tests/test_cli_commands.py` | `aiofox new`、`aiofox run` 与 `-L` / `--logfile` / `--nolog` 日志选项 |
-| `tests/test_crawl_e2e.py` | 通过真实 `CrawlerProcess` 对本地 HTTP 服务做端到端抓取（去重、重试、导出、自适应并发、普通回调），以及真实浏览器抓取 |
+| `tests/test_queue_convert.py` | `Request` / `FormRequest` / `JsonRequest` 经调度队列序列化往返后字段完整保留 |
+| `tests/test_redis_scheduler.py` | Redis 队列（出队 + 在途集合 + Lua 脚本回收死亡 worker 的请求）、`RedisScheduler`、连接配置（`REDIS_URI` / `REDIS_TCP`）与 `RedisDupeFilter`；跑在 `fakeredis[lua]` 上，未安装时自动跳过 |
+| `tests/test_jobdir.py` | `JOBDIR` 状态写入与恢复：队列 / 在途 / 指纹三部分、临时文件原子替换、正常跑完清空、跳过 `start_requests()`，以及端到端续爬 |
+| `tests/test_graceful_shutdown.py` | Ctrl+C / SIGTERM 走正常关闭：在途请求放回调度器、`finish_reason = shutdown`、状态落盘，含端到端用例 |
+| `tests/test_builtin_middlewares.py` | 内置下载器中间件单元测试（按中间件管理器的方式经依赖注入构建）：请求头工具、按设置启用（opt-in）、`DefaultHeaders`、`UserAgent`、`Redirect`、`HttpError`、`Cookies`、自动路由 `HybridRouting`、HTTP 缓存（含自定义 Policy / Storage）、下载异常映射与被忽略的请求 |
+| `tests/test_middlewares_e2e.py` | 内置中间件的端到端抓取：重定向、Cookie、请求头、HTTP 错误过滤、HTTP 缓存（含浏览器渲染页缓存）与自动路由；浏览器用例未装 Playwright 时自动跳过 |
+| `tests/test_files_pipeline.py` | `FilesPipeline` / `ImagesPipeline` 单元测试（用假 `engine.download` 代替真实下载）：内容哈希存储、`uptodate` 复用、统计、管道构造，缩略图与尺寸过滤（未装 Pillow 时自动跳过） |
+| `tests/test_debugging.py` | 调试工具：`VERBOSE_LOGGING` 详细日志、快照存取（`load_snapshot`）、`aiofox list`、`aiofox shell`（`-c`、标准输入、`fetch` / `view` / `await_`、`--snapshot`、`--spider`、退出码与引擎停止） |
+| `tests/test_type_annotations.py` | 检查包内每个函数的参数与返回值都有注解；装了 mypy 时实际运行 `mypy`（未安装时自动跳过） |
+| `tests/test_crawl_e2e.py` | 通过真实 `CrawlerProcess` 对本地 HTTP 服务做端到端抓取（去重、重试、导出、自适应并发、普通回调、被丢弃的 Item、`engine.download()`、文件 / 图片管道），以及真实浏览器抓取（页面动作、Cookie / 截图 / 超时 / 指纹） |
 
 运行全部测试（建议开启 `-W default` 检查弃用警告）：
 
@@ -50,7 +61,14 @@ aiofox version     # AIOFOX 0.1.0
 python -W default -m tests.run_tests
 ```
 
-全套约 80 秒：端到端抓取每个都要等待引擎 5 秒心跳判定空闲。其中两个真实浏览器用例需要 `pip install "aiofox[playwright]" && python -m playwright install chromium`，未安装时自动跳过，其余用例不依赖 Playwright。
+端到端抓取是整套测试的主要耗时来源：每个用例都要等待引擎 5 秒心跳判定空闲。以下用例在依赖缺失时自动跳过（`pip install "aiofox[playwright]" && python -m playwright install chromium` 装齐浏览器环境；`pip install "aiofox[dev]"` 装齐 fakeredis / Pillow / mypy）：
+
+- 真实浏览器用例（`test_crawl_e2e.py`、`test_middlewares_e2e.py` 与 `test_debugging.py` 中驱动真实浏览器的部分）需要 Playwright 与 chromium；
+- `test_redis_scheduler.py` 里连接 Redis 的用例（`TestRedisQueue` / `TestRedisScheduler` / `TestRedisDupeFilter`）需要 `fakeredis[lua]`（`TestRedisConfiguration` 只构造客户端，不需要）；
+- `test_files_pipeline.py` 的图片管道用例（`TestImagesPipeline`，含缩略图与尺寸过滤）需要 Pillow；
+- `test_type_annotations.py` 的 `TestMypy` 需要 mypy。
+
+其余用例不依赖这些可选包。
 
 运行单个测试文件：
 
@@ -92,6 +110,20 @@ AIOFOX_DOWNLOAD_HANDLER="aiofox.core.downloader.handlers.aiohttp.AioHttpDownload
 # 4. HTTP 与浏览器混合抓取，并导出 JSON Lines（需 pip install "aiofox[playwright]" 与 chromium）
 aiofox runspider example/hybrid_quotes.py -o quotes.jsonl -L INFO
 ```
+
+### 2.4 类型检查（mypy）
+
+整个 `aiofox` 包带完整类型注解并随包发布 `py.typed` 标记。开发时在仓库根目录运行：
+
+```shell
+pip install "aiofox[dev]"
+python -m mypy
+```
+
+- 配置在 `pyproject.toml` 的 `[tool.mypy]`：检查范围是 `aiofox` 包（`files = ["aiofox"]`）、`python_version = "3.12"`、`no_implicit_optional` 等；没有类型信息的第三方库在 `[[tool.mypy.overrides]]` 里单独忽略。
+- 目标是 **0 错误**：提交前 `python -m mypy` 应当以 `Success: no issues found` 结束。
+- `dev` extra 要求 `mypy >= 2.4`，代码按这个版本校验，其它版本的结果可能不同。它对「返回类型含 `None` 的函数在末尾隐式返回」会报错，所以包内这类函数一律写显式的 `return None`。确实无法用注解表达的动态部分才用 `# type: ignore[错误码]`，并且必须带错误码（`warn_unused_ignores` 开着，多余的 ignore 本身会报错）。
+- `tests/test_type_annotations.py` 守住这一点：它检查包内每个函数的参数与返回值都有注解（只依赖标准库），并在装了 mypy 时实际运行 `python -m mypy`（未安装时自动跳过）。新增或修改包内代码时请保持注解完整，否则该测试会失败。
 
 ---
 
@@ -146,10 +178,11 @@ twine check dist/*
 
 1. **新增异步测试**：请继承 `unittest.IsolatedAsyncioTestCase`（不要把 `async def test_*` 写在普通 `unittest.TestCase` 中）。
 2. **使用真实 `Settings` 对象**：测试配置相关逻辑请使用 `aiofox.settings.Settings({...})`，避免向内置 `dict` 动态挂载属性。
-3. **新增测试纳入入口**：新增 `tests/test_*.py` 后请同步注册到 `tests/run_tests.py`。
-4. **Python 3.12 编码风格**：
+3. **新增测试纳入入口**：新增 `tests/test_*.py` 后，请把其中的测试类注册到 `tests/run_tests.py` 的 `TEST_CASES` 列表（端到端测试放在列表末尾）；只有出现在 `TEST_CASES` 里的用例才会被 `python -m tests.run_tests` 执行。
+4. **类型注解**：包内新增或修改的函数请带完整的参数与返回值注解（`tests/test_type_annotations.py` 会检查，`python -m mypy` 需保持 0 错误）。
+5. **Python 3.12 编码风格**：
    - 使用标准 `datetime.now(timezone.utc)` 而非 `datetime.utcnow()`
    - 使用 `inspect.iscoroutinefunction` 而非 `asyncio.iscoroutinefunction`
    - 不使用 Python 2 遗留语法（`class X(object):`、`super(Cls, self)`、`from __future__ import ...`）
    - 若新增非 `.py` 包内静态文件，请同步更新 `MANIFEST.in` 与 `pyproject.toml` 中的 `[tool.setuptools.package-data]`
-5. **开源协议合规**：本项目采用 MIT 协议并 fork 自 `ihandmine/aioscpy`，修改与分发时请保留 `LICENSE` 中上游原作者与本项目的版权声明。
+6. **开源协议合规**：本项目采用 MIT 协议并 fork 自 `ihandmine/aioscpy`，修改与分发时请保留 `LICENSE` 中上游原作者与本项目的版权声明。

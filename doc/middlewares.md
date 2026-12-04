@@ -1,0 +1,195 @@
+# 内置中间件与缓存
+
+下载器中间件处在引擎与下载处理器之间：请求发出前（`process_request`）、响应回来后（`process_response`）、下载失败时（`process_exception`）各有一个入口。Aiofox 自带一批内置中间件，全部登记在 `DOWNLOADER_MIDDLEWARES_BASE` 里：
+
+- **默认开启**：`AdaptiveConcurrencyMiddleware`、`RetryMiddleware`、`DownloaderStats`；
+- **按需开启**：其余的默认不生效，各自的设置打开后才启用（未启用时不打警告、不占开销）。
+
+在项目的 `settings.py`（或爬虫的 `custom_settings`）里打开：
+
+```python
+REDIRECT_ENABLED = True
+COOKIES_ENABLED = True
+HTTPCACHE_ENABLED = True
+DEFAULT_HEADERS = {"Accept-Language": "zh-CN,zh;q=0.9"}
+USER_AGENT = ["Mozilla/5.0 (Windows NT 10.0; Win64; x64) …", "Mozilla/5.0 (Macintosh…)"]
+```
+
+---
+
+## 1. 总览
+
+权重越小越靠近引擎。请求按权重**从小到大**经过，响应按**从大到小**返回。
+
+| 中间件 | 权重 | 开关 | 作用 |
+|---|---|---|---|
+| `HttpErrorMiddleware` | 50 | `HTTPERROR_ENABLED` | 丢弃不在允许范围内的错误状态码 |
+| `UserAgentMiddleware` | 400 | `USER_AGENT` | 设置 `User-Agent` |
+| `AdaptiveConcurrencyMiddleware` | 500 | 始终开启 | 按响应时间调整并发 |
+| `DefaultHeadersMiddleware` | 550 | `DEFAULT_HEADERS` | 补充请求里没有的头 |
+| `RetryMiddleware` | 550 | 始终开启 | 超时 / 连接错误与指定状态码的重试 |
+| `RedirectMiddleware` | 600 | `REDIRECT_ENABLED` | 在引擎里跟随重定向 |
+| `CookiesMiddleware` | 700 | `COOKIES_ENABLED` | 记住并回传 Cookie |
+| `HttpCacheMiddleware` | 750 | `HTTPCACHE_ENABLED` | 把响应缓存到磁盘 |
+| `HybridRoutingMiddleware` | 800 | `AUTO_BROWSER_ENABLED` | 需要 JavaScript 的页面自动改走浏览器 |
+| `DownloaderStats` | 850 | `DOWNLOADER_STATS` | 请求 / 响应计数与字节数 |
+| `VerboseLoggingMiddleware` | 900 | `VERBOSE_LOGGING` | 打印每个请求与响应的头和正文 |
+| `SnapshotMiddleware` | 950 | `SNAPSHOT_DIR` | 把每个响应存成快照文件 |
+
+最后两个属于调试工具，见[调试工具](./debugging.md)。
+
+---
+
+## 2. 自动路由到浏览器
+
+不必事先知道哪些页面由 JavaScript 渲染。开启后，请求照常走 HTTP，**响应**表明页面需要浏览器时，再由浏览器重新请求一次：
+
+```python
+custom_settings = {
+    "AUTO_BROWSER_ENABLED": True,
+    "AUTO_BROWSER_URL_PATTERNS": [r"/js/"],          # URL 命中任一正则
+    "AUTO_BROWSER_STATUS_CODES": [403, 521],          # 或状态码在列表里
+    "AUTO_BROWSER_MISSING_SELECTORS": ["div.quote"],  # 或这些选择器一个都不在页面里
+}
+```
+
+三条规则命中任意一条即路由。另可在爬虫里写一个钩子做自己的判断（可以是协程函数）：
+
+```python
+def needs_browser(self, response):
+    return "enable JavaScript" in response.text
+```
+
+- 路由后的请求带 `meta["playwright"] = True` 与 `meta["auto_routed"]`（值是命中的规则名：`url_pattern` / `status_code` / `missing_selectors` / `spider`），**只路由一次**，响应带 `playwright` 标志。
+- 浏览器请求本身、已路由的请求、缓存命中的响应都不会被再次检查；选择器规则只检查 HTML 响应。
+- 选择器规则的含义是「页面里**一个都**找不到」，用来识别「服务器返回的源码里没有预期内容」的页面。注意它对没有这些元素的页面（比如作者详情页）同样成立，规则要与站点结构匹配，或改用 URL 正则 / `needs_browser`。
+- 统计里 `hybrid/routed` 与 `hybrid/routed/<规则>` 记录路由次数。
+
+代价是每个被路由的页面都多一次 HTTP 请求。完整示例见 [`example/auto_routing_quotes.py`](../example/auto_routing_quotes.py)。
+
+---
+
+## 3. 请求头
+
+```python
+DEFAULT_HEADERS = {"Accept": "text/html", "Accept-Language": ["zh-CN", "en-US"]}
+USER_AGENT = "aiofox/0.2"
+```
+
+- `DEFAULT_HEADERS` **只补请求里没有的头**；值可以是字符串、列表或可调用对象。列表值按下载槽（域名）随机选一个并保持不变，同一个域名的请求始终用同一个值。
+- `USER_AGENT` 可以是字符串、列表或 `callable(request, spider)`，列表的行为同上。
+- 浏览器请求的 `User-Agent` 由 Playwright 的 `PLAYWRIGHT_USER_AGENT` 决定，这两个设置只作用于 HTTP 请求。
+
+请求头的读写工具在 `aiofox.utils.headers`（`get_header` / `get_all` / `set_header` / `has_header` / `delete_header`），兼容 `dict`、`anti_header.Headers` 以及 httpx / aiohttp / requests 各自的头容器。
+
+---
+
+## 4. 重定向
+
+`REDIRECT_ENABLED = True` 时，由中间件在引擎里跟随重定向（HTTP 处理器自身默认跟随；开启后中间件让处理器不跟随，于是每个中间件都能看到 30x 响应本身）。
+
+| 设置 | 默认值 | 说明 |
+|---|---|---|
+| `REDIRECT_MAX_TIMES` | `20` | 最多跟随次数，超过则放弃并打警告，响应原样交给回调 |
+| `REDIRECT_STATUSES` | `[301, 302, 303, 307, 308]` | 跟随的状态码 |
+
+- 新请求由 `request.replace()` 生成，保留原请求的头；`301 / 302 / 303` 把 `POST` 改成 `GET` 并去掉请求体相关的头。
+- 跳到**另一个主机**时，去掉 `Cookie`、`Authorization`、`Proxy-Authorization`，避免凭证泄漏。
+- `meta["redirect_urls"]` 是经过的 URL 列表，`meta["redirect_times"]` 是次数；最终响应的 `flags` 里有 `redirected` 与 `redirected_<状态码>`。
+- `meta["dont_redirect"] = True` 的请求不跟随；浏览器请求不经过这个中间件（由浏览器自己处理）。
+
+---
+
+## 5. Cookie
+
+`COOKIES_ENABLED = True` 后，响应里的 `Set-Cookie` 被记住并在此后的请求里回传（基于 `http.cookiejar`）。
+
+- `meta["cookiejar"]`：给请求指定一个 Cookie 罐。同一个爬虫里登录与匿名抓取各用一个罐，互不串味：
+
+  ```python
+  yield Request(url, meta={"cookiejar": "logged-in"})
+  ```
+
+- `meta["dont_merge_cookies"] = True`：这个请求设置的 Cookie 不并入罐（一次性请求）。
+- `Request(url, cookies={"a": "1"})` 的 Cookie 会随请求发出。
+- `COOKIES_DEBUG = True` 时，每次发送与接收 Cookie 都打 DEBUG 日志。
+- 浏览器请求由 Playwright 的上下文自己管理 Cookie，不经过这个中间件；给浏览器请求带 Cookie 用 `meta["playwright_cookies"]`，见 [Playwright 浏览器渲染](./playwright.md)。
+
+---
+
+## 6. HTTP 错误状态码
+
+`HTTPERROR_ENABLED = True` 后，2xx 以外的响应默认**不进回调**：
+
+```python
+HTTPERROR_ALLOWED_CODES = [404, 410]   # 这些状态码照常交给回调
+```
+
+也可以按爬虫（`handle_httpstatus_list`、`handle_httpstatus_all`）或按请求（`meta["handle_httpstatus_list"]`、`meta["handle_httpstatus_all"]`）放行。被丢弃的响应抛出 `aiofox.exceptions.HttpError`（`IgnoreRequest` 的子类）：
+
+- 请求有 `errback` 时交给 `errback`，异常的 `response` 属性就是那个响应；
+- 没有 `errback` 时静默跳过，不算爬虫错误。
+
+统计里 `httperror/ignore/<状态码>` 记录各状态码被丢弃的次数。
+
+---
+
+## 7. HTTP 缓存
+
+开发解析器时反复请求同一批页面既慢又给站点添麻烦。开启缓存后，第二次请求同一个 URL 直接读磁盘：
+
+```python
+HTTPCACHE_ENABLED = True
+```
+
+| 设置 | 默认值 | 说明 |
+|---|---|---|
+| `HTTPCACHE_DIR` | `httpcache` | 缓存目录（相对工作目录），按爬虫名分子目录 |
+| `HTTPCACHE_EXPIRATION_SECS` | `0` | 缓存多少秒后过期并重新下载，`0` 永不过期 |
+| `HTTPCACHE_IGNORE_HTTP_CODES` | `[429, 500, 502, 503, 504]` | 这些状态码的响应不缓存 |
+| `HTTPCACHE_IGNORE_SCHEMES` | `['file']` | 这些协议的请求不缓存 |
+| `HTTPCACHE_POLICY` | `aiofox.libs.httpcache.DummyPolicy` | 决定缓存什么、何时使用 |
+| `HTTPCACHE_STORAGE` | `aiofox.libs.httpcache.FileSystemCacheStorage` | 决定存在哪里 |
+
+- **命中**：响应带 `cached` 标志（未过期时再加 `fresh`）。统计 `httpcache/hit` / `miss` / `store` / `stale`。
+- **过期**：超过 `HTTPCACHE_EXPIRATION_SECS` 的响应不使用，页面重新下载并覆盖。
+- **按请求控制**：`meta["dont_cache"] = True` 不缓存；`meta["cache_key"]`（字符串或可调用对象）自定义缓存键，同一 URL 的不同变体（登录前后、不同参数）可以分开缓存。
+- **浏览器渲染结果也会缓存**：缓存键里带 `playwright` 标记，渲染后的页面和它的原始 HTML 各存一份。截图不缓存：从缓存读回的响应没有 `meta["playwright_screenshot"]`。
+
+### 缓存钩子
+
+`HTTPCACHE_POLICY` 指向的类就是缓存钩子：构造函数接收 `Settings`，实现下面几个方法即可换成自己的规则（按响应头、按 URL 模式……）：
+
+```python
+from aiofox.libs.httpcache import CachePolicy
+
+
+class ByHeaderPolicy(CachePolicy):
+    def should_cache_request(self, request):
+        return request.method == "GET" and not request.meta.get("dont_cache")
+
+    def should_cache_response(self, response, request):
+        return "no-store" not in response.headers.get(b"Cache-Control", b"")
+
+    def is_cached_response_fresh(self, response, request):
+        return True   # 这里可以用 response.cached_at 与响应头计算有效期
+```
+
+`HTTPCACHE_POLICY = 'myproject.policies.ByHeaderPolicy'` 即生效。自定义存储实现 `retrieve_response(spider, key)` 与 `store_response(spider, key, response)` 两个同步方法，用 `HTTPCACHE_STORAGE` 指向它。
+
+---
+
+## 8. 调整顺序、替换与禁用
+
+项目里用 `DOWNLOADER_MIDDLEWARES` 在内置清单之上叠加，数值为 `None` 表示禁用：
+
+```python
+DOWNLOADER_MIDDLEWARES = {
+    "aiofox.libs.downloadermiddlewares.redirect.RedirectMiddleware": None,  # 关掉重定向
+    "myproject.middlewares.MyMiddleware": 560,                              # 加在自己的位置
+}
+```
+
+自己写中间件：一个带 `from_crawler(crawler)` 类方法的普通类，按需实现 `process_request(request, spider)`、`process_response(request, response, spider)`、`process_exception(request, exception, spider)`（都可以是协程函数），不想启用时在 `from_crawler` 里 `raise NotConfigured`。
+
+`process_request` 返回 `None` 继续往下走，返回 `Response` 直接当作下载结果，返回 `Request` 交给引擎重新调度；`process_response` 必须返回响应或请求；`process_exception` 返回 `None` 表示不处理。

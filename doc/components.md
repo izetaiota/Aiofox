@@ -31,6 +31,8 @@ Aiofox 内置 5 种下载器后端，均位于 `aiofox/core/downloader/handlers/
 - `request.meta["download_slot"]`：自定义下载 Slot 的分组键（默认按主机名划分），让不同主机共用同一个并发 / 延迟额度。
 - `request.meta["dont_retry"]`：为 `True` 时关闭内置重试；`retry_times` 由 `RetryMiddleware` 维护，记录当前请求已重试的次数。
 
+此外，内置中间件还识别一批按请求的 `meta` 键：`dont_redirect`（不跟随重定向）、`cookiejar` / `dont_merge_cookies`（Cookie 罐与一次性请求）、`dont_cache` / `cache_key`（HTTP 缓存）、`dont_snapshot`（不保存快照）等，见[内置中间件与缓存](./middlewares.md)。
+
 ### 1.3 Playwright 浏览器处理器（按请求自动路由）
 
 除上表 5 种 HTTP 后端外，`aiofox.core.downloader.handlers.playwright.PlaywrightDownloadHandler` 负责 JS 渲染页面。它**不通过 `DOWNLOAD_HANDLER` 选择**：`Downloader` 在发送每个请求前检查 `meta["playwright"]`，为真时路由到浏览器处理器，否则交给 HTTP 后端。浏览器处理器与其浏览器池在第一个浏览器请求出现时才创建，未使用时没有任何开销。完整说明见 [Playwright 浏览器渲染](./playwright.md)。
@@ -47,10 +49,13 @@ SCHEDULER = "aiofox.core.scheduler.memory.MemoryScheduler"
 
 底层使用 `aiofox.queue.memory._queue.PriorityQueue`（基于 `asyncio.Queue` + `pickle` 序列化），适用于单机运行、无需外部中间件。
 
+设置 `JOBDIR` 后支持**单机续爬**：队列里未下载的请求、在途请求与去重指纹，每 `JOBDIR_SAVE_INTERVAL`（默认 30 秒）及爬虫关闭时由 `aiofox.libs.job.JobDir` 写入该目录（先写临时文件再原子替换，`crawl_state.pickle`）。下次用同一个 `JOBDIR` 启动时恢复队列与指纹并跳过 `start_requests()`（日志 `Resuming crawl from …`）；正常跑完（`finish_reason == "finished"`）状态文件被清除，`shutdown`（Ctrl+C / SIGTERM）或进程被杀则保留。回调不是爬虫方法的请求无法保存（日志 `Cannot save request …`）。完整说明见[断点续爬与 Redis](./persistence.md)。
+
 ### 2.2 Redis 分布式调度器
 
 ```python
 SCHEDULER = "aiofox.core.scheduler.redis.RedisScheduler"
+DUPEFILTER_CLASS = "aiofox.dupefilters.RedisDupeFilter"   # 多 worker 共享去重（见 2.4）
 REDIS_URI = "redis://:password@127.0.0.1:6379/1"
 # 或使用字典形式：
 # REDIS_TCP = {"host": "127.0.0.1", "port": 6379, "password": "password", "db": 1}
@@ -61,8 +66,12 @@ SPIDER_IDLE = True  # 可选：队列空时不退出，持续监听新任务
 **工作原理**：
 - 底层使用 `aiofox.queue.redis._queue_async.aio_priority_queue`（基于 `redis.asyncio` 的 `BlockingConnectionPool`）。
 - 请求先通过 `aiofox.queue.convert.request_to_dict()` 转为可序列化字典（`callback` / `errback` 自动保存为 Spider 方法名），再用 `json` 序列化写入 Redis Sorted Set（`ZADD`），分值为 `-priority`（优先级越高越先出队）。
-- 出队通过事务管线原子执行 `ZRANGE` + `ZREMRANGEBYRANK`，并反序列化还原为 `Request` 对象。
-- **多机分布式部署**：在多台机器运行同一 `Spider` 并配置相同的 `REDIS_URI` 和 `QUEUE_KEY`，即可共同消费同一队列。
+- **取出与确认**：`pop` 由一段 Lua 脚本原子完成「`ZRANGE` + `ZREMRANGEBYRANK` 出队 + 写入该 worker 的在途集合 + 刷新心跳」；请求被爬虫处理完后，引擎调用 `release(request)` → 队列的 `finish(request)` 从在途集合删除（确认）。Redis 里共有三类键：`QUEUE_KEY`（队列）、`<QUEUE_KEY>:workers`（各 worker 心跳）、`<QUEUE_KEY>:inflight:<worker_id>`（各 worker 在途请求）。
+- **在途回收**：worker 超过 `REDIS_WORKER_TTL`（默认 30 秒）没有心跳即视为死亡，它在途的请求由任意存活 worker 立即放回队列；存活 worker 的请求在途超过 `REDIS_INFLIGHT_TIMEOUT`（默认 600 秒，`0` 关闭）也被放回。引擎每次心跳都触发一次回收检查（至多每 10 秒做一次），判断爬虫是否结束（队列取空）时再强制做一次；回收失败（Redis 暂不可用）只记警告，不中断抓取。
+- **退出时机**：自己的任务做完但其它存活 worker 仍有在途请求时，worker 不会退出（`has_pending_requests()` 把它们算作待处理——那些请求可能产出新任务）。正常关闭时 worker 先从 workers 集合注销，再把本机在途请求放回队列。
+- **多机分布式部署**：在多台机器运行同一 `Spider` 并配置相同的 `REDIS_URI` 和 `QUEUE_KEY`，即可共同消费同一队列；队列键与指纹键都带 `%(spider)s`，换爬虫名等于换队列。
+
+完整说明见[断点续爬与 Redis](./persistence.md)。
 
 ### 2.3 RabbitMQ 独立队列模块
 
@@ -91,7 +100,9 @@ if method:
 - **关闭去重**：`DUPEFILTER_CLASS = None`。
 - **自定义过滤器**：继承 `aiofox.dupefilters.BaseDupeFilter` 并实现 `request_seen(request) -> bool`（返回 `True` 表示重复），可选实现 `open()` / `close(reason)` / `log(request, spider)`。
 
-> 指纹集合保存在过滤器实例所在的进程内：使用 `RedisScheduler` 多机部署时，各进程只知道自己调度过的请求（跨进程共享的 `RedisDupeFilter` 属于后续路线图）。
+**`RedisDupeFilter`**（`aiofox.dupefilters.RedisDupeFilter`）：把指纹放在 Redis ZSET（`DUPEFILTER_KEY`，默认 `%(spider)s:dupefilter`）里，一条 `ZADD key fp now NX` 完成判重，所有配置相同的 worker 共享同一份指纹。`DUPEFILTER_TIMEOUT`（秒）给指纹加上首次出现后的过期时间，默认 `None` 永不过期。它的 `request_seen` / `open` / `close` 是协程方法，调度器会自动 await。使用 `RedisScheduler` 多机部署时应显式配置它——默认的 `MemoryDupeFilter` 各进程各管各的，同一个请求可能被不同 worker 各抓一次。
+
+`MemoryDupeFilter` 的指纹集合支持被恢复：带 `JOBDIR` 续爬时，状态文件里的指纹经 `load_fingerprints()` 重新载入。
 
 ---
 
@@ -165,6 +176,22 @@ async def process_response(self, request, response, spider):
 2. **`RetryMiddleware`（权重 550，`aiofox.libs.downloadermiddlewares.retry`）**：响应状态码在 `RETRY_HTTP_CODES` 内，或下载抛出超时 / 连接类异常时，按指数退避（`RETRY_BACKOFF_BASE × 2^(n-1)`，上限 `RETRY_BACKOFF_MAX`）重试，最多 `RETRY_TIMES` 次；429 / 503 响应会遵循 `Retry-After`（不超过 `RETRY_MAX_AFTER`）。统计项：`retry/count`、`retry/max_reached`、`retry/status_code_count/<code>`、`retry/exception_type_count/<module.Exception>`。受 `RETRY_ENABLED` 控制。
 3. **`DownloaderStats`（权重 850）**：受 `DOWNLOADER_STATS` 控制，统计请求数、各 HTTP 方法计数、请求/响应字节数及各状态码数量。
 
+除以上三个始终开启的中间件外，`DOWNLOADER_MIDDLEWARES_BASE` 还登记了一批**按需开启**的内置中间件，各自的设置打开后才生效（未启用时不打警告、不占开销）：
+
+| 中间件 | 权重 | 开关 |
+|---|---|---|
+| `HttpErrorMiddleware`（`aiofox.libs.downloadermiddlewares.httperror`） | 50 | `HTTPERROR_ENABLED` |
+| `UserAgentMiddleware`（`aiofox.libs.downloadermiddlewares.useragent`） | 400 | `USER_AGENT` |
+| `DefaultHeadersMiddleware`（`aiofox.libs.downloadermiddlewares.defaultheaders`） | 550 | `DEFAULT_HEADERS` |
+| `RedirectMiddleware`（`aiofox.libs.downloadermiddlewares.redirect`） | 600 | `REDIRECT_ENABLED` |
+| `CookiesMiddleware`（`aiofox.libs.downloadermiddlewares.cookies`） | 700 | `COOKIES_ENABLED` |
+| `HttpCacheMiddleware`（`aiofox.libs.httpcache`） | 750 | `HTTPCACHE_ENABLED` |
+| `HybridRoutingMiddleware`（`aiofox.libs.downloadermiddlewares.hybridrouting`） | 800 | `AUTO_BROWSER_ENABLED`（自动路由到浏览器） |
+| `VerboseLoggingMiddleware`（`aiofox.libs.downloadermiddlewares.debug`） | 900 | `VERBOSE_LOGGING` |
+| `SnapshotMiddleware`（`aiofox.libs.downloadermiddlewares.snapshot`） | 950 | `SNAPSHOT_DIR` |
+
+每个中间件的行为、设置与按请求的 `meta` 覆盖项见[内置中间件与缓存](./middlewares.md)。
+
 ---
 
 ## 4. 数据处理管道（Item Pipelines）
@@ -220,6 +247,22 @@ class QuoteItem(Item):
 - 未声明的键无法赋值（`KeyError`），与 `py_type` 不匹配的非 `None` 值会被拒绝（`TypeError`）；`default` 为可调用对象时每个 Item 各调用一次，否则深拷贝一份。
 - `item.validate()` 检查必填字段（`required=True`）是否为 `None`、字段类型是否匹配、是否混入未声明的键，有问题时抛出 `aiofox.exceptions.ItemValidationError`。
 - `ItemPipelineManager` 在调用第一个 Pipeline 之前会对带 `validate()` 方法的 Item 自动执行校验，校验失败的 Item 按 Pipeline 异常处理（触发 `item_error`，不导出），无需在每个 Pipeline 里重复校验。普通 `dict` 不受影响。
+
+### 4.2 内置媒体管道：`FilesPipeline` / `ImagesPipeline`
+
+`aiofox.libs.pipelines` 提供两个下载 Item 所列媒体文件的管道，需在 `ITEM_PIPELINES` 里显式注册：
+
+```python
+ITEM_PIPELINES = {"aiofox.libs.pipelines.FilesPipeline": 1}
+FILES_STORE = "files"   # 不设置则管道抛 NotConfigured，不参与处理
+```
+
+- Item 类需事先声明 URL 字段（`FILES_URLS_FIELD`，默认 `file_urls`）与结果字段（`FILES_RESULT_FIELD`，默认 `files`）——`Item` 只接受声明过的字段，结果字段漏声明会在写入时抛 `KeyError`；
+- 文件按内容 SHA-1 命名，存为 `<STORE>/<哈希前两位>/<次两位>/<完整哈希>.<扩展名>`：内容相同只存一份，同一 URL 一次抓取里只下载一次，已存在的文件记 `status: "uptodate"`；
+- 下载经由 `engine.download(request, spider)`，**全部下载器中间件照常生效**（重试、请求头、Cookie、缓存），计入 `downloader/*` 统计；一个文件下载失败只记警告与统计（`file_error_count`），Item 带着其余文件继续；
+- `ImagesPipeline` 继承自文件管道（`aiofox.libs.pipelines.images.ImageException` 继承 `FileException`），按文件魔数校验图片；装了 Pillow（`pip install "aiofox[images]"`）后支持 `IMAGES_THUMBS` 缩略图与 `IMAGES_MIN_WIDTH` / `IMAGES_MIN_HEIGHT` 尺寸过滤。
+
+可覆盖的钩子（`get_media_requests` / `media_content` / `file_path` / `media_downloaded` / `item_completed`）、全部设置与统计项见[文件与图片管道](./pipelines.md)。
 
 ---
 
@@ -299,3 +342,34 @@ def my_sink(message):
 
 LogFormatter.setter_log_handler(logger, callback=my_sink)
 ```
+
+---
+
+## 8. 引擎与爬虫生命周期（`ExecutionEngine` / `Scraper`）
+
+### 8.1 在途请求跟踪
+
+引擎的 `Slot.inprogress` 保存每一个「已从调度器取出、结果尚未被爬虫处理完」的请求：`task_beat` 批量取出请求时加入集合，直到响应（或下载失败）被 `Scraper` 处理完，才由 `engine.request_finished(request)` 移除并调用调度器的 `release(request)` 确认（Redis 队列借此把它从在途集合删除）。中间件返回**新请求**时（内置重试、自动路由到浏览器等），新请求立即被调度，原请求马上结束——在途占用随之转移。引擎的空闲判定（`spider_is_idle`）把在途请求、解析器积压与 `engine.download()` 的在途下载都算在内。
+
+### 8.2 `engine.download(request, spider)`
+
+不走调度器的直接下载入口：请求带着全部下载器中间件立即交给下载器，结果交给调用方——成功返回响应，下载失败（含重试耗尽）把异常抛给调用方，不进入 `errback`。文件 / 图片管道用它下载媒体；回调或管道里也可以直接 `await spider.crawler.engine.download(request, spider)`。这类下载不经过去重过滤、不入队，也不产生 `response_received_count`（没有回调处理它），`downloader/*` 统计照常；它们计入引擎忙碌状态（抓取不会在它完成前结束）；爬虫关闭时未完成的下载以异常收尾。
+
+### 8.3 解析与优雅关闭
+
+- `Scraper` 的解析循环用 `asyncio.Event` 等待新结果：响应（或失败）入队时事件被置位，循环立即被唤醒并逐条创建解析任务，不再轮询等待。
+- `Ctrl+C` / `SIGTERM` 走正常关闭流程：每个打开的爬虫以 `shutdown` 为原因关闭（最多等待 `SHUTDOWN_TIMEOUT`，默认 10 秒）；解析器里排队或正在处理的请求（`Scraper.pending_requests()`）与调度器在途请求一起放回队列——绕过去重过滤器（指纹已被见过），持久化队列因此能续爬；再按一次信号才强制退出。
+- 关闭原因：正常跑完为 `finished`（`JOBDIR` 状态清除），Ctrl+C / SIGTERM 为 `shutdown`（状态保留），`shell` 命令的引擎以 `shell` 为原因关闭。
+
+单机续爬（`JOBDIR`）与 Redis 在途回收的完整机制见[断点续爬与 Redis](./persistence.md)。
+
+---
+
+## 9. 命令（Commands）
+
+CLI 子命令都实现 `aiofox.commands.AiofoxCommand`（`syntax()` / `short_desc()` / `add_options()` / `run()`），由 `aiofox.cmdline` 按名称分发。除 `startproject` / `genspider` / `crawl` 等之外，还有两个调试与检查命令：
+
+- **`aiofox shell`**（`aiofox.commands.shell.Command`）：抓取一个 URL（或 `--snapshot FILE` 离线打开快照），进入带完整抓取上下文的控制台——`response` / `request` 已绑定，`fetch(url, browser=False, **kwargs)` 经引擎（全部下载器中间件生效）再抓，`view(response)` 用浏览器打开响应，`await_(coro)` 在引擎事件循环上执行协程，`-c CODE` 非交互执行一段代码。引擎运行在独立线程里为控制台服务，退出时以 `shell` 为原因关闭；该命令忽略 `JOBDIR` 并关闭 `STATS_DUMP`，不会读取或清掉进行中的抓取状态。
+- **`aiofox list`**（`aiofox.commands.list.Command`）：加载 `NEWSPIDER_MODULE`（默认 `spiders/`）目录，打印每个爬虫的 `name`，每行一个、按名称排序；仅在项目目录内可用。
+
+全部选项与用法见[调试工具](./debugging.md)。

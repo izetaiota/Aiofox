@@ -8,7 +8,7 @@
 
 **Aiofox** is a fast, high-level asynchronous web crawling and scraping framework built on **Python 3.12+ asyncio**. Derived from [aioscpy](https://github.com/ihandmine/aioscpy), it keeps the Scrapy-style developer experience while modernizing the engine, HTTP backends, packaging, and distributed scheduling for the current Python ecosystem.
 
-> **Status:** hybrid HTTP + Playwright rendering, built-in retry and duplicate filtering, per-domain concurrency, `Item` validation and feed export are implemented on `main` and not released yet (see *Unreleased* in the [Changelog](./CHANGELOG.md)). Advanced anti-block features are still on the roadmap.
+> **Status:** hybrid HTTP + Playwright rendering, crawl resume (graceful shutdown, `JOBDIR`, Redis queue with acknowledgements), opt-in downloader middlewares and an HTTP cache, `FilesPipeline` / `ImagesPipeline`, `aiofox shell`, full type annotations, built-in retry and duplicate filtering, per-domain concurrency, `Item` validation and feed export are implemented and not released yet — the `v0.1.x` MVP is on `main`, the rest on `feat/v0.2.x` (see *Unreleased* in the [Changelog](./CHANGELOG.md)). Advanced anti-block features are still on the roadmap.
 
 ## ✨ Features
 
@@ -18,8 +18,13 @@
 - **Hybrid HTTP + Playwright in one spider** — flag the requests that need JavaScript with `meta["playwright"] = True`; they are rendered by a pooled browser (optional extra) with `session_id` context isolation, resource blocking, wait strategies and automatic restart after a crash, while every other request keeps going through HTTP.
 - **5 pluggable HTTP backends** — `httpx` (default), `aiohttp`, `requests`, `curl_cffi`, and `pyhttpx`, switched with a single `DOWNLOAD_HANDLER` setting.
 - **Built-in reliability** — per-domain concurrency and delay slots, `RetryMiddleware` with exponential backoff that honours `Retry-After`, and a memory `DupeFilter` wired into the scheduler.
+- **Crawl resume & graceful shutdown** — `Ctrl+C` / `SIGTERM` close the open spiders the normal way (in-flight requests go back to the scheduler, `finish_reason` is `shutdown`); set `JOBDIR` and the queue, the in-flight requests and the seen fingerprints survive an interruption; the Redis queue acknowledges requests and hands a dead worker's in-flight requests back to the queue.
+- **Opt-in downloader middlewares & HTTP cache** — all registered in `DOWNLOADER_MIDDLEWARES_BASE`, each off until its setting turns it on: auto-routing of pages that turn out to need JavaScript to the browser, `DEFAULT_HEADERS` / `USER_AGENT` (a list value is picked per domain and kept), redirects with cross-host credential stripping, cookies with named jars, non-2xx filtering, and a disk HTTP cache; verbose logging and response snapshots for debugging.
 - **Item model and feed export** — declarative `Item` / `Field` with validation before the pipelines, and JSON Lines / CSV export through `-o` / `-O` / `-t` or the `FEEDS` setting.
-- **Distributed crawling with Redis** — `RedisScheduler` backed by `redis.asyncio` sorted-set priority queues, plus a synchronous producer queue for external task feeders.
+- **Media pipelines & `engine.download()`** — `FilesPipeline` / `ImagesPipeline` download the URLs an item lists and store them by content hash (SHA-1, no duplicates), with thumbnails and size filters for images (Pillow); `await crawler.engine.download(request, spider)` bypasses the scheduler but keeps every downloader middleware.
+- **Playwright page actions & screenshots** — declarative `playwright_page_action` steps (click / fill / press / scroll / wait) or a callable receiving the page, screenshots into the response meta or to disk, per-request `playwright_cookies` / `playwright_proxy`, and context fingerprint settings (`PLAYWRIGHT_USER_AGENT`, `PLAYWRIGHT_VIEWPORT`, `PLAYWRIGHT_LOCALE`, `PLAYWRIGHT_TIMEZONE_ID`).
+- **Distributed crawling with Redis** — `RedisScheduler` backed by `redis.asyncio` sorted-set priority queues with per-worker heartbeats and in-flight recovery, `RedisDupeFilter` sharing fingerprints across workers, plus a synchronous producer queue for external task feeders.
+- **Debugging CLI & typed package** — `aiofox shell` interactive console (`fetch` / `view` / `--snapshot`, runs with the project's settings and middlewares) and `aiofox list`; the whole package is type-annotated and ships `py.typed`, checked with mypy (`pip install "aiofox[dev]"` then `python -m mypy`).
 - **Adaptive concurrency & backpressure** — optional `AdaptiveConcurrencyMiddleware` that tunes concurrency from response latency, plus downloader/scraper backpressure and heartbeat-driven garbage collection.
 - **Proxy & TLS control per request** — `meta["proxy"]`, random TLS cipher suites, and browser impersonation via `curl_cffi` (`TLS_CIPHERS`).
 - **Lightweight dependency injection & loguru logging** — automatic `self.di` / `self.logger` injection, console Unicode icon auto-detection, and file log rotation.
@@ -27,7 +32,7 @@
 ### 🚧 Roadmap Highlights (see [ROADMAP.md](./ROADMAP.md))
 
 - **`v0.1.x` (MVP)** — implemented on `main`, unreleased: hybrid HTTP + Playwright browser pool (`meta["playwright"] = True`, resource blocking, `session_id` context isolation, crash restart), memory `DupeFilter`, per-domain concurrency slots, exponential-backoff `RetryMiddleware`, `Item` validation + JSONL/CSV export (`-o`), and `aiofox new` / `aiofox run` CLI shortcuts.
-- **`v0.2.x` (Stable Beta)** — `RedisDupeFilter` & crawl resume, Playwright interaction wrappers (`wait` / `screenshot` / `page_action`) & per-context proxy binding, opt-in local cache hook, `aiofox shell`, full type annotations, and MongoDB/MySQL sample pipelines.
+- **`v0.2.x` (Stable Beta)** — implemented on `feat/v0.2.x` (not merged into `main` yet), unreleased: crawl resume (graceful shutdown, `JOBDIR`, crash-safe Redis queue, `RedisDupeFilter`), opt-in downloader middlewares (auto browser routing, headers / UA, redirects, cookies, HTTP error filtering, HTTP cache), Playwright page actions / screenshots / per-request cookies & proxies / context fingerprint settings, `engine.download()`, `FilesPipeline` / `ImagesPipeline`, `aiofox shell` / `aiofox list`, full type annotations with `py.typed` + mypy. Still open: MongoDB / MySQL sample pipelines.
 - **`v0.3.x ~ v1.0.0` (Ecosystem)** — Proxy pool with health checks (`http` / `https` / `socks5`), anti-crawl detection markers, Prometheus metrics, optional Web UI plugin, distributed sharding, and Docker deployment.
 
 ## 📦 Requirements & Installation
@@ -43,6 +48,11 @@ pip install aiofox[all]
 
 # Specific HTTP backend
 pip install aiofox[aiohttp,httpx]
+
+# Browser rendering, image pipelines, development & testing tools
+pip install "aiofox[playwright]"
+pip install "aiofox[images]"
+pip install "aiofox[dev]"
 
 # Latest version from GitHub
 pip install git+https://github.com/izetaiota/Aiofox
@@ -68,7 +78,9 @@ pip install -e .
 | `aiofox[curl_cffi]` | `curl_cffi` | Browser TLS impersonation via `CurlCffiDownloadHandler` |
 | `aiofox[rabbitmq]` | `pika` | RabbitMQ priority queue utilities |
 | `aiofox[playwright]` | `playwright` | Browser rendering for requests with `meta["playwright"] = True`; run `playwright install chromium` afterwards |
-| `aiofox[all]` | all optional HTTP & queue extras | Everything except the Playwright extra and browser binaries |
+| `aiofox[images]` | `Pillow` | `ImagesPipeline` thumbnails and size filters |
+| `aiofox[dev]` | `mypy`, `fakeredis[lua]`, `Pillow` | Type checking and the test suite (the Redis tests run on fakeredis) |
+| `aiofox[all]` | all optional HTTP & queue extras | Everything except the `playwright`, `images` and `dev` extras |
 
 ## 🚀 Quick Start
 
@@ -142,7 +154,7 @@ class JsQuotesSpider(Spider):
             yield response.follow(next_page, meta={'playwright': True})
 ```
 
-A larger runnable example that mixes static pages, author pages and JS pages in one crawl lives in [`example/hybrid_quotes.py`](./example/hybrid_quotes.py).
+A larger runnable example that mixes static pages, author pages and JS pages in one crawl lives in [`example/hybrid_quotes.py`](./example/hybrid_quotes.py). [`example/auto_routing_quotes.py`](./example/auto_routing_quotes.py) shows the opt-in auto-routing instead: every page is first requested over HTTP, and only the pages whose quotes are missing from the response are re-requested in the browser.
 
 ### Run Spiders
 
@@ -155,6 +167,12 @@ aiofox runspider quotes.py
 
 # Inside a project that defines exactly one spider
 aiofox run
+
+# Inspect a page in an interactive console (fetch / view / --snapshot)
+aiofox shell https://quotes.toscrape.com/page/2/
+
+# List the spiders a project defines
+aiofox list
 
 # List all CLI commands
 aiofox -h
@@ -197,12 +215,12 @@ if __name__ == '__main__':
 | `playwright_wait_for` | `str` | ✅ `v0.1.x` | CSS selector that must appear before the rendered HTML is captured |
 | `download_slot` | `str` | ✅ `v0.1.x` | Share one concurrency / delay slot between requests (default: one slot per hostname) |
 | `dont_retry` | `bool` | ✅ `v0.1.x` | Skip the built-in retry middleware for this request |
-| `playwright_timeout` | `int` | 🚧 `v0.2.x` | Per-request browser page timeout (ms) |
-| `playwright_screenshot` | `bool` | 🚧 `v0.2.x` | Capture a page screenshot |
-| `playwright_screenshot_path` | `str` | 🚧 `v0.2.x` | Screenshot output path |
-| `playwright_proxy` | `str` | 🚧 `v0.2.x` | Bind a proxy to the browser context |
-| `playwright_cookies` | `list` | 🚧 `v0.2.x` | Custom browser cookies |
-| `playwright_page_action` | `callable` | 🚧 `v0.2.x` | Custom page interaction callback (click, scroll, form fill) |
+| `playwright_timeout` | `int` | ✅ `v0.2.x` | Per-request browser time budget in **seconds**; navigation, waits, page actions and screenshots share it (default `PLAYWRIGHT_PAGE_TIMEOUT = 30`) |
+| `playwright_screenshot` | `bool \| dict` | ✅ `v0.2.x` | Capture a page screenshot (`True`, or options of `Page.screenshot()`); the PNG bytes land in `response.meta["playwright_screenshot"]` |
+| `playwright_screenshot_path` | `str` | ✅ `v0.2.x` | Write the screenshot to this path; when it names a directory the file name is hashed from the URL and the path ends up in `response.meta["playwright_screenshot_file"]` |
+| `playwright_proxy` | `str` | ✅ `v0.2.x` | Bind a proxy to the browser context created for this request (fixed when the context is first created) |
+| `playwright_cookies` | `dict \| list` | ✅ `v0.2.x` | Browser cookies for this request; it gets a one-off context so they do not leak into other sessions |
+| `playwright_page_action` | `callable \| dict \| list` | ✅ `v0.2.x` | Page actions before the HTML is captured: a callable receiving the page, or declarative steps (`click` / `fill` / `press` / `scroll` / `wait_for` / `wait`) |
 
 ## ⚙️ Configuration & Distributed Crawling
 
@@ -235,13 +253,16 @@ DOWNLOAD_HANDLER = "aiofox.core.downloader.handlers.aiohttp.AioHttpDownloadHandl
 ```python
 # Scheduler (memory by default; switch to RedisScheduler for distributed mode)
 SCHEDULER = "aiofox.core.scheduler.redis.RedisScheduler"
+DUPEFILTER_CLASS = "aiofox.dupefilters.RedisDupeFilter"
 
 # Redis connection
 REDIS_URI = "redis://localhost:6379"
 QUEUE_KEY = "%(spider)s:requests"
+REDIS_WORKER_TTL = 30                 # seconds without a heartbeat before a worker counts as dead
+REDIS_INFLIGHT_TIMEOUT = 600          # seconds a request may stay in flight before it is handed back
 ```
 
-Run the same spider on multiple machines pointing at the same Redis server to consume the queue together.
+Run the same spider on multiple machines pointing at the same Redis server to consume the queue together. A request taken from the queue stays in flight until its result is processed; when a worker dies, its in-flight requests go back to the queue and the surviving workers pick them up.
 
 ### Retries, Duplicate Filtering & Browser Rendering
 
@@ -259,6 +280,26 @@ DUPEFILTER_CLASS = "aiofox.dupefilters.MemoryDupeFilter"
 PLAYWRIGHT_MAX_PAGES = 4                          # pages rendered at once, across all domains
 PLAYWRIGHT_BLOCK_RESOURCES = ["image", "media", "font"]
 PLAYWRIGHT_WAIT_UNTIL = "load"                    # or networkidle for pages that fill in later
+```
+
+### Middlewares, Caching & Crawl Resume
+
+```python
+# Opt-in downloader middlewares (all registered in DOWNLOADER_MIDDLEWARES_BASE,
+# each off until its setting turns it on)
+REDIRECT_ENABLED = True                     # follow redirects in the engine
+COOKIES_ENABLED = True                      # remember cookies and send them back
+HTTPCACHE_ENABLED = True                    # serve repeated requests from disk
+HTTPERROR_ENABLED = True                    # drop responses with disallowed status codes
+DEFAULT_HEADERS = {"Accept-Language": "zh-CN,zh;q=0.9"}
+USER_AGENT = ["Mozilla/5.0 …", "Mozilla/5.0 …"]   # str, list (picked per domain) or callable
+
+# Send pages that turn out to need JavaScript to the browser automatically
+AUTO_BROWSER_ENABLED = True
+
+# Crawl resume: queue, in-flight requests and fingerprints survive Ctrl+C
+JOBDIR = "crawl-state/my_spider"            # directory for the crawl state
+SHUTDOWN_TIMEOUT = 10                       # seconds spiders get to close on Ctrl+C / SIGTERM
 ```
 
 ### Response Parsing API
@@ -287,14 +328,18 @@ The full documentation lives in [`doc/`](./doc/):
 | [English Overview](./doc/README_EN.md) | English summary and quick links |
 | [Quick Start & CLI](./doc/quickstart.md) | Installation, CLI commands, `aiofox.cfg`, Spider / Request / Response API |
 | [Architecture](./doc/architecture.md) | Async data flow, dependency injection, `task_beat` / `heart_beat`, backpressure |
-| [Settings Reference](./doc/settings.md) | All 76 settings with priorities and `AIOFOX_*` environment variables |
+| [Settings Reference](./doc/settings.md) | All settings with priorities and `AIOFOX_*` environment variables |
 | [Core Components](./doc/components.md) | HTTP backends, schedulers, dupefilter, middlewares, `Item` model, pipelines, extensions, signals, logging |
-| [Playwright Browser Rendering](./doc/playwright.md) | Per-request HTTP / browser routing, waits, `session_id` isolation, resource blocking, crash recovery |
-| [Practical Examples](./doc/examples.md) | POST requests, proxies, built-in retry, Item model and JSONL/CSV export, custom pipelines, JS pages, Redis producers, multi-spider runs |
-| [API Reference](./doc/api-reference.md) | `Settings`, `StatsCollector`, queues, `call_grace_instance`, `aiofox.utils` |
-| [FAQ & Troubleshooting](./doc/faq.md) | Redis callback rules, empty `start_urls`, `custom_settings` scope, `Settings.freeze`, performance |
+| [Crawl Resume & Redis](./doc/persistence.md) | Graceful shutdown on Ctrl+C, `JOBDIR` resume on one machine, Redis queue with acknowledgements and in-flight recovery, `RedisDupeFilter` |
+| [Downloader Middlewares & Cache](./doc/middlewares.md) | The opt-in built-in middlewares: auto browser routing, headers / UA, redirects, cookies, HTTP error filtering, HTTP cache; writing your own |
+| [Files & Images Pipelines](./doc/pipelines.md) | `FilesPipeline` / `ImagesPipeline`, content-hash storage, thumbnails and size filters, `engine.download()` |
+| [Debugging Tools](./doc/debugging.md) | `aiofox shell`, `aiofox list`, verbose logging, offline snapshots, type checking |
+| [Playwright Browser Rendering](./doc/playwright.md) | Per-request HTTP / browser routing, waits, `session_id` isolation, page actions, screenshots, per-request cookies & proxies, crash recovery |
+| [Practical Examples](./doc/examples.md) | POST requests, proxies, built-in retry, Item model and JSONL/CSV export, custom pipelines, JS pages, auto browser routing, HTTP cache, file / image pipelines, crawl resume, Redis producers, multi-spider runs |
+| [API Reference](./doc/api-reference.md) | `Settings`, `StatsCollector`, queues, `JobDir`, media pipelines, snapshot helpers, `call_grace_instance`, `aiofox.utils` |
+| [FAQ & Troubleshooting](./doc/faq.md) | Redis callback rules, empty `start_urls`, `custom_settings` scope, `Settings.freeze`, resume after Ctrl+C, unencodable requests, files not downloading, performance |
 | [Migration from aioscpy](./doc/migrate-from-aioscpy.md) | Rename mapping, step-by-step migration, Python 3.12 changes |
-| [Testing & Contributing](./doc/testing-and-contributing.md) | Unit tests, coverage, profiling, PEP 621 packaging |
+| [Testing & Contributing](./doc/testing-and-contributing.md) | Unit tests, coverage, profiling, type checking, PEP 621 packaging |
 | [Roadmap](./ROADMAP.md) | Versioned roadmap (`v0.1.x` MVP → `v1.0.0`) & design tradeoffs |
 | [Gap Analysis & Backlog (中文)](./doc/gap-analysis.md) | Competitor gap analysis (Scrapy / Crawlee / scrapy-playwright / aioscpy), code-verified status, P1–P6 priorities, known defects |
 | [Changelog](./CHANGELOG.md) | Release history |
@@ -305,13 +350,20 @@ The full documentation lives in [`doc/`](./doc/):
 python -W default -m tests.run_tests
 ```
 
-The suite runs 155 tests in about 80 seconds. Two of them drive a real browser and are skipped unless the optional extra and a browser binary are installed (`pip install "aiofox[playwright]" && python -m playwright install chromium`).
+The suite runs 405 tests (about five and a half minutes); the end-to-end crawls dominate the runtime because each waits for the engine's 5-second idle heartbeat. The browser tests skip themselves unless the optional extra and a browser binary are installed (`pip install "aiofox[playwright]" && python -m playwright install chromium`), as do the Redis tests without `fakeredis` and the image-pipeline tests without Pillow (`pip install "aiofox[dev]"` installs both).
+
+Type check the package with (configuration in `pyproject.toml` under `[tool.mypy]`):
+
+```shell
+pip install "aiofox[dev]"
+python -m mypy
+```
 
 See [Testing & Contributing](./doc/testing-and-contributing.md) for coverage, end-to-end smoke tests, and profiling.
 
 ## ⚠️ Important Notes
 
-1. Browser requests go through the same downloader middlewares as HTTP requests (retry, stats, adaptive concurrency), but the headers, cookies and proxy set on a `Request` are not forwarded to the browser.
+1. Browser requests go through the same downloader middlewares as HTTP requests (retry, stats, adaptive concurrency, HTTP cache; redirects are handled by the browser itself), but a `Request`'s own headers and body are not forwarded to the browser — its user agent comes from `PLAYWRIGHT_USER_AGENT`, and cookies / proxies go through `meta["playwright_cookies"]` / `meta["playwright_proxy"]`.
 2. Browser rendering is far more resource-intensive than plain HTTP; keep its concurrency low.
 3. Anti-block components only improve success rates and cannot guarantee bypassing every protection layer.
 4. Use this project only for lawful public-data collection and comply with the target site's `robots.txt` and applicable laws.

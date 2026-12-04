@@ -37,6 +37,8 @@ pip install -e .
 | `pip install "aiofox[curl_cffi]"` | `curl_cffi` | 使用浏览器 TLS 指纹模拟的 `CurlCffiDownloadHandler` |
 | `pip install "aiofox[rabbitmq]"` | `pika` | 使用 RabbitMQ 队列模块 |
 | `pip install "aiofox[playwright]"` | `playwright` | 渲染 JS 页面的浏览器下载后端（装完还需执行 `playwright install chromium` 下载浏览器内核，见 [Playwright 浏览器渲染](./playwright.md)） |
+| `pip install "aiofox[images]"` | `Pillow>=10` | `ImagesPipeline` 的缩略图生成与尺寸过滤（见 [文件与图片管道](./pipelines.md)） |
+| `pip install "aiofox[dev]"` | `mypy>=2.4`, `fakeredis[lua]>=2.24`, `Pillow>=10` | 开发环境：类型检查与测试（见 [调试工具 §5](./debugging.md)） |
 | `pip install "aiofox[all]"` | `cryptography`, `httpx[http2]>=0.23.0`, `curl_cffi`, `pika` | 安装全部 HTTP 后端与消息队列依赖（不含 `playwright`，浏览器内核体积较大，按需单独安装） |
 
 ### 1.3 验证安装
@@ -65,6 +67,8 @@ Aiofox 安装后会注册命令行入口 `aiofox`（也可通过 `python -m aiof
 | `crawl` | `aiofox crawl [options] <spider>` | **是** | 在项目目录中按 `Spider.name` 启动爬虫 |
 | `runspider` | `aiofox runspider [options] <spider_file>` | 否 | 直接运行单个 `.py` 爬虫文件，无需创建项目 |
 | `run` | `aiofox run [options] [<spider_file> \| <spider>]` | 否 | 传入 `.py` 文件时等同 `runspider`；传入爬虫名时等同 `crawl`；在只有一个爬虫的项目目录中不带参数可直接运行 |
+| `shell` | `aiofox shell [options] [url]` | 否 | 抓取一个 URL（或用 `--snapshot` 打开离线快照）并进入带完整抓取上下文的交互式控制台，试选择器（见 [调试工具](./debugging.md)） |
+| `list` | `aiofox list` | **是** | 列出项目内全部爬虫名，每行一个，按名称排序 |
 | `version` | `aiofox version [-v]` | 否 | 打印当前 Aiofox 版本号 |
 
 ### 2.2 常用选项
@@ -102,6 +106,19 @@ aiofox runspider single_quotes.py -o - -t jsonlines   # 导出到标准输出
 | `-d TEMPLATE`, `--dump TEMPLATE` | 将指定模板源码打印到终端 |
 | `-t TEMPLATE`, `--template TEMPLATE` | 指定模板名称（`genspider` 默认 `basic`，`onespider` 默认 `crawl`） |
 | `--force` | 目标文件已存在时强制覆盖 |
+
+**调试与检查命令（`shell` / `list`）**：
+
+```shell
+aiofox shell https://quotes.toscrape.com/page/2/   # 抓一页，在控制台里试选择器
+aiofox shell --snapshot snapshots/3f9a….pickle     # 不联网，离线打开一份快照
+aiofox list                                        # 列出项目里的爬虫名
+```
+
+- `shell` 把响应绑定为 `response`，并提供 `fetch(url)`（经引擎再抓一页，`browser=True` 用 Playwright 渲染）、`view(response)`（浏览器里打开）、`await_(coro)` 等助手；`-c CODE` 可非交互执行一段代码，便于写进脚本。它不抓取任何东西：忽略 `JOBDIR`，既不读取也不清掉进行中的抓取状态。
+- `list` 只在项目目录内可用，项目外执行报 `UsageError`。
+
+选项与更多用法（`--spider`、`--browser`、stdin 管道等）见[调试工具](./debugging.md)。
 
 ---
 
@@ -357,6 +374,7 @@ req = Request(**kwargs)
 |---|---|
 | `example/single_quotes.py` | 单文件爬虫完整示例：展示 `anti_header` 请求头、分页跟进与 Spider 级钩子 |
 | `example/hybrid_quotes.py` | HTTP 与浏览器混合抓取：列表页走 HTTP、详情页走 Playwright 渲染，带会话隔离与 JSONL 导出（见 [Playwright 浏览器渲染](./playwright.md)） |
+| `example/auto_routing_quotes.py` | 自动路由到浏览器：`AUTO_BROWSER_MISSING_SELECTORS` 把需要 JS 的页面自动送进 Playwright 渲染并保存整页截图（见 [内置中间件与缓存](./middlewares.md)） |
 | `example/project_quotes/` | 标准项目模式完整示例（含 `aiofox.cfg`、`settings.py`、`spiders/quotes.py`、`start.py`） |
 | `cegex/baidu.py` | 切换 `RequestsDownloadHandler` 与 `TLS_CIPHERS` 的演示脚本 |
 | `cegex/httpbin.py` | 异步解析 JSON（`await response.json`）与并发控制示例 |

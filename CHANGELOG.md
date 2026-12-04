@@ -21,6 +21,29 @@
 - **按域名划分的下载 Slot**：每个主机名（以及浏览器请求）拥有独立的并发与延迟额度，可用 `meta["download_slot"]` 自定义分组键。
 - **文档与示例**：新增 `doc/playwright.md` 与混合抓取示例 `example/hybrid_quotes.py`。
 - **测试**：新增下载 Slot、去重、重试、浏览器池与处理器、`Item` 与导出、CLI 命令及端到端抓取测试，全套共 155 个用例。端到端测试使用本地 HTTP 服务；浏览器测试需要 `playwright install chromium`，未安装时自动跳过。
+- **断点续爬与优雅退出**：
+  - `Ctrl+C` / `SIGTERM` 不再直接取消任务：打开的爬虫按正常流程关闭（关闭原因 `shutdown`，最多等待 `SHUTDOWN_TIMEOUT`，默认 10 秒），在途请求放回调度器。
+  - `JOBDIR` 单机续爬：设置后调度器把待下载队列、在途请求与去重指纹写入该目录的 `crawl_state.pickle`（每 `JOBDIR_SAVE_INTERVAL` 秒，默认 30 秒，以及爬虫关闭时），中断后用同一个目录启动即恢复并跳过 `start_requests()`；正常结束（`finished`）时状态文件被清除。新模块 `aiofox.libs.job`。
+  - Redis 队列带取出确认与在途回收：取出的请求先记入该 worker 的在途集合，被爬虫处理完才确认；worker 超过 `REDIS_WORKER_TTL`（默认 30 秒）没有心跳即视为死亡，其在途请求由其它 worker 放回队列，存活 worker 在途超过 `REDIS_INFLIGHT_TIMEOUT`（默认 600 秒，`0` 关闭）的请求同样放回。
+  - `RedisDupeFilter`（`DUPEFILTER_CLASS = "aiofox.dupefilters.RedisDupeFilter"`）：所有 worker 共享同一份请求指纹；新增 `DUPEFILTER_KEY` / `DUPEFILTER_TIMEOUT`。
+- **内置下载器中间件（按需开启）**：全部登记在 `DOWNLOADER_MIDDLEWARES_BASE`，各自的设置打开后才启用。
+  - `HybridRoutingMiddleware`（`AUTO_BROWSER_ENABLED`）：响应表明页面需要 JavaScript（URL 命中 `AUTO_BROWSER_URL_PATTERNS`、状态码在 `AUTO_BROWSER_STATUS_CODES` 里、`AUTO_BROWSER_MISSING_SELECTORS` 一个都不在页面里，或爬虫的 `needs_browser(response)` 返回真）时，带 `meta["playwright"] = True` 重新请求一次。
+  - `DefaultHeadersMiddleware`（`DEFAULT_HEADERS`，只补请求里没有的头）与 `UserAgentMiddleware`（`USER_AGENT`：字符串、按域名选取并保持的列表，或可调用对象）。
+  - `RedirectMiddleware`（`REDIRECT_ENABLED` / `REDIRECT_MAX_TIMES` / `REDIRECT_STATUSES`）：在引擎里跟随重定向，跳到另一个主机时去掉 Cookie 与认证头；`meta["dont_redirect"]` 按请求关闭。
+  - `CookiesMiddleware`（`COOKIES_ENABLED` / `COOKIES_DEBUG`）：记住并回传 Cookie，`meta["cookiejar"]` 分罐，`meta["dont_merge_cookies"]` 留给 HTTP 库处理。
+  - `HttpErrorMiddleware`（`HTTPERROR_ENABLED` / `HTTPERROR_ALLOWED_CODES`）：不在允许范围内的非 2xx 响应以新的 `HttpError`（`IgnoreRequest` 的子类）丢弃，请求有 `errback` 时交给它。
+  - `HttpCacheMiddleware`（`HTTPCACHE_ENABLED` / `HTTPCACHE_DIR` / `HTTPCACHE_EXPIRATION_SECS` / `HTTPCACHE_IGNORE_HTTP_CODES` / `HTTPCACHE_IGNORE_SCHEMES` / `HTTPCACHE_POLICY` / `HTTPCACHE_STORAGE`）：把响应缓存到磁盘，`meta["dont_cache"]` 不缓存、`meta["cache_key"]` 自定义缓存键；浏览器渲染的结果同样缓存，策略类即缓存钩子。
+- **Playwright 页面交互**：
+  - `meta["playwright_page_action"]`：声明式的页面动作（`click` / `fill` / `press` / `scroll` / `wait_for` / `wait`），或接收 `page` 的可调用对象。
+  - `meta["playwright_screenshot"]` / `meta["playwright_screenshot_path"]`：截图放进 `response.meta["playwright_screenshot"]`，或直接写到磁盘。
+  - `meta["playwright_timeout"]`：导航、等待、页面动作与截图共用的时间预算，覆盖 `PLAYWRIGHT_PAGE_TIMEOUT`。
+  - `meta["playwright_cookies"]` / `meta["playwright_proxy"]`：带 `session_id` 时作用于会话上下文（代理在上下文首次创建时固定），否则使用一次性上下文，不与其它请求串用。
+  - 上下文指纹设置：`PLAYWRIGHT_USER_AGENT` / `PLAYWRIGHT_VIEWPORT` / `PLAYWRIGHT_LOCALE` / `PLAYWRIGHT_TIMEZONE_ID` / `PLAYWRIGHT_EXTRA_CONTEXT_ARGS`。
+- **直接下载与媒体管道**：`engine.download(request, spider)` 不经过调度器、带着全部下载器中间件下载一个请求；`aiofox.libs.pipelines.FilesPipeline` / `ImagesPipeline` 下载 Item 列出的文件并按内容 SHA-1 存储（缩略图与尺寸过滤需要 Pillow）。新增 `FILES_STORE` / `FILES_URLS_FIELD` / `FILES_RESULT_FIELD` / `IMAGES_STORE` / `IMAGES_URLS_FIELD` / `IMAGES_RESULT_FIELD` / `IMAGES_THUMBS` / `IMAGES_MIN_WIDTH` / `IMAGES_MIN_HEIGHT` / `CONCURRENT_MEDIA_REQUESTS`。
+- **调试工具**：`aiofox shell`（`--spider` / `--browser` / `--snapshot` / `-c`；命名空间里有 `fetch()` / `await_()` / `view()` 与 `response` / `request` / `spider` / `settings` / `crawler`）与 `aiofox list`；`VERBOSE_LOGGING` / `VERBOSE_LOGGING_MAX_BODY` 以 DEBUG 级别记录每个请求与响应的头和正文；`SNAPSHOT_DIR` 把每个响应存成快照，可用 `aiofox shell --snapshot` 离线打开。
+- **类型注解**：`aiofox/` 全部函数带参数与返回值注解，随包发布 `py.typed`；`pyproject.toml` 新增 `[tool.mypy]`（`python -m mypy` 0 错误），以及可选依赖 `dev`（`mypy`、`fakeredis[lua]`、`Pillow`）与 `images`（`Pillow`）。
+- **文档与示例**：新增 `doc/persistence.md`、`doc/middlewares.md`、`doc/pipelines.md`、`doc/debugging.md` 与自动路由示例 `example/auto_routing_quotes.py`。
+- **测试**：新增续爬、优雅退出、Redis 调度器与去重、内置中间件、页面交互、媒体管道、调试工具与类型注解的测试，全套共 405 个用例。Redis 测试跑在 `fakeredis` 上，未安装时自动跳过。
 
 ### Changed
 - **运行期并发调整**：`AdaptiveConcurrencyMiddleware` 改为通过 `Downloader.set_total_concurrency()` 作用于运行中的下载器，不再写入已冻结的 `Settings`。
@@ -28,13 +51,27 @@
 - **Spider 回调**：除异步生成器外，也接受返回 `None`、单个 `Request` / `dict` 或其列表的普通协程。
 - **中间件短路时跳过 Spider 钩子**：中间件已返回 `Request` 时，不再调用 Spider 的 `process_response` / `process_exception` 钩子。
 - **Pipeline 结果语义**：被 `DropItem` 丢弃的 Item 记录为 `item_dropped`，其他 Pipeline 异常触发 `item_error`，两者都不再计入 `item_scraped`、也不会被导出。
-- **CLI 日志选项**：`-L` / `--logfile` / `--nolog` / `-s LOG_LEVEL` 在 `CrawlerProcess` 启动时按最终配置生效。
+- **CLI 日志选项**：`-L` / `--logfile` / `--nolog` / `-s LOG_LEVEL` 在 `CrawlerProcess` 启动时按最终配置生效（`aiofox shell` 同样）。
+- **在途请求的确认时机**：请求从调度器取出后一直算作在途，直到响应（或下载失败）被爬虫处理完才向调度器确认；下载器中间件返回新请求时（重试、自动路由），原始请求立即结束。爬虫的空闲判定计入这些在途请求。
+- **响应即刻进入解析**：响应到达后由事件唤醒解析器，不再每 2 秒轮询一次。
+- **被忽略的请求不算爬虫错误**：`IgnoreRequest`（如 `HttpError`）在请求没有 `errback` 时静默跳过。
+- **HTTP 处理器行为统一**：五个处理器都按 `meta["allow_redirects"]` 决定是否跟随重定向，并把超时 / 连接错误映射为 Aiofox 的 `TimeoutError` / `ConnectionError`。
+- **`TextResponse.json` 不再依赖底层库对象**：浏览器渲染与缓存回放的响应同样可用。
+- **无法入队的请求只丢弃自身**：请求不能被调度队列编码时（例如 `meta` 里有 lambda），记一条 ERROR 日志并计入统计 `scheduler/enqueued/error`，抓取继续。
+- **`LogStats` 的关闭日志**：爬虫关闭时改为一条 DEBUG 日志（此前每次关闭都输出一条措辞有误的 WARNING）。
 
 ### Fixed
 - 修复开启 `ADAPTIVE_CONCURRENCY_ENABLED` 时向已冻结的 `Settings` 写入导致的 `TypeError`。
 - 修复 `--logfile FILE` 指定的路径被忽略、日志仍写入 `LOG_FILENAME` 的问题。
 - 修复回调不带 `yield`（非异步生成器）时解析器无限循环的问题。
 - 修复 Pipeline 抛出异常后 `item` 未绑定引发的二次报错，以及被丢弃的 Item 仍被计为已抓取的问题。
+- 修复 `Ctrl+C` 时在途请求既不放回调度器也不落盘、直接丢失的问题。
+- 修复 Redis 队列取出请求后没有确认、进程被杀即丢单的问题；出队优先级改为读取 `Request.priority`。
+- 修复下载器中间件替换请求后原始请求一直留在下载 Slot 中、爬虫无法结束的问题。
+- 修复 `FormRequest` / `JsonRequest` 经队列往返后请求体没有还原的问题。
+- 修复同一进程内以不同工作目录调用 `load_all_spider()` 时沿用旧的目录缓存、报 `Spider not found` 的问题。
+- 修复 `aiofox.http` 与 `aiofox.queue.*` 的 `__all__` 里放的是对象而非名字，`from aiofox.http import *` 抛 `TypeError` 的问题。
+- 修复 `CrawlerProcess` 分多批运行爬虫时，`Ctrl+C` 的关闭流程因对已完成的批次调用 `.cancel()` 而中断的问题。
 
 ## [0.1.0] - 2026-12-03
 

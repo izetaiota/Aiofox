@@ -17,16 +17,20 @@ Aiofox is derived from [ihandmine/aioscpy](https://github.com/ihandmine/aioscpy)
 - **Python 3.12+ Asyncio Engine**: Powered by `asyncio` + `anyio`, with batched scheduling (`task_beat`), periodic garbage collection (`heart_beat`), and downloader/scraper backpressure protection.
 - **Scrapy-like Developer Experience**: `Spider`, `Request` / `FormRequest` / `JsonRequest`, `TextResponse` (CSS / XPath / `follow` / `follow_all` / `await response.json`), Downloader Middlewares, Item Pipelines, Extensions, and 15 Signals.
 - **Multiple HTTP Backends**: Built-in `httpx` (default, compatible with `httpx >= 0.28`), `aiohttp` (`>= 3.10`), `requests`, `curl_cffi`, and `pyhttpx` handlers with per-request proxy and TLS cipher/impersonation options.
-- **Distributed Crawling**: Built-in `RedisScheduler` backed by `redis.asyncio` ZSET priority queues, plus standalone synchronous Redis and RabbitMQ queue utilities.
+- **Distributed Crawling**: Built-in `RedisScheduler` backed by `redis.asyncio` ZSET priority queues with per-worker heartbeats, request acknowledgements and in-flight recovery, `RedisDupeFilter` sharing fingerprints across workers, plus standalone synchronous Redis and RabbitMQ queue utilities.
 - **Adaptive Concurrency**: Built-in `AdaptiveConcurrencyMiddleware` adjusting concurrency dynamically based on response latency.
-- **Hybrid HTTP + Playwright Rendering**: Requests flagged with `meta["playwright"] = True` are rendered by a pooled browser (optional extra) with `session_id` context isolation, resource blocking, wait strategies and automatic browser restart; every other request keeps going through the HTTP downloader.
+- **Hybrid HTTP + Playwright Rendering**: Requests flagged with `meta["playwright"] = True` are rendered by a pooled browser (optional extra) with `session_id` context isolation, resource blocking, wait strategies and automatic browser restart; every other request keeps going through the HTTP downloader. Declarative page actions (click / fill / press / scroll / wait), screenshots, per-request `playwright_cookies` / `playwright_proxy` and context fingerprint settings (`PLAYWRIGHT_USER_AGENT`, `PLAYWRIGHT_VIEWPORT`, `PLAYWRIGHT_LOCALE`, `PLAYWRIGHT_TIMEZONE_ID`) are supported.
 - **Built-in Reliability**: Per-domain concurrency slots, `RetryMiddleware` (exponential backoff, honours `Retry-After`) and `MemoryDupeFilter` request deduplication.
+- **Crawl Resume & Graceful Shutdown**: `Ctrl+C` / `SIGTERM` close the open spiders normally (in-flight requests go back to the scheduler, `finish_reason` is `shutdown`); with `JOBDIR` set, the queue, the in-flight requests and the seen fingerprints survive an interruption.
+- **Opt-in Downloader Middlewares & HTTP Cache**: auto-routing of pages that need JavaScript to the browser, `DEFAULT_HEADERS` / `USER_AGENT` (a list value is picked per domain and kept), redirects, cookies with named jars, HTTP error filtering and a disk HTTP cache — all off until their setting turns them on.
 - **Item Model & Feed Export**: Declarative `Item` / `Field` with validation, and JSON Lines / CSV export through `-o` / `-O` / `-t` or the `FEEDS` setting.
+- **Media Pipelines & `engine.download()`**: `FilesPipeline` / `ImagesPipeline` store the files and images an item lists by content hash (SHA-1), with thumbnails and size filters for images (Pillow); `await crawler.engine.download(request, spider)` bypasses the scheduler but keeps every downloader middleware.
+- **Debugging CLI & Type Annotations**: `aiofox shell` interactive console (`fetch` / `view` / `--snapshot`) and `aiofox list`; the whole package is type-annotated and ships `py.typed`, checked with mypy (`pip install "aiofox[dev]"` then `python -m mypy`).
 - **Lightweight Dependency Injection**: Automatic `self.di` and `loguru` logger injection with console Unicode icon auto-detection (`LOG_ICON` / `LOG_FILE_ICON`).
 
 ### Planned Roadmap
 
-- Playwright interaction wrappers (click / scroll / screenshots), per-context proxy binding, `RedisDupeFilter` and crawl resume.
+- MongoDB / MySQL sample pipelines.
 - Optional anti-block toolkit (proxy pool with health checks, isolated session pool, smart exponential retry).
 
 ---
@@ -50,8 +54,10 @@ Optional extras:
 pip install "aiofox[httpx]"        # HTTP/2 support for httpx
 pip install "aiofox[curl_cffi]"    # Browser TLS impersonation via curl_cffi
 pip install "aiofox[rabbitmq]"     # RabbitMQ queue support (pika)
-pip install "aiofox[all]"          # All optional HTTP & queue dependencies
 pip install "aiofox[playwright]"   # JS page rendering; afterwards run: playwright install chromium
+pip install "aiofox[images]"       # Image pipelines: thumbnails and size filters (Pillow)
+pip install "aiofox[dev]"          # Type checking and test dependencies (mypy, fakeredis, Pillow)
+pip install "aiofox[all]"          # All optional HTTP & queue dependencies
 ```
 
 ---
@@ -99,6 +105,13 @@ Run it and export the items; `aiofox run` also works inside a project with a sin
 aiofox runspider quotes.py -o quotes.jsonl -L INFO
 ```
 
+Inspect a page in an interactive console bound to the response (and list the spiders a project defines):
+
+```shell
+aiofox shell https://quotes.toscrape.com/page/2/
+aiofox list
+```
+
 ### Mixing HTTP and Browser Requests
 
 Add `meta["playwright"] = True` to the requests that need JavaScript; the rest of the spider is unchanged:
@@ -111,12 +124,13 @@ from aiofox.http import Request
         yield Request(self.start_urls[0], meta={"playwright": True})
 ```
 
-See [Playwright Browser Rendering (中文)](./playwright.md) and the runnable `example/hybrid_quotes.py`.
+See [Playwright Browser Rendering (中文)](./playwright.md) and the runnable examples `example/hybrid_quotes.py` and `example/auto_routing_quotes.py` (the latter sends pages to the browser only when the response shows they needed it).
 
-Run tests:
+Run tests and the type checker:
 
 ```shell
 python -W default -m tests.run_tests
+python -m mypy    # needs pip install "aiofox[dev]"; config in pyproject.toml [tool.mypy]
 ```
 
 ---
@@ -126,8 +140,12 @@ python -W default -m tests.run_tests
 - [Documentation Index](./README_ZH.md)
 - [Quick Start, CLI & Development Guide](./quickstart.md)
 - [Architecture & Internals](./architecture.md)
-- [Settings Reference (all 76 settings)](./settings.md)
+- [Settings Reference](./settings.md)
 - [Core Components (Handlers, Schedulers, Middlewares, Pipelines, Signals, Logging)](./components.md)
+- [Crawl Resume & Redis（断点续爬与 Redis）](./persistence.md)
+- [Downloader Middlewares & Cache（内置中间件与缓存）](./middlewares.md)
+- [Files & Images Pipelines（文件与图片管道）](./pipelines.md)
+- [Debugging Tools（调试工具）](./debugging.md)
 - [Playwright Browser Rendering](./playwright.md)
 - [Practical Examples](./examples.md)
 - [API & Utilities Reference](./api-reference.md)

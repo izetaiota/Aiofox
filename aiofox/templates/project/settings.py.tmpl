@@ -17,6 +17,20 @@ NEWSPIDER_MODULE = 'spiders'
 # SCHEDULER = "aiofox.core.scheduler.memory.MemoryScheduler"
 # REQUESTS_SESSION_STATS = False
 
+# 断点续爬与优雅关闭（详见 doc/persistence.md）
+# SHUTDOWN_TIMEOUT = 10  # Ctrl+C / SIGTERM 时等待爬虫正常关闭（在途请求放回队列）的秒数
+# JOBDIR = None  # 断点续爬的状态目录；设置后中断的抓取从该目录恢复，正常跑完自动清理
+# JOBDIR_SAVE_INTERVAL = 30  # 两次状态快照之间的秒数
+
+# :PLAYWRIGHT 浏览器渲染（meta["playwright"] = True 的请求，详见 doc/playwright.md）
+# PLAYWRIGHT_HEADLESS = True
+# PLAYWRIGHT_USER_AGENT = None  # 浏览器上下文的 User-Agent，None 用浏览器默认
+# PLAYWRIGHT_VIEWPORT = {}  # 视口，如 {"width": 1366, "height": 768}，空字典用 Playwright 默认
+# PLAYWRIGHT_LOCALE = None  # 上下文语言，如 "zh-CN"
+# PLAYWRIGHT_TIMEZONE_ID = None  # 上下文时区，如 "Asia/Shanghai"
+# PLAYWRIGHT_EXTRA_CONTEXT_ARGS = {}  # 其它 new_context() 参数
+# PLAYWRIGHT_PAGE_TIMEOUT = 30  # 导航、等待、页面动作与截图共用的时间预算（秒）
+
 # SCRAPER_SLOT_MAX_ACTIVE_SIZE = 500000
 
 
@@ -50,6 +64,13 @@ NEWSPIDER_MODULE = 'spiders'
 # }
 # REDIS_URI = "redis://:123456@172.16.7.172:6379/1"
 
+# Redis 队列可靠性参数（worker 被强杀不丢单，见 doc/persistence.md）
+# REDIS_WORKER_TTL = 30  # worker 多少秒没有心跳算作死亡，其在途请求由其它 worker 接手
+# REDIS_INFLIGHT_TIMEOUT = 600  # 存活 worker 的请求在途超过该秒数被放回队列，0 关闭
+# DUPEFILTER_CLASS = "aiofox.dupefilters.RedisDupeFilter"  # 多 worker 共享指纹的 Redis 去重
+# DUPEFILTER_KEY = '%(spider)s:dupefilter'  # Redis 去重键模板
+# DUPEFILTER_TIMEOUT = None  # 去重指纹过期秒数，None 永不过期
+
 
 # DOWNLOADER_STATS = True
 
@@ -61,9 +82,38 @@ NEWSPIDER_MODULE = 'spiders'
 #     '$project_name.middlewares.${ProjectName}DownloaderMiddleware': 543,
 # }
 
+# 内置下载器中间件，按需开启（详见 doc/middlewares.md）
+# DEFAULT_HEADERS = {"Accept-Language": "zh-CN,zh;q=0.9"}  # 给缺少该头的请求补充默认头
+# USER_AGENT = None  # HTTP 请求的 User-Agent；列表按域名随机选一个并保持；浏览器请求用 PLAYWRIGHT_USER_AGENT
+# REDIRECT_ENABLED = False  # 在引擎里跟随重定向，每个中间件都能看到 30x 响应本身
+# REDIRECT_MAX_TIMES = 20  # 最多跟随重定向的次数
+# COOKIES_ENABLED = False  # 记住响应的 Set-Cookie 并回传到后续请求
+# HTTPERROR_ENABLED = False  # 丢弃 2xx 以外且未被放行的响应（交给 errback）
+# HTTPCACHE_ENABLED = False  # 把响应缓存到磁盘，重复请求直接读缓存
+# HTTPCACHE_DIR = 'httpcache'  # 缓存目录（相对工作目录）
+# HTTPCACHE_EXPIRATION_SECS = 0  # 缓存过期秒数，0 永不过期
+# AUTO_BROWSER_ENABLED = False  # 响应表明页面需要 JavaScript 时自动改走浏览器重抓
+# AUTO_BROWSER_URL_PATTERNS = []  # 响应 URL 命中任一正则即路由到浏览器
+# AUTO_BROWSER_STATUS_CODES = []  # 响应状态码在列表里即路由
+# AUTO_BROWSER_MISSING_SELECTORS = []  # 这些 CSS 选择器一个都不在页面里时路由
+
+# 调试工具（详见 doc/debugging.md）
+# VERBOSE_LOGGING = False  # 以 DEBUG 级别打印每个请求与响应的头和正文
+# SNAPSHOT_DIR = None  # 每个响应存一份快照文件，可用 aiofox shell --snapshot 离线打开
+
 # EXTENSIONS = {
 # }
 
 # ITEM_PIPELINES = {
 #     '$project_name.pipelines.${ProjectName}Pipeline': 300,
 # }
+
+# 文件 / 图片管道（详见 doc/pipelines.md）
+# FILES_STORE = 'files'  # 文件保存目录，设置后 FilesPipeline 才启用
+# FILES_URLS_FIELD = 'file_urls'  # Item 里列出待下载 URL 的字段
+# FILES_RESULT_FIELD = 'files'  # 接收下载记录的 Item 字段
+# IMAGES_STORE = 'images'  # 图片保存目录，设置后 ImagesPipeline 才启用
+# IMAGES_THUMBS = {}  # 缩略图尺寸，如 {"small": (50, 50)}，需要 Pillow
+# IMAGES_MIN_WIDTH = 0  # 小于该宽度的图片不保存，需要 Pillow
+# IMAGES_MIN_HEIGHT = 0  # 小于该高度的图片不保存，需要 Pillow
+# CONCURRENT_MEDIA_REQUESTS = 16  # 同时进行的文件 / 图片下载数（跨所有 Item）

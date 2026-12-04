@@ -78,7 +78,7 @@ aiofox/
 ├── signalmanager.py            # 基于 PyDispatcher 的同步/异步信号管理器
 ├── exceptions.py               # 核心异常与警告类
 ├── logformatter.py             # 抓取、解析、丢弃、异常日志格式化器
-├── dupefilters.py              # 请求指纹与 MemoryDupeFilter 去重过滤器
+├── dupefilters.py              # 请求指纹与 MemoryDupeFilter / RedisDupeFilter 去重过滤器
 ├── item.py                     # Item / Field 声明式数据模型
 ├── exporters.py                # JsonLinesItemExporter / CsvItemExporter
 ├── commands/                   # CLI 子命令实现
@@ -90,10 +90,12 @@ aiofox/
 │   ├── crawl.py                # 按爬虫名启动抓取
 │   ├── runspider.py            # 直接运行单文件爬虫
 │   ├── run.py                  # 运行单文件或项目内爬虫
+│   ├── shell.py                # aiofox shell：交互式调试控制台（可离线打开快照）
+│   ├── list.py                 # aiofox list：列出项目内爬虫
 │   └── version.py              # 打印版本信息
 ├── core/
-│   ├── engine.py               # ExecutionEngine 与引擎 Slot（task_beat / heart_beat）
-│   ├── scraper.py              # Scraper 与解析 Slot（回调调度与 Pipeline 执行）
+│   ├── engine.py               # ExecutionEngine 与引擎 Slot（task_beat / heart_beat、在途请求跟踪、engine.download）
+│   ├── scraper.py              # Scraper 与解析 Slot（事件唤醒的回调调度与 Pipeline 执行）
 │   ├── downloader/
 │   │   ├── __init__.py         # Downloader 与下载 Slot（按域名 / 浏览器分组，并发、延迟、中间件串联）
 │   │   ├── browser_pool.py     # BrowserPool：Playwright 浏览器与上下文池
@@ -105,9 +107,9 @@ aiofox/
 │   │       ├── pyhttpx.py      # PyHttpxDownloadHandler
 │   │       └── playwright.py   # PlaywrightDownloadHandler（meta["playwright"] 请求）
 │   └── scheduler/
-│       ├── __init__.py         # Scheduler 基类（入队前调用 DupeFilter）
-│       ├── memory.py           # 内存调度器
-│       └── redis.py            # Redis 分布式调度器
+│       ├── __init__.py         # Scheduler 基类（入队前调用 DupeFilter；请求处理完后 release 确认）
+│       ├── memory.py           # 内存调度器（JOBDIR 单机续爬）
+│       └── redis.py            # Redis 分布式调度器（worker 心跳与在途回收）
 ├── http/
 │   ├── request/                # Request / FormRequest / JsonRequest
 │   └── response/               # Response / TextResponse
@@ -119,9 +121,17 @@ aiofox/
 │   └── adaptive_concurrency.py # 自适应并发下载器中间件
 ├── libs/
 │   ├── statscollectors.py      # StatsCollector / MemoryStatsCollector / DummyStatsCollector
+│   ├── job.py                  # JobDir：JOBDIR 续爬状态目录的读写（crawl_state.pickle）
 │   ├── downloadermiddlewares/
 │   │   ├── stats.py            # DownloaderStats 流量与状态码统计中间件
-│   │   └── retry.py            # RetryMiddleware 指数退避重试中间件
+│   │   ├── retry.py            # RetryMiddleware 指数退避重试中间件
+│   │   ├── hybridrouting.py    # HybridRoutingMiddleware：需要 JS 的页面自动改走浏览器
+│   │   ├── redirect.py / cookies.py / defaultheaders.py / useragent.py / httperror.py
+│   │   │                       # 按需开启的内置中间件（REDIRECT_ENABLED 等设置打开才生效）
+│   │   ├── debug.py            # VerboseLoggingMiddleware：请求/响应头与正文的详细日志
+│   │   └── snapshot.py         # SnapshotMiddleware：每个响应存为离线快照（aiofox shell --snapshot）
+│   ├── httpcache/              # HttpCacheMiddleware 磁盘 HTTP 缓存（middleware / policy / storage）
+│   ├── pipelines/              # FilesPipeline / ImagesPipeline：按内容哈希存储的文件与图片下载管道
 │   └── extensions/
 │       ├── corestats.py        # CoreStats 核心起止时间与计数统计扩展
 │       ├── logstats.py         # LogStats 周期速率日志扩展
@@ -169,13 +179,16 @@ Aiofox 使用元类 `object_ref` + `call_grace_instance()` 实现轻量依赖注
    - 若返回 `None` 或 `Request`，交给对应的 `DownloadHandler` 执行真实网络 IO（浏览器请求走 Playwright 处理器，其余走 `DOWNLOAD_HANDLER`）。
    - 若下载抛异常：逆序执行 `DOWNLOADER_MIDDLEWARES` 的 `process_exception()`；仅当没有中间件把它转换成 `Response` / `Request` 时再执行 Spider 的 `process_exception()`。
    - 若正常返回响应：逆序执行 `DOWNLOADER_MIDDLEWARES` 的 `process_response()`；仅当结果是响应（而非中间件产生的重试 `Request`）时再执行 Spider 的 `process_response()`。
-   - 若最终产物是 `Request`，发动机将其重新送回调度队列（内置 `RetryMiddleware` 的重试请求带 `dont_filter = True`，自定义中间件手动重新调度时需自行设置）；若是 `Response` 或异常，则交由 `Scraper.enqueue_scrape()`。
+   - 若最终产物是 `Request`，引擎将其重新送回调度队列，**原始请求随即结束**（在途占用转移到新请求；内置 `RetryMiddleware` 的重试请求带 `dont_filter = True`，自定义中间件手动重新调度时需自行设置）；若是 `Response` 或异常，则交由 `Scraper.enqueue_scrape()`。
 4. **解析与数据落盘（`Scraper`）**：
-   - `Scraper._scrape_next()` 消费响应队列，调用 `request.callback`（未指定则走 `spider.parse`），异常则走 `request.errback`。回调应是异步生成器；返回 `None`、单个 `Request` / `dict` 或其列表的普通协程同样被接受。
+   - 请求从被取出到**响应被爬虫处理完**一直处于引擎的在途集合（`Slot.inprogress`）；`Scraper` 处理完成后才由 `engine.request_finished()` 释放，并调用调度器的 `release()` 确认（Redis 队列借此把它从在途集合删除，见[断点续爬与 Redis](./persistence.md)）。
+   - `Scraper._scrape_next()` 消费响应队列——结果入队时置位 `asyncio.Event` 立即唤醒循环，不再轮询——调用 `request.callback`（未指定则走 `spider.parse`），异常则走 `request.errback`。回调应是异步生成器；返回 `None`、单个 `Request` / `dict` 或其列表的普通协程同样被接受。
    - 对回调异步产出的每个对象，在 `CONCURRENT_ITEMS` 信号量保护下处理：
      - `Request` → 送回 `engine.crawl()` 进入下一轮调度
      - `dict` 或 `aiofox.item.Item`（Item） → `ItemPipelineManager` 先校验带 `validate()` 的 Item，再依次经过 `ITEM_PIPELINES` 的 `process_item()` → 若 Spider 定义了 `process_item()` 再执行之 → 发出 `signals.item_scraped`（若抛 `DropItem` 则发出 `signals.item_dropped`，其他异常发出 `signals.item_error`）
    - `FeedExporter` 监听 `item_scraped`，把通过全部 Pipeline 的 Item 写入 `FEEDS`（CLI 的 `-o` / `-O` / `-t`）配置的目标。
+
+除调度链路外，引擎还提供 `engine.download(request, spider)`：请求**不经过调度器**（不过滤重复、不入队），带着全部下载器中间件直接下载，响应或异常直接返回给调用方；文件 / 图片管道（[文件与图片管道](./pipelines.md)）用它下载 Item 所列媒体，回调里也可 `await` 它取单页结果。请求经过的内置下载器中间件清单见[内置中间件与缓存](./middlewares.md)。
 
 ### 3.3 背压控制与内存优化
 
@@ -191,5 +204,7 @@ Aiofox 使用元类 `object_ref` + `call_grace_instance()` 实现轻量依赖注
   - 默认 `SPIDER_IDLE = False`：直接进入 `close_spider(spider, reason='finished')` 优雅收尾并打印 `StatsCollector` 汇总。
   - 若设 `SPIDER_IDLE = True`：`Spider.spider_idle()` 会抛出 `DontCloseSpider`，保持爬虫常驻运行（适合 Redis 持续消费任务）。
 - **操作系统信号处理**：
-  - 第一次收到 `SIGINT` / `SIGTERM`：触发 `_graceful_stop_reactor()`，取消任务并调用 `CrawlerProcess.stop()` 优雅关闭各组件。
+  - 第一次收到 `SIGINT` / `SIGTERM`：触发 `_graceful_stop_reactor()`，先按正常流程关闭每个打开的爬虫——原因 `shutdown`，每个爬虫最多等待 `SHUTDOWN_TIMEOUT`（默认 10 秒）；在途请求与解析器里尚未处理的结果放回调度器队列，持久化抓取状态落盘（`JOBDIR` 状态保留，`finish_reason` 记为 `shutdown`），随后才取消剩余任务并调用 `CrawlerProcess.stop()`。
   - 第二次收到信号：触发 `_force_stop_reactor()`，立即停止事件循环强制退出。
+
+调度器层面的续爬（`JOBDIR` 快照）与 Redis 队列的确认、在途回收见[断点续爬与 Redis](./persistence.md)；`aiofox shell` / `aiofox list` / 详细日志 / 离线快照等调试手段见[调试工具](./debugging.md)。

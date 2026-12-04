@@ -430,3 +430,129 @@ aiofox runspider example/hybrid_quotes.py -o quotes.jsonl -L INFO
 ```
 
 会话隔离（`session_id`）、等待页面渲染（`playwright_wait_for` / `playwright_wait_until`）、资源拦截、并发控制与崩溃恢复见 [Playwright 浏览器渲染](./playwright.md)。
+
+---
+
+## 10. 自动路由到浏览器（无需事先判断哪些页面要 JS）
+
+开启 `AUTO_BROWSER_ENABLED` 后，请求照常先走 HTTP；**响应**表明页面需要 JavaScript 时（URL 命中正则、状态码命中列表、页面里找不到预期选择器，或爬虫的 `needs_browser()` 钩子返回真），中间件自动带 `meta["playwright"] = True` 用浏览器重新请求一次，回调代码无需区分两种来源：
+
+```python
+from aiofox.spider import Spider
+
+
+class AutoJsSpider(Spider):
+    name = "auto_js"
+    start_urls = ["https://quotes.toscrape.com/js/"]  # 页面内容由脚本生成，纯 HTTP 抓到的是空列表
+    custom_settings = {
+        "AUTO_BROWSER_ENABLED": True,
+        # 页面源码里找不到 div.quote ⇒ 需要 JS 渲染，送浏览器
+        "AUTO_BROWSER_MISSING_SELECTORS": ["div.quote"],
+    }
+
+    async def parse(self, response):
+        for quote in response.css("div.quote"):
+            yield {"text": quote.css("span.text::text").get(),
+                   "author": quote.css("small.author::text").get()}
+```
+
+- 路由后的请求带 `meta["auto_routed"]`（命中的规则名：`url_pattern` / `status_code` / `missing_selectors` / `spider`），**只路由一次**；`needs_browser` 可以是协程函数。
+- 统计项 `hybrid/routed` 与 `hybrid/routed/<规则>` 记录路由次数；代价是每个被路由的页面多一次 HTTP 请求。
+- 三类规则（`AUTO_BROWSER_URL_PATTERNS` / `AUTO_BROWSER_STATUS_CODES` / `AUTO_BROWSER_MISSING_SELECTORS`）可任意组合，详见[内置中间件与缓存 §2](./middlewares.md)。
+
+仓库中的完整示例 [`example/auto_routing_quotes.py`](../example/auto_routing_quotes.py) 同时抓取 quotes.toscrape.com 的 HTML 列表与 `/js/` 列表，由选择器规则自动把 JS 页面送进浏览器渲染，并为每个浏览器页面保存整页截图：
+
+```shell
+pip install "aiofox[playwright]" && playwright install chromium
+aiofox runspider example/auto_routing_quotes.py -o auto_quotes.jsonl -L INFO
+```
+
+运行后 `auto_quotes.jsonl` 同时含 HTML 页与 JS 页的条目，`rendered_by` 字段标明每条来自 `http` 还是 `browser`；`screenshots/` 目录下是浏览器渲染页面的整页截图。
+
+---
+
+## 11. HTTP 缓存：反复调试解析器不再重复请求站点
+
+开发解析器时开缓存，第二次请求同一个 URL 直接读磁盘，不再打到站点：
+
+```python
+# settings.py 或 custom_settings
+HTTPCACHE_ENABLED = True       # 缓存目录 HTTPCACHE_DIR（默认 httpcache/），按爬虫名分子目录
+HTTPCACHE_EXPIRATION_SECS = 0  # 0 = 永不过期；>0 时超过该秒数的缓存重新下载并覆盖
+```
+
+- 缓存命中的响应带 `cached` 标志（未过期时再加 `fresh`），统计项 `httpcache/hit` / `miss` / `store`；
+- 按请求控制：`meta["dont_cache"] = True` 不缓存；`meta["cache_key"]` 自定义缓存键，同一 URL 的不同变体分开缓存；
+- 浏览器渲染结果同样会被缓存（渲染后的页面与原始 HTML 各存一份），截图不缓存。
+
+详见[内置中间件与缓存 §7](./middlewares.md)。
+
+---
+
+## 12. 文件与图片管道
+
+`FilesPipeline` / `ImagesPipeline` 下载 Item 里列出的文件，按内容 SHA-1 命名存储：相同内容只存一份，同一 URL 一次抓取里只下载一次。Item 类要事先声明「待下载 URL」与「结果」两个字段（`Item` 只接受声明过的字段，结果字段必须事先声明）：
+
+```python
+from aiofox.item import Field, Item
+from aiofox.spider import Spider
+
+
+class PaperItem(Item):
+    title = Field(py_type=str, required=True)
+    file_urls = Field(py_type=list, default=list)   # FILES_URLS_FIELD（默认名）
+    files = Field(py_type=list, default=list)       # FILES_RESULT_FIELD（默认名）
+
+
+class PaperSpider(Spider):
+    name = "paper"
+    start_urls = ["https://example.com/papers/"]
+    custom_settings = {
+        "FILES_STORE": "files",
+        "ITEM_PIPELINES": {"aiofox.libs.pipelines.FilesPipeline": 1},
+    }
+
+    async def parse(self, response):
+        for href in response.css("a[href$='.pdf']::attr(href)").getall():
+            yield PaperItem(title=href.rsplit("/", 1)[-1],
+                            file_urls=[response.urljoin(href)])
+```
+
+每个下载完成的文件在 `files` 字段里得到一条记录：`url`、`path`（相对 `FILES_STORE`，形如 `9b/2f/9b2f…e10.pdf`）、`checksum`（内容 SHA-1）、`status`（`downloaded`，或文件已存在时的 `uptodate`）。下载经由引擎（`engine.download`），重试、`DEFAULT_HEADERS`、Cookie、HTTP 缓存等下载器中间件照常生效。
+
+图片管道 `ImagesPipeline` 用法相同（`IMAGES_STORE` 与 `image_urls` / `images` 字段），按文件魔数校验图片；装了 Pillow（`pip install "aiofox[images]"`）后还能生成缩略图（`IMAGES_THUMBS`）与过滤小图（`IMAGES_MIN_WIDTH` / `IMAGES_MIN_HEIGHT`）。定制钩子与全部设置见[文件与图片管道](./pipelines.md)。
+
+---
+
+## 13. 断点续爬：中断后从断点继续
+
+`Ctrl+C`（或 SIGTERM）走正常关闭流程：在途请求放回调度器，日志与统计的 `finish_reason` 为 `shutdown`，抓取状态写入 `JOBDIR`；下次用同一个 `JOBDIR` 启动即从断点继续，不再从头抓：
+
+```python
+from aiofox.spider import Spider
+
+
+class ResumableQuotesSpider(Spider):
+    name = "resumable_quotes"
+    start_urls = ["https://quotes.toscrape.com/"]
+    custom_settings = {"JOBDIR": "crawl-state/resumable_quotes"}
+
+    async def parse(self, response):
+        for quote in response.css("div.quote"):
+            yield {"text": quote.css("span.text::text").get(),
+                   "author": quote.css("small.author::text").get()}
+        next_page = response.css("li.next a::attr(href)").get()
+        if next_page is not None:
+            yield response.follow(next_page)
+```
+
+```shell
+aiofox runspider resumable_quotes.py   # Ctrl+C 中断，crawl-state/resumable_quotes/ 下出现状态文件
+aiofox runspider resumable_quotes.py   # 日志出现 Resuming crawl from crawl-state/resumable_quotes: …
+```
+
+- 状态每 `JOBDIR_SAVE_INTERVAL`（默认 30 秒）快照一次；正常跑完（`finish_reason == "finished"`）自动清空，`shutdown` 或进程被杀则保留；
+- 回调必须是爬虫方法（lambda 回调的请求无法保存，日志给 `Cannot save request …` 警告）；`meta` 里只能放可 pickle 的对象；
+- 续爬会跳过 `start_requests()`：队列与指纹被恢复，种子要么在队列里要么已抓过；Item 不去重，下游按业务主键处理。
+
+Redis 多 worker 模式的确认与在途回收（worker 被强杀不丢单）见[§5 Redis 分布式多机采集](#5-redis-分布式多机采集与外部任务投递)与[断点续爬与 Redis](./persistence.md)。

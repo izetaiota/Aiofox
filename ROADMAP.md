@@ -14,7 +14,7 @@
 |---|---|---|
 | `v0.1.0` | Released baseline | Package rebrand (`aioscpy` → `aiofox`), Python 3.12+ upgrade, modern HTTP/Redis/logging foundations & documentation |
 | `v0.1.x` | MVP (implemented, unreleased) | End-to-end **hybrid HTTP + Playwright** loop, duplicate filter, domain concurrency slots, retry, Item/export & streamlined CLI |
-| `v0.2.x` | Stable Beta | Reliability for small-to-medium production: Redis dupe filter, resume, Playwright interaction helpers, `aiofox shell`, full typing |
+| `v0.2.x` | Stable Beta (implemented on `feat/v0.2.x`, unreleased) | Reliability for small-to-medium production: crawl resume, Redis dupe filter, built-in opt-in middlewares & HTTP cache, Playwright interaction helpers, media pipelines, `aiofox shell`, full typing |
 | `v0.3.x ~ v1.0.0` | Production & Ecosystem | Proxy pool health checks, observability (Prometheus / optional Web UI plugin), distributed sharding, Docker & community templates |
 
 ---
@@ -36,7 +36,7 @@ Already shipped in the current codebase:
 
 **Goal:** Run a complete hybrid HTTP / Playwright crawl inside a single `Spider`, with reliable basic scheduling, duplicate filtering, retries, and structured data export.
 
-> **Status (2026-12-03):** implemented on `main`, not released yet. What shipped is listed in the [Changelog](./CHANGELOG.md); the browser pipeline is documented in [doc/playwright.md](./doc/playwright.md). Requests opt in explicitly with `meta["playwright"] = True`; an automatic HTTP-to-browser fallback rule is not built.
+> **Status (2026-12-03):** implemented on `main`, not released yet. What shipped is listed in the [Changelog](./CHANGELOG.md); the browser pipeline is documented in [doc/playwright.md](./doc/playwright.md). Requests opt in explicitly with `meta["playwright"] = True`; the automatic HTTP-to-browser routing rule landed with `v0.2.x` below.
 
 ### Core Hybrid Scheduler (Differentiated Feature)
 - [x] **Browser pool reuse & automatic recycle**: manage long-lived Playwright browser instances and recycle idle/over-used contexts without frequent cold starts; isolate browser concurrency from the HTTP slot so slow page renders never block HTTP throughput
@@ -67,27 +67,30 @@ Already shipped in the current codebase:
 
 **Goal:** Production-ready reliability and developer ergonomics for small-to-medium workloads.
 
+> **Status (2026-12-04):** everything below is implemented on `feat/v0.2.x` (not merged into `main`, not released), except the MongoDB / MySQL reference pipelines, which stay open. What shipped is listed in the [Changelog](./CHANGELOG.md); the guides are [doc/persistence.md](./doc/persistence.md), [doc/middlewares.md](./doc/middlewares.md), [doc/pipelines.md](./doc/pipelines.md) and [doc/debugging.md](./doc/debugging.md).
+
 ### Persistence & Resume
-- [ ] `RedisDupeFilter` (pairing with existing `RedisScheduler`)
-- [ ] Task status persistence and resume crawl after interruption
+- [x] `RedisDupeFilter` (pairing with existing `RedisScheduler`) — shared fingerprints across workers, `DUPEFILTER_KEY` / `DUPEFILTER_TIMEOUT`
+- [x] Task status persistence and resume crawl after interruption — `Ctrl+C` / `SIGTERM` close spiders the normal way; `JOBDIR` resumes on one machine; the Redis queue acknowledges requests and gives a dead worker's in-flight requests back to the queue (`REDIS_WORKER_TTL` / `REDIS_INFLIGHT_TIMEOUT`)
 
 ### Middleware & Caching
-- [ ] Built-in opt-in request/response helper middlewares: UA / header rotation, status-code & redirect interception, cache hook
-- [ ] Opt-in local development cache (`HTTPCACHE_ENABLED = False` by default) to avoid re-fetching or re-rendering during parser development
+- [x] Built-in opt-in request/response helper middlewares: UA / header rotation (a list value is picked per domain and kept), redirect following with cross-host credential stripping, HTTP error status filtering, cookies, and auto-routing of pages that need JavaScript to the browser — registered in `DOWNLOADER_MIDDLEWARES_BASE`, each off until its setting turns it on
+- [x] Opt-in local development cache (`HTTPCACHE_ENABLED = False` by default) to avoid re-fetching or re-rendering during parser development — rendered pages are cached too; the policy class is the cache hook
+- [x] `engine.download(request, spider)`: a direct download through every downloader middleware, bypassing the scheduler
 
 ### Browser Capabilities
-- [ ] Page interaction wrappers (`playwright_screenshot`, `playwright_screenshot_path`, `playwright_page_action`: click, scroll, form fill) and a per-request browser timeout. Waiting for a selector (`playwright_wait_for`) and the navigation stop condition (`playwright_wait_until`) shipped with `v0.1.x`
-- [ ] Basic browser fingerprint configuration (`UA`, viewport, `playwright_cookies`)
-- [ ] Per-context proxy binding (`playwright_proxy`)
+- [x] Page interaction wrappers (`playwright_screenshot`, `playwright_screenshot_path`, `playwright_page_action`: click, scroll, form fill, press, wait) and a per-request browser time budget (`playwright_timeout`, shared by navigation, waits, actions and the screenshot). Waiting for a selector (`playwright_wait_for`) and the navigation stop condition (`playwright_wait_until`) shipped with `v0.1.x`
+- [x] Basic browser fingerprint configuration (`PLAYWRIGHT_USER_AGENT`, viewport, locale, timezone, extra context arguments, `playwright_cookies`)
+- [x] Per-request browser proxy binding (`playwright_proxy`; fixed on a `session_id` context once created)
 
 ### Pipeline Extensions
-- [ ] File / image download pipeline (deduplication & auto rename)
+- [x] File / image download pipeline (content-hash storage, so equal content is stored once; thumbnails and size filters with Pillow)
 - [ ] Reference pipelines for MongoDB and MySQL
 
 ### Debugging & Engineering Quality
-- [ ] Interactive debug shell (`aiofox shell`)
-- [ ] Request snapshot & verbose request/response inspection logging
-- [ ] Complete Python 3.12 type annotations across `aiofox/`
+- [x] Interactive debug shell (`aiofox shell`) and `aiofox list`
+- [x] Request snapshot & verbose request/response inspection logging (`SNAPSHOT_DIR`, `VERBOSE_LOGGING`)
+- [x] Complete Python 3.12 type annotations across `aiofox/`, shipped with `py.typed` and checked by mypy (0 errors, configuration in `pyproject.toml`)
 - [x] Integration test suite on a local HTTP server, including real-browser Playwright tests (skipped when no browser is installed)
 
 ---

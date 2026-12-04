@@ -63,6 +63,8 @@
 | `aiofox.queue.redis.priority_queue(key, redis_tcp)` | 同步 | `redis.StrictRedis` ZSET | 外部脚本同步向分布式队列推送任务 |
 | `aiofox.queue.rabbitmq.priority_queue(key, mq)` | 同步 | `pika.BlockingConnection` | RabbitMQ 优先级消息队列（需 `aiofox[rabbitmq]`） |
 
+异步 Redis 队列带**确认与在途回收**：`pop` 由 Lua 脚本原子完成「出队 + 写入该 worker 的在途集合 + 刷新心跳」，处理完后调度器调用 `finish(request)` 确认删除；worker 心跳（`REDIS_WORKER_TTL`，默认 30 秒）过期或请求在途超过 `REDIS_INFLIGHT_TIMEOUT`（默认 600 秒，`0` 关闭）时，`recover(timeout)` 把它们放回队列。内存队列额外提供 `peek_all()` / `extend(items)`，供 `JOBDIR` 续爬快照与恢复使用。详见[断点续爬与 Redis](./persistence.md)。
+
 ---
 
 ## 4. 依赖注入接口（`aiofox.inject`）
@@ -109,3 +111,48 @@
 - `LocalCache(limit=None)`：基于 `OrderedDict` 的定长 FIFO 内存缓存（模块内置 `dnscache = LocalCache(10000)`）。
 - `LocalWeakReferencedCache(limit=None)`：支持容量上限的弱引用键缓存。
 - `SequenceExclude(seq)`：用于取反成员判断的辅助对象。
+
+---
+
+## 6. 续爬状态目录（`aiofox.libs.job`）
+
+`JobDir(path)` 封装 `JOBDIR` 指向的一个目录，状态是其中的单个 pickle 文件 `crawl_state.pickle`：
+
+| 方法 | 说明 |
+|---|---|
+| `load() -> dict \| None` | 读取保存的状态；文件不存在或无法反序列化（被截断等）时返回 `None`，抓取从头开始 |
+| `save(state)` | 先写临时文件再 `os.replace` 原子替换，中途崩溃不会留下半截文件 |
+| `clear()` | 删除状态文件（正常跑完、`finish_reason == "finished"` 时由调度器调用） |
+| `exists -> bool` | 状态文件是否已存在 |
+
+由 `MemoryScheduler` 在设置了 `JOBDIR` 时使用（见[断点续爬与 Redis](./persistence.md)）。
+
+---
+
+## 7. 媒体下载管道（`aiofox.libs.pipelines`）
+
+| 类 / 异常 | 说明 |
+|---|---|
+| `FilesPipeline` | 下载 Item 的 `FILES_URLS_FIELD`（默认 `file_urls`）字段列出的文件，按内容 SHA-1 存到 `FILES_STORE`，记录（`url` / `path` / `checksum` / `status`）写入 `FILES_RESULT_FIELD`（默认 `files`）；`FILES_STORE` 未设置时 `from_crawler` 抛 `NotConfigured` |
+| `ImagesPipeline` | 在文件管道基础上按文件魔数校验图片；装 Pillow 后支持 `IMAGES_THUMBS` 缩略图与 `IMAGES_MIN_WIDTH` / `IMAGES_MIN_HEIGHT` 尺寸过滤 |
+| `FileException` / `ImageException` | 在 `media_content` 等钩子里抛出以拒绝某个文件 |
+
+可覆盖的钩子：`get_media_requests(item, spider)`、`media_content(request, response, item=None)`、`file_path(request, response, item=None)`、`media_downloaded(result, request, response, item=None)`、`item_completed(results, item, spider)`。下载经由 `ExecutionEngine.download()`，全部下载器中间件生效。详见[文件与图片管道](./pipelines.md)。
+
+---
+
+## 8. 调试用下载器中间件（`aiofox.libs.downloadermiddlewares.debug` / `snapshot`）
+
+- `debug.VerboseLoggingMiddleware`：`VERBOSE_LOGGING = True` 启用，把每个请求与响应的头和正文以 DEBUG 级别打进日志；`VERBOSE_LOGGING_MAX_BODY`（默认 `2048`）限制每个正文的字符数。模块级 `body_preview(body, limit)` 与 `headers_preview(headers)` 负责截断与格式化。
+- `snapshot.SnapshotMiddleware`：设置 `SNAPSHOT_DIR` 后启用，每个响应连同其请求存为一个 pickle 文件；`snapshot_name(request)` 生成文件名（「方法 + URL」SHA-1 前 16 位），`meta["dont_snapshot"] = True` 排除单个请求。模块级 `save_snapshot(path, request, response)` 与 `load_snapshot(path) -> TextResponse`（响应带 `snapshot` 标志、`response.request` 已还原；pickle 会执行其中的代码，只打开可信来源的快照）。
+
+详见[调试工具](./debugging.md)。
+
+---
+
+## 9. 命令模块（`aiofox.commands.shell` / `aiofox.commands.list`）
+
+- `shell.Command`：`aiofox shell` 的实现（`requires_project = False`）。主要部件：`ShellSpider`（不带 `--spider` 时使用的空爬虫，`name = "shell"`）、`EngineThread`（在独立线程里运行引擎，`run(coro)` 把协程交给它的事件循环并返回结果）、`Console`（控制台命名空间与 `fetch` / `view` / `await_` / `shelp` 助手）。命令默认覆盖 `JOBDIR = None` 与 `STATS_DUMP = False`（不读取、不清掉进行中的抓取状态），控制台退出时引擎以 `shell` 为原因关闭。
+- `list.Command`：`aiofox list` 的实现（`requires_project = True`），加载 `NEWSPIDER_MODULE`（默认 `spiders/`）目录并逐行打印排序后的爬虫名。
+
+详见[调试工具](./debugging.md)。

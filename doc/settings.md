@@ -93,9 +93,13 @@ Aiofox 使用带优先级的 `Settings` 对象，数值越高优先级越高：
 |---|---|---|
 | `SCHEDULER` | `"aiofox.core.scheduler.memory.MemoryScheduler"` | 调度器类路径；分布式切换为 `"aiofox.core.scheduler.redis.RedisScheduler"` |
 | `QUEUE_KEY` | `"%(spider)s:requests"` | Redis 请求队列 Key 模板，`%(spider)s` 会被替换为 `spider.name` |
+| `REDIS_WORKER_TTL` | `30` | `RedisScheduler` worker 多少秒没有心跳即视为死亡，其在途的请求会被其它存活 worker 立即放回队列 |
+| `REDIS_INFLIGHT_TIMEOUT` | `600` | 存活 worker 的请求在途超过该秒数后也放回队列（用于卡死的请求）；`0` 关闭该回收。必须大于单个请求可能占用的最长时间（含重试），否则正常处理的请求会被重复抓取 |
 | `REDIS_URI` | 未设置（注释示例） | Redis 连接 URI，如 `"redis://:password@127.0.0.1:6379/1"`，优先级高于 `REDIS_TCP` |
 | `REDIS_TCP` | 未设置（注释示例） | Redis 字典连接参数：`{"host": "...", "port": 6379, "password": "...", "db": 1}` |
 | `RABBITMQ_TCP` | 未设置（注释示例） | RabbitMQ 队列连接参数字典（供独立调用 `aiofox.queue.rabbitmq` 使用） |
+
+> Redis 队列带取出确认与在途回收：请求处理完才算完成，worker 被强杀不会丢单。机制与键布局见[断点续爬与 Redis](./persistence.md)。
 
 ### 2.7 日志配置
 
@@ -118,7 +122,7 @@ Aiofox 底层采用 `loguru` 记录彩色结构化日志：
 | 配置项 | 默认值 | 说明 |
 |---|---|---|
 | `DOWNLOADER_MIDDLEWARES` | `{}` | 用户自定义下载器中间件 `{类路径: 权重}`，设为 `None` 可禁用基础中间件 |
-| `DOWNLOADER_MIDDLEWARES_BASE` | `AdaptiveConcurrencyMiddleware: 500`, `RetryMiddleware: 550`, `DownloaderStats: 850` | 框架内置下载器中间件（建议勿直接覆写，通过 `DOWNLOADER_MIDDLEWARES` 增删） |
+| `DOWNLOADER_MIDDLEWARES_BASE` | `HttpErrorMiddleware: 50`, `UserAgentMiddleware: 400`, `AdaptiveConcurrencyMiddleware: 500`, `DefaultHeadersMiddleware: 550`, `RetryMiddleware: 550`, `RedirectMiddleware: 600`, `CookiesMiddleware: 700`, `HttpCacheMiddleware: 750`, `HybridRoutingMiddleware: 800`, `DownloaderStats: 850`, `VerboseLoggingMiddleware: 900`, `SnapshotMiddleware: 950` | 框架内置下载器中间件清单（建议勿直接覆写，通过 `DOWNLOADER_MIDDLEWARES` 增删）。其中 `AdaptiveConcurrencyMiddleware`、`RetryMiddleware`、`DownloaderStats` 始终生效，其余按需开启，见 §2.15 与 §2.17 |
 | `ITEM_PIPELINES` | `{}` | 用户自定义 Item 处理管道 `{类路径: 权重}`，按权重从小到大执行；管道抛出 `DropItem` 的 Item 不会被导出 |
 | `EXTENSIONS` | `{}` | 用户自定义扩展 `{类路径: 权重}` |
 | `EXTENSIONS_BASE` | `CoreStats: 0`, `LogStats: 0`, `FeedExporter: 500` | 框架内置扩展 |
@@ -149,9 +153,11 @@ Aiofox 底层采用 `loguru` 记录彩色结构化日志：
 
 | 配置项 | 默认值 | 说明 |
 |---|---|---|
-| `DUPEFILTER_CLASS` | `"aiofox.dupefilters.MemoryDupeFilter"` | 去重过滤器类路径；设为 `None` 关闭去重 |
+| `DUPEFILTER_CLASS` | `"aiofox.dupefilters.MemoryDupeFilter"` | 去重过滤器类路径；设为 `None` 关闭去重；多 worker 共享指纹时设为 `"aiofox.dupefilters.RedisDupeFilter"` |
 | `DUPEFILTER_DEBUG` | `False` | 为 `True` 时每条被过滤的重复请求都输出 DEBUG 日志 |
 | `DUPEFILTER_LOGCOUNT` | `60` | `DUPEFILTER_DEBUG = False` 时，每次抓取最多记录多少条重复请求日志 |
+| `DUPEFILTER_KEY` | `"%(spider)s:dupefilter"` | `RedisDupeFilter` 的 Redis 键模板，`%(spider)s` 会被替换为 `spider.name`；配置了同一个键的所有 worker 共享同一份指纹 |
+| `DUPEFILTER_TIMEOUT` | `None` | `RedisDupeFilter` 指纹自首次出现起多少秒后过期；`None` 永不过期 |
 
 > **注意**：`MemoryDupeFilter` 的指纹集合只存在于当前进程内。在 `process_response` / `process_exception` 中返回**同一个** `Request` 来手动重试的旧写法，现在会被当作重复请求丢弃；需要手动重新调度时请设置 `dont_filter = True`（超时、连接错误与 5xx / 429 已由内置重试处理）。
 
@@ -169,10 +175,17 @@ Aiofox 底层采用 `loguru` 记录彩色结构化日志：
 | `PLAYWRIGHT_MAX_CONTEXTS` | `8` | 匿名请求可复用的浏览器上下文（`BrowserContext`）池上限 |
 | `PLAYWRIGHT_CONTEXT_MAX_USES` | `50` | 匿名上下文渲染多少个页面后回收重建 |
 | `PLAYWRIGHT_CONTEXT_IDLE_TIMEOUT` | `60` | 匿名上下文空闲多少秒后回收（后台每 1–15 秒巡检一次；`0` 表示空闲上下文在下一次巡检时即回收） |
-| `PLAYWRIGHT_PAGE_TIMEOUT` | `30` | 页面导航 + 等待选择器的总超时时间（秒） |
+| `PLAYWRIGHT_PAGE_TIMEOUT` | `30` | 导航、等待选择器、页面动作与截图**共用**的总时间预算（秒），预算耗尽以 `TimeoutError` 失败；可被单请求 `meta["playwright_timeout"]` 覆盖 |
 | `PLAYWRIGHT_WAIT_UNTIL` | `"load"` | `page.goto()` 的默认停止条件：`load` / `domcontentloaded` / `networkidle` / `commit`；可被单请求 `meta["playwright_wait_until"]` 覆盖 |
 | `PLAYWRIGHT_BLOCK_RESOURCES` | `["image", "media", "font"]` | 浏览器模式下默认拦截的资源类型；可被单请求 `meta["playwright_block_resources"]` 覆盖 |
 | `PLAYWRIGHT_MAX_RESTARTS` | `1` | 浏览器崩溃后，单个请求最多触发多少次重新拉起浏览器并重试 |
+| `PLAYWRIGHT_USER_AGENT` | `None` | 浏览器上下文的 User-Agent；`None` 时沿用浏览器自己的默认值 |
+| `PLAYWRIGHT_VIEWPORT` | `{}` | 浏览器上下文视口，如 `{"width": 1366, "height": 768}`；空字典时沿用 Playwright 自己的默认（1280×720） |
+| `PLAYWRIGHT_LOCALE` | `None` | 浏览器上下文语言，如 `"zh-CN"` |
+| `PLAYWRIGHT_TIMEZONE_ID` | `None` | 浏览器上下文时区，如 `"Asia/Shanghai"` |
+| `PLAYWRIGHT_EXTRA_CONTEXT_ARGS` | `{}` | 传给 `Browser.new_context()` 的其它参数，如 `{"device_scale_factor": 2}` |
+
+以上五个「指纹」设置是每个 `new_context()` 调用的参数，全部不设置即保持 Playwright 的默认行为；页面动作、截图、按请求的 Cookie / 代理见 [Playwright 浏览器渲染](./playwright.md)。
 
 ### 2.12 Item 导出（Feed Export）
 
@@ -218,3 +231,67 @@ DI_CREATE_CLS = {
     "downloader": "aiofox.core.downloader.Downloader",
 }
 ```
+
+### 2.14 断点续爬与优雅关闭
+
+`Ctrl+C` / `SIGTERM` 走正常关闭流程：打开的爬虫以 `shutdown` 为原因关闭，在途请求放回调度器；`MemoryScheduler` 配合 `JOBDIR` 还能把队列与指纹定期落盘，中断后续爬。机制、注意事项与 Redis 多 worker 方案见[断点续爬与 Redis](./persistence.md)。
+
+| 配置项 | 默认值 | 说明 |
+|---|---|---|
+| `SHUTDOWN_TIMEOUT` | `10` | `Ctrl+C` / `SIGTERM` 时最多等待每个打开的爬虫正常关闭多少秒，超时后强制取消；正常跑完的抓取 `finish_reason` 为 `finished`，被中断的为 `shutdown` |
+| `JOBDIR` | `None` | 单机续爬的状态目录。设置后调度器把待下载队列、在途请求与去重指纹写入该目录的 `crawl_state.pickle`；`finish_reason` 为 `finished` 时删除状态文件，中断（`shutdown` 或进程被杀）时保留，下次用**同一个** `JOBDIR` 启动即续爬。`None` 时没有任何状态落盘 |
+| `JOBDIR_SAVE_INTERVAL` | `30` | 两次状态快照之间的秒数；进程被强杀时最多损失一个间隔内的进度（快照之间完成的请求会被再抓一次） |
+
+### 2.15 内置下载器中间件（按需开启）
+
+以下中间件全部登记在 `DOWNLOADER_MIDDLEWARES_BASE`，各自的开关打开或参数有值时才启用，未启用时不打警告、不占开销。每条中间件的完整行为见[内置中间件与缓存](./middlewares.md)。
+
+| 配置项 | 默认值 | 说明 |
+|---|---|---|
+| `DEFAULT_HEADERS` | `{}` | 补充到**缺少该头**的请求上的默认头字典；每个头的值可以是字符串、列表（按下载槽选定，同一域名始终用同一个值）或可调用对象 `f(request, spider)`。`{}` 时不补任何头 |
+| `USER_AGENT` | `None` | HTTP 请求的 `User-Agent`（请求已带头时不覆盖）：字符串全局使用；列表按下载槽选定并保持；或可调用对象 `f(request, spider)`。`None` 时不设置；浏览器请求的 UA 由 `PLAYWRIGHT_USER_AGENT` 决定，与本设置无关 |
+| `REDIRECT_ENABLED` | `False` | `True` 时由 `RedirectMiddleware` 在引擎里跟随重定向（HTTP 后端自身改为不跟随，因此每个中间件都能看到 30x 响应本身）；`False` 时由下载后端直接跟随，中间件看不到中间响应 |
+| `REDIRECT_MAX_TIMES` | `20` | 最多跟随重定向的次数，超过则放弃并打警告，响应原样交给回调 |
+| `REDIRECT_STATUSES` | `[301, 302, 303, 307, 308]` | 触发跟随的响应状态码 |
+| `COOKIES_ENABLED` | `False` | `True` 时记住响应的 `Set-Cookie` 并在此后的请求里回传（基于 `http.cookiejar`）；`False` 时不管理 Cookie |
+| `COOKIES_DEBUG` | `False` | `True` 时每次发送与接收 Cookie 都打 DEBUG 日志 |
+| `HTTPERROR_ENABLED` | `False` | `True` 时丢弃 2xx 以外且未被放行的响应（抛 `HttpError`，交给 `errback`），不计入爬虫错误；`False` 时所有响应照常进回调 |
+| `HTTPERROR_ALLOWED_CODES` | `[]` | 2xx 之外照常交给回调的状态码；也可按爬虫 `handle_httpstatus_list` / 按请求 `meta["handle_httpstatus_list"]` 放行 |
+| `AUTO_BROWSER_ENABLED` | `False` | `True` 时，响应表明页面需要 JavaScript 的请求自动改走浏览器重抓一次（带 `meta["playwright"] = True`，只路由一次） |
+| `AUTO_BROWSER_URL_PATTERNS` | `[]` | 响应 URL 命中任一正则即路由到浏览器 |
+| `AUTO_BROWSER_STATUS_CODES` | `[]` | 响应状态码在列表里即路由 |
+| `AUTO_BROWSER_MISSING_SELECTORS` | `[]` | CSS 选择器列表：页面里**一个都**找不到时路由（只检查 HTML 响应）。三条规则命中任意一条即路由，另可用爬虫钩子 `needs_browser(response)` 自行判断 |
+| `HTTPCACHE_ENABLED` | `False` | `True` 时重复请求直接读磁盘缓存，命中响应带 `cached` 标志；`False` 时全部照常下载 |
+| `HTTPCACHE_DIR` | `"httpcache"` | 缓存目录（相对工作目录），按爬虫名分子目录 |
+| `HTTPCACHE_EXPIRATION_SECS` | `0` | 缓存多少秒后过期并重新下载；`0` 永不过期 |
+| `HTTPCACHE_IGNORE_HTTP_CODES` | `[429, 500, 502, 503, 504]` | 这些状态码的响应不缓存 |
+| `HTTPCACHE_IGNORE_SCHEMES` | `['file']` | 这些 URL 协议的请求不缓存 |
+| `HTTPCACHE_POLICY` | `"aiofox.libs.httpcache.DummyPolicy"` | 缓存策略类路径：决定缓存什么、何时使用（实现 `CachePolicy` 接口可自定义） |
+| `HTTPCACHE_STORAGE` | `"aiofox.libs.httpcache.FileSystemCacheStorage"` | 缓存存储类路径：决定存在哪里 |
+
+### 2.16 文件与图片管道
+
+`FilesPipeline` / `ImagesPipeline` 需要在 `ITEM_PIPELINES` 里显式注册；`FILES_STORE` / `IMAGES_STORE` 未设置时对应管道不启用。文件名是内容的 SHA-1，下载经由引擎（`engine.download`），下载器中间件照常生效。用法与定制见[文件与图片管道](./pipelines.md)。
+
+| 配置项 | 默认值 | 说明 |
+|---|---|---|
+| `FILES_STORE` | `None` | 文件保存目录；设置后 `FilesPipeline` 才启用 |
+| `FILES_URLS_FIELD` | `"file_urls"` | 列出待下载 URL 的 Item 字段 |
+| `FILES_RESULT_FIELD` | `"files"` | 接收下载记录（`path` / `checksum` / `status` 等）的 Item 字段 |
+| `IMAGES_STORE` | `None` | 图片保存目录；设置后 `ImagesPipeline` 才启用 |
+| `IMAGES_URLS_FIELD` | `"image_urls"` | 列出待下载图片 URL 的 Item 字段 |
+| `IMAGES_RESULT_FIELD` | `"images"` | 接收图片记录的 Item 字段 |
+| `IMAGES_THUMBS` | `{}` | 缩略图尺寸 `{名称: (宽, 高)}`，如 `{"small": (50, 50), "big": (270, 270)}`；需要 Pillow，未安装时不起作用 |
+| `IMAGES_MIN_WIDTH` | `0` | 宽度小于该值的图片不保存；需要 Pillow |
+| `IMAGES_MIN_HEIGHT` | `0` | 高度小于该值的图片不保存；需要 Pillow |
+| `CONCURRENT_MEDIA_REQUESTS` | `16` | 同时进行的文件 / 图片下载数上限（跨该管道的所有 Item） |
+
+### 2.17 调试工具
+
+两个以中间件形式实现的调试开关，以及 shell 命令的配套快照。完整用法见[调试工具](./debugging.md)。
+
+| 配置项 | 默认值 | 说明 |
+|---|---|---|
+| `VERBOSE_LOGGING` | `False` | `True` 时以 DEBUG 级别记录每个请求与响应的头和正文（配合 `-L DEBUG` 查看） |
+| `VERBOSE_LOGGING_MAX_BODY` | `2048` | 每个正文最多记录多少字符，超出部分以 `… (N more characters)` 提示 |
+| `SNAPSHOT_DIR` | `None` | 快照目录；设置后每个响应连同其请求存为一个 pickle 文件（按「方法 + URL」哈希命名），可用 `aiofox shell --snapshot FILE` 离线打开。`None` 时不存快照 |
