@@ -150,6 +150,7 @@ SHUTDOWN_TIMEOUT = 10  # seconds open spiders get to close on SIGINT / SIGTERM b
 EXTENSIONS_BASE = {
     'aiofox.libs.extensions.corestats.CoreStats': 0,
     'aiofox.libs.extensions.logstats.LogStats': 0,
+    'aiofox.libs.metrics.prometheus.PrometheusExporter': 0,
     'aiofox.libs.extensions.feedexport.FeedExporter': 500,
 
 }
@@ -165,6 +166,7 @@ DOWNLOADER_MIDDLEWARES_BASE = {
     'aiofox.libs.downloadermiddlewares.cookies.CookiesMiddleware': 700,
     'aiofox.libs.httpcache.HttpCacheMiddleware': 750,
     'aiofox.libs.downloadermiddlewares.hybridrouting.HybridRoutingMiddleware': 800,
+    'aiofox.libs.metrics.middleware.MetricsMiddleware': 845,
     'aiofox.libs.downloadermiddlewares.stats.DownloaderStats': 850,
     'aiofox.libs.downloadermiddlewares.debug.VerboseLoggingMiddleware': 900,
     'aiofox.libs.downloadermiddlewares.snapshot.SnapshotMiddleware': 950,
@@ -172,8 +174,8 @@ DOWNLOADER_MIDDLEWARES_BASE = {
 }
 DOWNLOADER_STATS = True
 
-# Built-in downloader middlewares. They are all opt-in: each one stays out of
-# the way until its setting turns it on (see doc/middlewares.md).
+# Built-in downloader middlewares. All but the metrics one are opt-in: each
+# one stays out of the way until its setting turns it on (see doc/middlewares.md).
 DEFAULT_HEADERS: dict[str, Any] = {}  # headers added to the requests that lack them; a list value rotates per domain
 USER_AGENT = None  # str: everywhere; list: one picked per domain; callable(request, spider)
 REDIRECT_ENABLED = False  # follow redirects in the engine, so every response meets the middlewares
@@ -220,6 +222,15 @@ LOGSTATS_INTERVAL = 60.0
 STATS_CLASS = 'aiofox.libs.statscollectors.MemoryStatsCollector'
 STATS_DUMP = True
 SCRAPER_SLOT_MAX_ACTIVE_SIZE = 5000000
+
+# Runtime metrics (aiofox.libs.metrics, see doc/metrics.md): the downloader middleware is on by
+# default, the Prometheus endpoint only when PROMETHEUS_ENABLED is True
+METRICS_ENABLED = True
+METRICS_MAX_DOMAINS = 1000  # hostnames with a label of their own; the others count as "other"
+PROMETHEUS_ENABLED = False
+PROMETHEUS_HOST = '127.0.0.1'
+PROMETHEUS_PORT = 8080  # 0: a port the system picks, given in the log
+PROMETHEUS_PATH = '/metrics'
 
 TLS_CIPHERS = False
 

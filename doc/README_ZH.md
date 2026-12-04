@@ -21,6 +21,7 @@
 | [文件与图片管道](./pipelines.md) | `FilesPipeline` / `ImagesPipeline` 按内容哈希存储、缩略图与尺寸过滤（Pillow）、`engine.download()` 接口 |
 | [调试工具](./debugging.md) | `aiofox shell` 交互式控制台、`aiofox list`、`VERBOSE_LOGGING` 详细日志、`SNAPSHOT_DIR` 离线快照、类型注解与 mypy |
 | [Playwright 浏览器渲染](./playwright.md) | 按请求切换 HTTP / 浏览器、安装、等待页面渲染、页面动作与截图、按请求的 Cookie 与代理、上下文指纹设置、`session_id` 会话隔离、资源拦截、并发与崩溃恢复、当前限制与排错 |
+| [运行指标与 Prometheus](./metrics.md) | 内置指标（按爬虫和域名的尝试 / 响应 / 失败 / 耗时、Item 去向、下载器 gauge）、`crawler.metrics` 读取与自定义指标、统计汇总、`/metrics` 端点与相关设置 |
 | [实战场景示例手册](./examples.md) | 表单/JSON POST、代理轮换、内置重试配置与自定义重试中间件、`Item` 模型与 JSONL/CSV 导出、自定义 Pipeline、Redis 分布式外部投递、多 Spider 编排、`curl_cffi` TLS 指纹、cURL 导入与 Node.js JS 签名、JS 渲染页面抓取 |
 | [核心类与工具集 API 参考](./api-reference.md) | `Settings` 类型安全读取、`StatsCollector`、队列工厂与序列化转换、`call_grace_instance` 依赖注入、`aiofox.utils.tools` 与 `othtypes` 工具集 |
 | [高频问题与源码级踩坑指南（FAQ）](./faq.md) | Redis 回调序列化限制、POST Body 恢复规则、空 `start_urls` 校验、`custom_settings` 生效范围、`Settings.freeze`、`-o` 导出格式与追加规则、重复请求被去重丢弃、自动重试开关、按域名并发、CLI 日志选项、Playwright 安装、`SPIDER_IDLE`、Windows 图标兼容与性能排障 |

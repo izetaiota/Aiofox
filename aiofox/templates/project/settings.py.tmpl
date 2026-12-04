@@ -79,6 +79,11 @@ NEWSPIDER_MODULE = 'spiders'
 # STATS_CLASS = 'aiofox.libs.statscollectors.MemoryStatsCollector'
 # STATS_DUMP = True
 
+# 运行指标（详见 doc/metrics.md）
+# METRICS_ENABLED = True  # 按爬虫和域名记录尝试 / 响应 / 失败 / 耗时
+# PROMETHEUS_ENABLED = False  # 在 PROMETHEUS_HOST:PROMETHEUS_PORT 上提供 /metrics 端点
+# PROMETHEUS_PORT = 8080  # 0 表示由系统分配端口
+
 # DOWNLOADER_MIDDLEWARES = {
 #     '$project_name.middlewares.${ProjectName}DownloaderMiddleware': 543,
 # }

@@ -13,6 +13,15 @@ from test_engine_memory_management import TestEngineMemoryManagement
 from test_engine_task_beat import TestEngineTaskBeat
 from test_httpx_handler import TestHttpxHandler
 from test_handler_connections import TestHandlerConnections, TestHandlerTlsFlags
+from test_metrics import (
+    TestLogStats,
+    TestMetricTypes,
+    TestMetrics,
+    TestMetricsMiddleware,
+    TestPrometheusExporter,
+    TestPrometheusText,
+    TestMetricsEndToEnd,
+)
 from test_adaptive_concurrency import (
     TestAdaptiveConcurrencyMiddleware,
     TestAdaptiveConcurrencyWithRealDownloader,
@@ -114,6 +123,12 @@ TEST_CASES = (
     TestHttpxHandler,
     TestHandlerTlsFlags,
     TestHandlerConnections,
+    TestMetricTypes,
+    TestMetrics,
+    TestMetricsMiddleware,
+    TestPrometheusText,
+    TestPrometheusExporter,
+    TestLogStats,
     TestAdaptiveConcurrencyMiddleware,
     TestAdaptiveConcurrencyWithRealDownloader,
     TestPy312Upgrade,
@@ -189,6 +204,7 @@ TEST_CASES = (
     TestHttpCacheEndToEnd,
     TestBrowserCacheEndToEnd,
     TestAutoRoutingEndToEnd,
+    TestMetricsEndToEnd,
     TestPageActionsWithBrowser,
     TestPageOptionsWithBrowser,
 )

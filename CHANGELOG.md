@@ -11,6 +11,12 @@
 - **容器镜像**：`Dockerfile`（`http`：只有 HTTP 处理器；默认的 `browser`：另带 Playwright 与 Chromium）与 `.dockerignore`。
 - **ruff 静态检查**：`pyproject.toml` 新增 `[tool.ruff]`，规则集是最小的一档（`E9`、`F`），不强制格式；`ruff` 进入 `dev` extra。
 - **可选依赖**：新增 extras `pyhttpx`（pyhttpx 处理器）与 `socks`（`httpx[socks]` / `requests[socks]` / `aiohttp-socks`，用于 `socks5://` 代理）；`dev` extra 加入 `prometheus_client` 与 `httpx[socks]`（测试用）。
+- **运行指标**（`aiofox.libs.metrics`，不引入运行时依赖）：
+  - 下载器中间件 `MetricsMiddleware`（权重 845，`METRICS_ENABLED`，默认开启）按爬虫和域名记录：请求尝试数、按状态码的响应数、按异常的失败数、每次尝试的耗时直方图，以及 Item 的去向（`scraped` / `dropped` / `error`）；下载器的在途、排队、传输中与并发上限作为 gauge 在采集时实时读取。域名标签上限 `METRICS_MAX_DOMAINS`（默认 1000），超出部分记为 `other`。
+  - 指标挂在 `crawler.metrics` 上（进程级注册表），可读取，也可加自定义的 counter / gauge / histogram。
+  - 爬虫关闭时，请求数最多的 20 个域名的汇总写进统计：`metrics/<domain>/attempts`、`metrics/<domain>/failures`、`metrics/<domain>/latency_avg`。
+  - 新扩展 `PrometheusExporter`（`PROMETHEUS_ENABLED`）：自己渲染 Prometheus 文本格式，用 aiohttp 起 `/metrics` 端点；一个进程只有一个端点，随第一个启用的爬虫启动、最后一个结束而关闭；端口被占用时记 ERROR，抓取照常进行。新增 `PROMETHEUS_HOST` / `PROMETHEUS_PORT`（`0` 为系统分配）/ `PROMETHEUS_PATH`。
+- **文档**：新增 `doc/metrics.md`。
 
 ### Changed
 - **HTTP 处理器默认复用连接**：httpx、aiohttp 处理器把客户端留给之后的请求，requests 处理器在每个工作线程里保留一个 `Session`，curl_cffi 处理器保留一个 `AsyncSession`，都到爬虫结束时才关闭（0.2.0 每个请求新建一个）。请求头、请求体、Cookie、超时、重定向仍按请求传递。
@@ -20,6 +26,7 @@
   - Cookie 的处理与 0.2.0 一致：请求自带的 `cookies` 随请求发出，HTTP 库自己跟随重定向时途中的 Cookie 在这条重定向链里有效，但请求结束后客户端的 Cookie 罐被清空，不带到下一个请求。httpx 处理器不再使用 httpx 已弃用的逐请求 `cookies=` 参数；aiohttp 处理器的 Cookie 罐现在接受来自 IP 地址主机的 Cookie（与其余处理器一致）。
   - `REQUESTS_SESSION_STATS` 不再读取，留在 `settings.py` 里没有作用。
   - `pyhttpx` 处理器没有改动，仍是每个请求新建会话。
+- `LogStats` 的周期日志行加上了失败请求数（不含被 `HttpErrorMiddleware` 丢弃的响应）和已用时间。
 - 分类器改为 `Development Status :: 4 - Beta`；`README.md` 里的链接与 logo 改为 GitHub 绝对地址（PyPI 页面上相对路径不生效）。
 
 ### Fixed

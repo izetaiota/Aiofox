@@ -2,7 +2,7 @@
 
 下载器中间件处在引擎与下载处理器之间：请求发出前（`process_request`）、响应回来后（`process_response`）、下载失败时（`process_exception`）各有一个入口。Aiofox 自带一批内置中间件，全部登记在 `DOWNLOADER_MIDDLEWARES_BASE` 里：
 
-- **默认开启**：`AdaptiveConcurrencyMiddleware`、`RetryMiddleware`、`DownloaderStats`；
+- **默认开启**：`AdaptiveConcurrencyMiddleware`、`RetryMiddleware`、`MetricsMiddleware`、`DownloaderStats`；
 - **按需开启**：其余的默认不生效，各自的设置打开后才启用（未启用时不打警告、不占开销）。
 
 在项目的 `settings.py`（或爬虫的 `custom_settings`）里打开：
@@ -32,6 +32,7 @@ USER_AGENT = ["Mozilla/5.0 (Windows NT 10.0; Win64; x64) …", "Mozilla/5.0 (Mac
 | `CookiesMiddleware` | 700 | `COOKIES_ENABLED` | 记住并回传 Cookie |
 | `HttpCacheMiddleware` | 750 | `HTTPCACHE_ENABLED` | 把响应缓存到磁盘 |
 | `HybridRoutingMiddleware` | 800 | `AUTO_BROWSER_ENABLED` | 需要 JavaScript 的页面自动改走浏览器 |
+| `MetricsMiddleware` | 845 | `METRICS_ENABLED` | 按爬虫和域名记录尝试、响应、失败与耗时，见[运行指标与 Prometheus](./metrics.md) |
 | `DownloaderStats` | 850 | `DOWNLOADER_STATS` | 请求 / 响应计数与字节数 |
 | `VerboseLoggingMiddleware` | 900 | `VERBOSE_LOGGING` | 打印每个请求与响应的头和正文 |
 | `SnapshotMiddleware` | 950 | `SNAPSHOT_DIR` | 把每个响应存成快照文件 |

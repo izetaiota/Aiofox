@@ -123,12 +123,12 @@ Aiofox 底层采用 `loguru` 记录彩色结构化日志：
 | 配置项 | 默认值 | 说明 |
 |---|---|---|
 | `DOWNLOADER_MIDDLEWARES` | `{}` | 用户自定义下载器中间件 `{类路径: 权重}`，设为 `None` 可禁用基础中间件 |
-| `DOWNLOADER_MIDDLEWARES_BASE` | `HttpErrorMiddleware: 50`, `UserAgentMiddleware: 400`, `AdaptiveConcurrencyMiddleware: 500`, `DefaultHeadersMiddleware: 550`, `RetryMiddleware: 550`, `RedirectMiddleware: 600`, `CookiesMiddleware: 700`, `HttpCacheMiddleware: 750`, `HybridRoutingMiddleware: 800`, `DownloaderStats: 850`, `VerboseLoggingMiddleware: 900`, `SnapshotMiddleware: 950` | 框架内置下载器中间件清单（建议勿直接覆写，通过 `DOWNLOADER_MIDDLEWARES` 增删）。其中 `AdaptiveConcurrencyMiddleware`、`RetryMiddleware`、`DownloaderStats` 始终生效，其余按需开启，见 §2.15 与 §2.17 |
+| `DOWNLOADER_MIDDLEWARES_BASE` | `HttpErrorMiddleware: 50`, `UserAgentMiddleware: 400`, `AdaptiveConcurrencyMiddleware: 500`, `DefaultHeadersMiddleware: 550`, `RetryMiddleware: 550`, `RedirectMiddleware: 600`, `CookiesMiddleware: 700`, `HttpCacheMiddleware: 750`, `HybridRoutingMiddleware: 800`, `MetricsMiddleware: 845`, `DownloaderStats: 850`, `VerboseLoggingMiddleware: 900`, `SnapshotMiddleware: 950` | 框架内置下载器中间件清单（建议勿直接覆写，通过 `DOWNLOADER_MIDDLEWARES` 增删）。其中 `AdaptiveConcurrencyMiddleware`、`RetryMiddleware`、`MetricsMiddleware`、`DownloaderStats` 默认生效，其余按需开启，见 §2.15、§2.17 与 §2.18 |
 | `ITEM_PIPELINES` | `{}` | 用户自定义 Item 处理管道 `{类路径: 权重}`，按权重从小到大执行；管道抛出 `DropItem` 的 Item 不会被导出 |
 | `EXTENSIONS` | `{}` | 用户自定义扩展 `{类路径: 权重}` |
-| `EXTENSIONS_BASE` | `CoreStats: 0`, `LogStats: 0`, `FeedExporter: 500` | 框架内置扩展 |
+| `EXTENSIONS_BASE` | `CoreStats: 0`, `LogStats: 0`, `PrometheusExporter: 0`, `FeedExporter: 500` | 框架内置扩展（`PrometheusExporter` 由 `PROMETHEUS_ENABLED` 打开，见 §2.18） |
 | `DOWNLOADER_STATS` | `True` | 是否启用 `DownloaderStats` 统计请求/响应字节数与状态码分布 |
-| `LOGSTATS_INTERVAL` | `60.0` | `LogStats` 打印抓取速率（pages/min、items/min）的时间间隔（秒），设为 `0` 关闭 |
+| `LOGSTATS_INTERVAL` | `60.0` | `LogStats` 打印抓取速率（pages/min、items/min）、失败请求数与已用时间的时间间隔（秒），设为 `0` 关闭 |
 | `STATS_CLASS` | `"aiofox.libs.statscollectors.MemoryStatsCollector"` | 统计数据收集器类 |
 | `STATS_DUMP` | `True` | 爬虫关闭时是否在日志中打印完整统计字典 |
 
@@ -296,3 +296,16 @@ DI_CREATE_CLS = {
 | `VERBOSE_LOGGING` | `False` | `True` 时以 DEBUG 级别记录每个请求与响应的头和正文（配合 `-L DEBUG` 查看） |
 | `VERBOSE_LOGGING_MAX_BODY` | `2048` | 每个正文最多记录多少字符，超出部分以 `… (N more characters)` 提示 |
 | `SNAPSHOT_DIR` | `None` | 快照目录；设置后每个响应连同其请求存为一个 pickle 文件（按「方法 + URL」哈希命名），可用 `aiofox shell --snapshot FILE` 离线打开。`None` 时不存快照 |
+
+### 2.18 运行指标与 Prometheus
+
+`MetricsMiddleware`（权重 845）默认开启，按爬虫和域名记录尝试、响应、失败与耗时；`PrometheusExporter` 扩展按需开启，把这些指标以 Prometheus 文本格式暴露出来。内置指标的清单、`crawler.metrics` 的读取与自定义指标写法见[运行指标与 Prometheus](./metrics.md)。
+
+| 配置项 | 默认值 | 说明 |
+|---|---|---|
+| `METRICS_ENABLED` | `True` | 是否启用 `MetricsMiddleware`；`False` 时不再记录内置指标 |
+| `METRICS_MAX_DOMAINS` | `1000` | 拥有自己域名标签的主机名个数，超出部分记为 `other` |
+| `PROMETHEUS_ENABLED` | `False` | 是否启动 Prometheus 端点；一个进程只有一个，随第一个启用的爬虫启动、最后一个结束而关闭 |
+| `PROMETHEUS_HOST` | `"127.0.0.1"` | 端点监听的地址 |
+| `PROMETHEUS_PORT` | `8080` | 端点端口，`0` 表示由系统分配（实际端口见日志）；端口被占用时记一条 ERROR，抓取照常进行 |
+| `PROMETHEUS_PATH` | `"/metrics"` | 端点路径 |

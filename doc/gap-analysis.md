@@ -123,7 +123,7 @@ Scrapy 的 Item / ItemLoader、校验、清洗、多条 Pipeline 链（入库、
 | 浏览器指纹 | 🟡 部分实现（v0.2.x，见第 2 节）：上下文级 UA / viewport / locale / 时区可配 | WebGL / Canvas 指纹、stealth 集成 |
 | Cloudflare / 人机验证识别 | ❌ 无 | **只做检测与分流，不内置破解验证** |
 | 错误分类：封禁、验证码、网络波动、页面结构变更 | 🟡 只有基础异常类型（`TimeoutError`、`ConnectionError`、`DownloadError`、`IgnoreRequest`） | 封禁 / 验证码 / 波动 / 结构变更分类 |
-| 监控指标：成功率、失败率、每个域名耗时、代理错误统计 | 🟡 `CoreStats` + `LogStats` + 内存 Stats：请求 / 响应计数、状态码分布、item 数、总耗时；没有按域名的统计，也没有代理错误统计 | 按域名指标、代理统计、Prometheus 指标 |
+| 监控指标：成功率、失败率、每个域名耗时、代理错误统计 | 🟢 按爬虫和域名的指标已实现（v0.3.x）：`MetricsMiddleware`（权重 845）记录尝试、响应（按状态码）、失败（按异常）、耗时直方图与 Item 去向，下载器的在途 / 排队 / 传输中 / 并发上限为 gauge；`crawler.metrics` 可读、可加自定义指标；`PrometheusExporter`（`PROMETHEUS_ENABLED`）提供 `/metrics` 端点。`LogStats` + 内存 Stats 另有总数与按域名的汇总。文档 [运行指标与 Prometheus](./metrics.md)。代理错误统计随代理池（见上）。基线 `a367b42`：🟡 只有总数，没有按域名的统计 | — |
 | 会话保持 | 🟡 部分实现（v0.3.x）：浏览器侧 `session_id` 独立上下文已实现；HTTP 侧默认复用连接（`DOWNLOAD_KEEP_ALIVE`，Cookie 不跨请求保留，`CookiesMiddleware` 负责跨请求携带），但没有会话池，也不支持代理 / 指纹与会话的绑定。基线 `a367b42`：❌ 无会话池；httpx 后端每请求新建客户端（无连接复用），aiohttp 后端开启 `REQUESTS_SESSION_STATS` 后全局共享一个会话 | HTTP 会话隔离池：独立 Cookie、指纹、代理绑定；浏览器会话持久化（`storage_state`） |
 
 ---
@@ -140,7 +140,7 @@ Scrapy 的 Item / ItemLoader、校验、清洗、多条 Pipeline 链（入库、
 | 示例 | 🟡 `doc/examples.md` 13 个场景（`v0.2.x` 新增自动路由、HTTP 缓存、文件 / 图片管道、断点续爬四节）+ `example/` 三个示例；缺登录态、代理池场景；`v0.1.x` 新增 `example/hybrid_quotes.py`（静态 HTTP + JS 渲染混合），`v0.2.x` 新增 `example/auto_routing_quotes.py`（自动路由 + 截图） | 登录态、代理池、分布式示例 |
 | 日志分级 | ✅ loguru 分级、级别图标、文件轮转（`LOG_FILE`） | — |
 | 请求 / 响应快照、错误栈 | ✅ 已实现（v0.2.x）：`SnapshotMiddleware`（`SNAPSHOT_DIR`，每个响应连同请求存一个 pickle，`meta["dont_snapshot"]` 排除），`aiofox shell --snapshot` 离线回放，`load_snapshot()` 可在代码里打开。文档 [调试工具](./debugging.md)。基线 `a367b42`：🟡 异常有 traceback 日志；没有请求 / 响应快照 | — |
-| 监控 | ❌ 没有 Prometheus 指标；进度输出只有 `LogStats` 周期日志；没有 Web UI | Prometheus 指标、进度输出、Web UI（可选） |
+| 监控 | 🟢 Prometheus 指标已实现（v0.3.x，`PROMETHEUS_ENABLED`，文本格式自带渲染、无运行时依赖）；`LogStats` 周期日志带失败数与已用时间；没有 Web UI | Web UI（可选） |
 | 测试与 CI | 🟡 25 个测试模块共 424 个用例（`python -W default -m tests.run_tests`，含本地 HTTP 服务端到端、真实浏览器、fakeredis 上的 Redis 与类型注解 / mypy 测试；依赖缺失时相应用例自动跳过）；没有 CI 配置（仓库无 `.github/`） | None |
 
 ---

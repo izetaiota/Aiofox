@@ -283,7 +283,8 @@ FILES_STORE = "files"   # 不设置则管道抛 NotConfigured，不参与处理
 ### 5.1 内置扩展
 
 - **`CoreStats`**（`aiofox.libs.extensions.corestats.CoreStats`）：监听 `spider_opened` / `spider_closed` / `item_scraped` / `item_dropped` / `response_received`，自动记录 UTC 起止时间（`datetime.now(timezone.utc)`）、耗时、抓取数、丢弃原因分布等统计。
-- **`LogStats`**（`aiofox.libs.extensions.logstats.LogStats`）：每隔 `LOGSTATS_INTERVAL` 秒输出一次当前爬取速率（pages/min 与 items/min）。
+- **`LogStats`**（`aiofox.libs.extensions.logstats.LogStats`）：每隔 `LOGSTATS_INTERVAL` 秒输出一次当前爬取速率（pages/min 与 items/min）、失败请求数和已用时间。
+- **`PrometheusExporter`**（`aiofox.libs.metrics.prometheus.PrometheusExporter`）：`PROMETHEUS_ENABLED = True` 时在 `PROMETHEUS_HOST:PROMETHEUS_PORT` 上提供 `/metrics` 端点，以 Prometheus 文本格式给出运行指标；一个进程只有一个端点，随第一个启用的爬虫启动、最后一个结束而关闭。见[运行指标与 Prometheus](./metrics.md)。
 - **`FeedExporter`**（`aiofox.libs.extensions.feedexport.FeedExporter`）：监听 `item_scraped`，把通过 Pipeline 的 Item 写入 `FEEDS` 配置的导出目标（JSON Lines / CSV，本地文件或标准输出）。CLI 的 `-o` / `-O` / `-t` 会写入同一配置；每个成功写入的 Item 计入统计项 `feedexport/success_count/<uri>`。受 `FEED_ENABLED` 控制，配置项见[配置手册 §2.12](./settings.md)。
 
 ### 5.2 全局信号一览（`aiofox/signals.py`）

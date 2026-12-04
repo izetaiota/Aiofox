@@ -208,7 +208,7 @@ class TestOptIn(unittest.IsolatedAsyncioTestCase):
 
     def test_the_manager_only_enables_the_always_on_ones(self):
         self.assertEqual(enabled_middlewares(), ['AdaptiveConcurrencyMiddleware',
-                                                 'RetryMiddleware', 'DownloaderStats'])
+                                                 'RetryMiddleware', 'MetricsMiddleware', 'DownloaderStats'])
 
     def test_turned_on_by_their_settings(self):
         # in process_request order: the helpers wrap the retry middleware
@@ -216,7 +216,11 @@ class TestOptIn(unittest.IsolatedAsyncioTestCase):
             'HttpErrorMiddleware', 'UserAgentMiddleware', 'AdaptiveConcurrencyMiddleware',
             'DefaultHeadersMiddleware', 'RetryMiddleware', 'RedirectMiddleware',
             'CookiesMiddleware', 'HttpCacheMiddleware', 'HybridRoutingMiddleware',
-            'DownloaderStats', 'VerboseLoggingMiddleware', 'SnapshotMiddleware'])
+            'MetricsMiddleware', 'DownloaderStats', 'VerboseLoggingMiddleware', 'SnapshotMiddleware'])
+
+    def test_the_metrics_can_be_turned_off(self):
+        self.assertEqual(enabled_middlewares(METRICS_ENABLED=False), ['AdaptiveConcurrencyMiddleware',
+                                                                     'RetryMiddleware', 'DownloaderStats'])
 
 
 # -- request headers ---------------------------------------------------------

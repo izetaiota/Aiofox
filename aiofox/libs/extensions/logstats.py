@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 
+from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
 from aiofox.exceptions import NotConfigured
@@ -24,6 +25,8 @@ class LogStats:
         self.stats = stats
         self.interval = interval
         self.multiplier = 60.0 / self.interval
+        self.pagesprev = 0
+        self.itemsprev = 0
         self.task: asyncio.Task[None] | None = None
         self._close_stats = 0
 
@@ -38,24 +41,32 @@ class LogStats:
         return o
 
     def spider_opened(self, spider: Spider) -> None:
-        self.pagesprev = 0
-        self.itemsprev = 0
         self.task = asyncio.create_task(self.log(spider))
 
     async def log(self, spider: Spider) -> None:
         await asyncio.sleep(self.interval)
         items = self.stats.get_value('item_scraped_count', 0)
         pages = self.stats.get_value('response_received_count', 0)
+        # the responses the HTTP error filter dropped are exceptions in the stats, not failures
+        failed = self.stats.get_value('downloader/exception_count', 0) - self._dropped()
+        start_time = self.stats.get_value('start_time')
+        elapsed = (datetime.now(timezone.utc) - start_time).total_seconds() if start_time else 0
         irate = (items - self.itemsprev) * self.multiplier
         prate = (pages - self.pagesprev) * self.multiplier
         self.pagesprev, self.itemsprev = pages, items
 
         msg = ("<{spider_name}> Crawled {pages} pages (at {pagerate} pages/min), "
-               "scraped {items} items (at {itemrate} items/min)")
+               "scraped {items} items (at {itemrate} items/min), "
+               "{failed} failed requests, {elapsed:.0f} s elapsed")
         log_args = {'pages': pages, 'pagerate': prate, 'spider_name': spider.name,
-                    'items': items, 'itemrate': irate}
+                    'items': items, 'itemrate': irate, 'failed': failed, 'elapsed': elapsed}
         self.logger.info(msg, **log_args, extra={'spider': spider})
         self.task = asyncio.create_task(self.log(spider))
+
+    def _dropped(self) -> int:
+        return sum(
+            value for key, value in self.stats.get_stats().items()
+            if key.startswith('httperror/ignore/') and isinstance(value, int))
 
     def spider_closed(self, spider: Spider, reason: str) -> None:
         if self.task and not self.task.done():

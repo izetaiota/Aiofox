@@ -13,6 +13,7 @@ from aiofox.settings import Settings
 from aiofox.signalmanager import SignalManager
 from aiofox.utils.ossignal import install_shutdown_handlers, signal_names
 from aiofox.inject import DependencyInjection, load_object
+from aiofox.libs.metrics import registry as metrics_registry
 from aiofox import call_grace_instance
 from aiofox.spider import Spider
 
@@ -43,6 +44,8 @@ class Crawler:
         # the collector follows STATS_CLASS as this crawler ended up with it (custom_settings,
         # -s, code), not the value the settings were loaded with
         self.stats = call_grace_instance(load_object(self.settings['STATS_CLASS']), self)
+        # the metrics of the process by default; the spider label tells its crawls apart
+        self.metrics: Any = metrics_registry
         self.DI = self._create_dependency()
         self.extensions = self.load('extension')
         self._close_wait: bool | None = None
