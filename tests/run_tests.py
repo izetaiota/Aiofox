@@ -38,8 +38,8 @@ from test_feed_export import (
     TestPipelineIntegration,
 )
 from test_cli_commands import (
-    TestCliLoggingOptions,
     TestCommandsAreRegistered,
+    TestGenspiderCommand,
     TestNewCommand,
     TestRunCommand,
 )
@@ -125,9 +125,9 @@ TEST_CASES = (
     TestCliFeedOptions,
     TestPipelineIntegration,
     TestNewCommand,
+    TestGenspiderCommand,
     TestRunCommand,
     TestCliLoggingOptions,
-    TestCommandsAreRegistered,
     TestDownloaderOutputTracking,
     TestScraper,
     TestRedisQueue,

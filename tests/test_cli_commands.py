@@ -1,5 +1,10 @@
+import argparse
+import asyncio
+import contextlib
+import importlib.util
 import io
 import os
+import sys
 import tempfile
 import types
 import unittest
@@ -7,8 +12,9 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from aiofox import call_grace_instance
-from aiofox.commands import new, run, startproject
+from aiofox.commands import genspider, new, onespider, run, startproject
 from aiofox.exceptions import UsageError
+from aiofox.http import TextResponse
 from aiofox.settings import Settings
 from aiofox.spider import Spider
 from aiofox.utils.log import LogFormatter, logger
@@ -68,6 +74,85 @@ class TestNewCommand(_TempCwd):
         again = self.command(new)
         again.run(['fresh'], None)
         self.assertEqual(again.exitcode, 1)
+
+
+def generated_spider(path):
+    """The spider class the generated file at *path* defines."""
+    spec = importlib.util.spec_from_file_location('generated_spider', path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return next(value for value in vars(module).values()
+                if isinstance(value, type) and issubclass(value, Spider) and value is not Spider)
+
+
+def genopts(**values):
+    return SimpleNamespace(**{'list': False, 'dump': None, 'template': 'basic', 'force': False, **values})
+
+
+async def collect(agen):
+    """Everything the async generator *agen* yields."""
+    return [item async for item in agen]
+
+
+class TestGenspiderCommand(_TempCwd):
+    """`aiofox genspider <name> [domain]` writes a spider that runs as it is."""
+
+    def command(self, module=genspider, **settings):
+        command = module.Command()
+        command.settings = Settings({**module.Command.default_settings, **settings})
+        return command
+
+    def test_a_spider_without_a_domain_starts_at_the_default_page(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.command().run(['quotes'], genopts())
+        spider = generated_spider(os.path.join(self.tmpdir, 'quotes.py'))()
+        self.assertEqual((spider.name, spider.start_urls), ('quotes', ['https://example.com/']))
+        # nothing left to edit: the page title comes out as an item
+        page = TextResponse('https://example.com/', body=b'<html><head><title>Example</title></head></html>')
+        self.assertEqual(asyncio.run(collect(spider.parse(page))),
+                         [{'url': 'https://example.com/', 'title': 'Example'}])
+
+    def test_the_domain_is_where_the_spider_starts(self):
+        cases = [('quotes.toscrape.com', 'https://quotes.toscrape.com/'),
+                 ('quotes.toscrape.com/', 'https://quotes.toscrape.com/'),
+                 ('example.com/page/2', 'https://example.com/page/2'),
+                 ('http://127.0.0.1:8000', 'http://127.0.0.1:8000/')]
+        with contextlib.redirect_stdout(io.StringIO()):
+            for index, (target, _) in enumerate(cases):
+                self.command().run([f's{index}', target], genopts())
+        for index, (target, url) in enumerate(cases):
+            with self.subTest(target=target):
+                spider = generated_spider(os.path.join(self.tmpdir, f's{index}.py'))()
+                self.assertEqual(spider.start_urls, [url])
+
+    def test_a_name_and_a_domain_are_all_it_takes(self):
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(UsageError) as caught:
+            self.command().run(['quotes', 'example.com', 'extra'], genopts())
+        self.assertIn('optionally, the domain', str(caught.exception))
+        self.assertFalse(os.path.exists('quotes.py'))
+
+    def test_onespider_starts_from_the_domain_too(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.command(onespider).run(['single', 'example.com'], genopts(template='crawl'))
+        spider = generated_spider(os.path.join(self.tmpdir, 'single.py'))()
+        self.assertEqual(spider.start_urls, ['https://example.com/'])
+
+    def test_inside_a_project_the_spider_joins_the_spiders_package(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.command(new).run(['shop'], None)
+        project = os.path.join(self.tmpdir, 'shop')
+        os.chdir(project)
+        sys.path.insert(0, project)
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.command(NEWSPIDER_MODULE='spiders', BOT_NAME='shop').run(['items', 'shop.example'], genopts())
+            self.assertTrue(os.path.exists(os.path.join(project, 'spiders', 'items.py')))
+            self.assertEqual(generated_spider(os.path.join(project, 'spiders', 'items.py'))().start_urls,
+                             ['https://shop.example/'])
+        finally:
+            sys.path.remove(project)
+            sys.modules.pop('spiders', None)
 
 
 class TestRunCommand(unittest.TestCase):
@@ -198,6 +283,7 @@ class TestCommandsAreRegistered(unittest.TestCase):
         self.assertIn('run', commands)
         self.assertIsInstance(commands['new'], startproject.Command)
         self.assertIsInstance(commands['run'], run.Command)
+
 
 
 if __name__ == '__main__':

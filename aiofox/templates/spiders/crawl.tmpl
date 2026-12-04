@@ -8,7 +8,8 @@ class $classname(Spider):
     custom_settings = {
         "SPIDER_IDLE": False
     }
-    start_urls = []
+    # where the crawl starts: replace it with the pages you want
+    start_urls = ['$url']
 
     async def process_request(self, request):
         request.headers = Header(url=request.url, platform='windows', connection=True).random

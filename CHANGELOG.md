@@ -59,6 +59,7 @@
 - **`TextResponse.json` 不再依赖底层库对象**：浏览器渲染与缓存回放的响应同样可用。
 - **无法入队的请求只丢弃自身**：请求不能被调度队列编码时（例如 `meta` 里有 lambda），记一条 ERROR 日志并计入统计 `scheduler/enqueued/error`，抓取继续。
 - **`LogStats` 的关闭日志**：爬虫关闭时改为一条 DEBUG 日志（此前每次关闭都输出一条措辞有误的 WARNING）。
+- **`aiofox genspider <name> [domain]`**：可选的第二个参数是爬虫的起点域名，写进 `start_urls`（缺省为 `https://example.com/`），多出的参数会报错而不是被忽略；`basic` 模板不再带有写死的 XPath，直接产出页面的 `url` 与 `title`，生成的爬虫不做修改即可运行。
 
 ### Fixed
 - 修复开启 `ADAPTIVE_CONCURRENCY_ENABLED` 时向已冻结的 `Settings` 写入导致的 `TypeError`。

@@ -62,8 +62,8 @@ Aiofox 安装后会注册命令行入口 `aiofox`（也可通过 `python -m aiof
 |---|---|---|---|
 | `startproject` | `aiofox startproject <project_name> [project_dir]` | 否 | 生成标准 Aiofox 项目脚手架 |
 | `new` | `aiofox new <project_name> [project_dir]` | 否 | `startproject` 的快捷写法 |
-| `genspider` | `aiofox genspider [options] <name>` | 否（项目内写入 `spiders/`） | 根据模板生成爬虫（默认 `basic` 模板） |
-| `onespider` | `aiofox onespider [options] <name>` | 否 | 生成可独立运行的单文件爬虫（默认 `crawl` 模板） |
+| `genspider` | `aiofox genspider [options] <name> [domain]` | 否（项目内写入 `spiders/`） | 根据模板生成爬虫（默认 `basic` 模板），从 `domain` 开始抓取 |
+| `onespider` | `aiofox onespider [options] <name> [domain]` | 否 | 生成可独立运行的单文件爬虫（默认 `crawl` 模板），从 `domain` 开始抓取 |
 | `crawl` | `aiofox crawl [options] <spider>` | **是** | 在项目目录中按 `Spider.name` 启动爬虫 |
 | `runspider` | `aiofox runspider [options] <spider_file>` | 否 | 直接运行单个 `.py` 爬虫文件，无需创建项目 |
 | `run` | `aiofox run [options] [<spider_file> \| <spider>]` | 否 | 传入 `.py` 文件时等同 `runspider`；传入爬虫名时等同 `crawl`；在只有一个爬虫的项目目录中不带参数可直接运行 |
@@ -106,6 +106,8 @@ aiofox runspider single_quotes.py -o - -t jsonlines   # 导出到标准输出
 | `-d TEMPLATE`, `--dump TEMPLATE` | 将指定模板源码打印到终端 |
 | `-t TEMPLATE`, `--template TEMPLATE` | 指定模板名称（`genspider` 默认 `basic`，`onespider` 默认 `crawl`） |
 | `--force` | 目标文件已存在时强制覆盖 |
+
+`<name>` 后面可以跟一个要抓取的域名或完整 URL，它成为生成爬虫的 `start_urls`：`aiofox genspider quotes quotes.toscrape.com` 得到 `start_urls = ['https://quotes.toscrape.com/']`；不带域名时从 `https://example.com/` 开始。生成的爬虫不用修改就能运行——`basic` 模板每个页面产出一条含 `url` 与 `title` 的 Item——把 `start_urls` 和 `parse` 换成你自己的页面与选择器即可。
 
 **调试与检查命令（`shell` / `list`）**：
 
@@ -173,11 +175,11 @@ project = myproject
 aiofox startproject quotes_proj
 cd quotes_proj
 
-# 2. 创建爬虫
-aiofox genspider quotes
+# 2. 创建爬虫（从 quotes.toscrape.com 开始；生成的爬虫可以先直接运行，再改 parse）
+aiofox genspider quotes quotes.toscrape.com
 
 # 3. 运行爬虫
-aiofox crawl quotes
+aiofox crawl quotes -o quotes.jsonl
 
 # 也可通过命令行覆盖参数和配置
 aiofox crawl quotes -a category=humor -s CONCURRENT_REQUESTS=8 -L INFO

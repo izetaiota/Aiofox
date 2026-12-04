@@ -7,6 +7,7 @@ import string
 from importlib import import_module
 from os.path import join, dirname, abspath, exists, splitext
 from typing import TYPE_CHECKING, cast
+from urllib.parse import urlparse
 
 import aiofox
 from aiofox.commands import AiofoxCommand
@@ -15,6 +16,9 @@ from aiofox.exceptions import UsageError
 
 if TYPE_CHECKING:
     import argparse
+
+# where a generated spider starts when no domain is given on the command line
+DEFAULT_START_URL = 'https://example.com/'
 
 
 def sanitize_module_name(module_name: str) -> str:
@@ -28,6 +32,19 @@ def sanitize_module_name(module_name: str) -> str:
     return module_name
 
 
+def start_url(target: str) -> str:
+    """The URL a generated spider starts from, for the *target* given on the
+    command line: a domain (``https://`` is assumed, and a bare domain gets
+    its root path) or a full URL.
+    """
+    target = target.strip()
+    if '://' not in target:
+        target = f'https://{target}'
+    if not urlparse(target).path:
+        target += '/'
+    return target
+
+
 class Command(AiofoxCommand):
 
     requires_project = False
@@ -35,10 +52,16 @@ class Command(AiofoxCommand):
     requires_process = False
 
     def syntax(self) -> str:
-        return "[options] <name>"
+        return "[options] <name> [domain]"
 
     def short_desc(self) -> str:
         return "Generate new spider in project using pre-defined templates"
+
+    def long_desc(self) -> str:
+        return ("Generate a new spider in the current project from a template. The optional "
+                "domain is where the spider starts, e.g. `aiofox genspider quotes "
+                "quotes.toscrape.com` gives start_urls = ['https://quotes.toscrape.com/']; "
+                f"without it the spider starts at {DEFAULT_START_URL}.")
 
     def add_options(self, parser: argparse.ArgumentParser) -> None:
         AiofoxCommand.add_options(self, parser)
@@ -63,6 +86,9 @@ class Command(AiofoxCommand):
             return
         if not args:
             raise UsageError()
+        if len(args) > 2:
+            raise UsageError("aiofox genspider takes a spider name and, optionally, the domain "
+                             "it should start from", print_help=False)
 
         name = args[0]
         module = sanitize_module_name(name)
@@ -76,9 +102,11 @@ class Command(AiofoxCommand):
 
         template_file = self._find_template(opts.template)
         if template_file:
-            self._genspider(module, name, opts.template, template_file)
+            url = start_url(args[1]) if len(args) > 1 else DEFAULT_START_URL
+            self._genspider(module, name, opts.template, template_file, url)
 
-    def _genspider(self, module: str, name: str, template_name: str, template_file: str) -> None:
+    def _genspider(self, module: str, name: str, template_name: str, template_file: str,
+                   url: str) -> None:
         """Generate the spider module, based on the given template"""
         capitalized_module = ''.join(s.capitalize() for s in module.split('_'))
         tvars = {
@@ -86,7 +114,8 @@ class Command(AiofoxCommand):
             'ProjectName': string_camelcase(self.settings.get('BOT_NAME')),
             'module': module,
             'name': name,
-            'classname': f'{capitalized_module}Spider'
+            'classname': f'{capitalized_module}Spider',
+            'url': url,
         }
         if self.settings.get('NEWSPIDER_MODULE'):
             spiders_module = import_module(self.settings['NEWSPIDER_MODULE'])
