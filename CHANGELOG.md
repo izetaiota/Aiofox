@@ -6,6 +6,12 @@
 
 ## [Unreleased]
 
+### Added
+- **ruff 静态检查**：`pyproject.toml` 新增 `[tool.ruff]`，规则集是最小的一档（`E9`、`F`），不强制格式；`ruff` 进入 `dev` extra。
+
+### Fixed
+- 修复 `aiofox new` / `startproject` 生成的项目中间件模板引用了未导入的 `signals`，启用项目自带的下载器中间件即报 `NameError` 的问题。
+
 ## [0.2.0] - 2026-12-04
 
 ### Added

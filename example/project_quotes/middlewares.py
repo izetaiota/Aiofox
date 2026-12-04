@@ -1,9 +1,12 @@
 
+from aiofox import signals
+
+
 class ProjectQuotesDownloaderMiddleware:
 
     @classmethod
     def from_crawler(cls, crawler):
-        # This method is used by Aiofox to create your spiders.
+        # This method is used by Aiofox to create this middleware.
         s = cls()
         crawler.signals.connect(s.spider_opened, signal=signals.spider_opened)
         return s

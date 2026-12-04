@@ -82,4 +82,4 @@ class Spider:
 
 # the metaclass-built subclass replaces the module-level Spider: every import
 # of aiofox.spider.Spider gets the instrumented class from then on
-Spider = call_grace_instance('spider', only_instance=True)  # type: ignore[misc]
+Spider = call_grace_instance('spider', only_instance=True)  # type: ignore[misc]  # noqa: F811

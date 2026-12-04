@@ -12,7 +12,7 @@ cd Aiofox
 python -m venv .venv
 source .venv/Scripts/activate   # Windows Git Bash（Linux/macOS 用 .venv/bin/activate）
 pip install -e .
-pip install -e ".[dev]"         # 开发 / 测试依赖：mypy、fakeredis[lua]、Pillow（见 pyproject.toml 的 [project.optional-dependencies]）
+pip install -e ".[dev]"         # 开发 / 测试依赖：mypy、fakeredis[lua]、Pillow、ruff（见 pyproject.toml 的 [project.optional-dependencies]）
 ```
 
 确认环境版本：
@@ -43,7 +43,7 @@ aiofox version     # AIOFOX 0.2.0
 | `tests/test_retry_middleware.py` | `RetryMiddleware` 的状态码 / 异常重试、指数退避、`Retry-After` 与放弃规则 |
 | `tests/test_playwright_pool.py` | 用假 Playwright 测试 `BrowserPool` 与 `PlaywrightDownloadHandler`：上下文复用与回收、崩溃重启、会话上下文、资源拦截、等待与错误映射、指纹设置、页面动作（click / fill / press / scroll / wait）、截图、按请求的 Cookie 与代理、`playwright_timeout` 时间预算 |
 | `tests/test_feed_export.py` | `Item` / `Field` 校验、JSON Lines / CSV 导出器、`FeedExporter` 与 CLI 导出选项 |
-| `tests/test_cli_commands.py` | `aiofox new`、`aiofox run` 与 `-L` / `--logfile` / `--nolog` 日志选项 |
+| `tests/test_cli_commands.py` | `aiofox new`（含生成的项目中间件可被启用）、`aiofox run`、`aiofox genspider`（可选域名、生成的爬虫不做修改即可运行）、每个命令的帮助都能格式化、`-L` / `--logfile` / `--nolog` 日志选项 |
 | `tests/test_queue_convert.py` | `Request` / `FormRequest` / `JsonRequest` 经调度队列序列化往返后字段完整保留 |
 | `tests/test_redis_scheduler.py` | Redis 队列（出队 + 在途集合 + Lua 脚本回收死亡 worker 的请求）、`RedisScheduler`、连接配置（`REDIS_URI` / `REDIS_TCP`）与 `RedisDupeFilter`；跑在 `fakeredis[lua]` 上，未安装时自动跳过 |
 | `tests/test_jobdir.py` | `JOBDIR` 状态写入与恢复：队列 / 在途 / 指纹三部分、临时文件原子替换、正常跑完清空、跳过 `start_requests()`，以及端到端续爬 |
@@ -52,6 +52,9 @@ aiofox version     # AIOFOX 0.2.0
 | `tests/test_middlewares_e2e.py` | 内置中间件的端到端抓取：重定向、Cookie、请求头、HTTP 错误过滤、HTTP 缓存（含浏览器渲染页缓存）与自动路由；浏览器用例未装 Playwright 时自动跳过 |
 | `tests/test_files_pipeline.py` | `FilesPipeline` / `ImagesPipeline` 单元测试（用假 `engine.download` 代替真实下载）：内容哈希存储、`uptodate` 复用、统计、管道构造，缩略图与尺寸过滤（未装 Pillow 时自动跳过） |
 | `tests/test_debugging.py` | 调试工具：`VERBOSE_LOGGING` 详细日志、快照存取（`load_snapshot`）、`aiofox list`、`aiofox shell`（`-c`、标准输入、`fetch` / `view` / `await_`、`--snapshot`、`--spider`、退出码与引擎停止） |
+| `tests/test_downloader_signals.py` | 下载器发送 `request_reached_downloader` / `response_downloaded` 的时机与顺序、失败的信号处理器不影响下载、`request_left_downloader` 不发送 |
+| `tests/test_error_logs.py` | 引擎从错误中恢复时的 ERROR 日志带 traceback（起始请求失败、向调度器确认失败、爬取状态保存与心跳失败、关闭爬虫失败） |
+| `tests/test_stats.py` | `STATS_CLASS` 选择统计收集器：默认、`DummyStatsCollector`、自定义类 |
 | `tests/test_type_annotations.py` | 检查包内每个函数的参数与返回值都有注解；装了 mypy 时实际运行 `mypy`（未安装时自动跳过） |
 | `tests/test_crawl_e2e.py` | 通过真实 `CrawlerProcess` 对本地 HTTP 服务做端到端抓取（去重、重试、导出、自适应并发、普通回调、被丢弃的 Item、`engine.download()`、文件 / 图片管道），以及真实浏览器抓取（页面动作、Cookie / 截图 / 超时 / 指纹） |
 
@@ -85,13 +88,22 @@ coverage report
 coverage html
 ```
 
-### 2.2 全仓语法与转义告警检查
+### 2.2 全仓语法检查与静态检查（ruff）
 
 Python 3.12 对无效转义字符会抛出 `SyntaxWarning`，提交前建议运行：
 
 ```shell
 python -W error::SyntaxWarning -m compileall -q aiofox cegex example tests start.py setup.py
 ```
+
+静态检查用 [ruff](https://docs.astral.sh/ruff/)，规则集是最小的一档（`select = ["E9", "F"]`：语法错误与 pyflakes 能确定的问题，如未使用的导入、未定义的名字），**不强制格式**：
+
+```shell
+pip install "aiofox[dev]"     # ruff 在 dev extra 里
+ruff check .
+```
+
+配置在 `pyproject.toml` 的 `[tool.ruff]`；`cegex/` 与根目录的 `start.py` 是随仓库保留的旧演示脚本，不在检查范围内。
 
 ### 2.3 端到端冒烟验证
 

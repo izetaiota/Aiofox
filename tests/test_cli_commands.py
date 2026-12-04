@@ -13,8 +13,9 @@ from unittest.mock import MagicMock, patch
 
 from aiofox import call_grace_instance
 from aiofox.commands import genspider, new, onespider, run, startproject
+from aiofox.crawler import Crawler
 from aiofox.exceptions import UsageError
-from aiofox.http import TextResponse
+from aiofox.http import Request, TextResponse
 from aiofox.settings import Settings
 from aiofox.spider import Spider
 from aiofox.utils.log import LogFormatter, logger
@@ -75,13 +76,29 @@ class TestNewCommand(_TempCwd):
         again.run(['fresh'], None)
         self.assertEqual(again.exitcode, 1)
 
+    def test_the_generated_middleware_can_be_enabled(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.command(new).run(['shop'], None)
+        middlewares = load_module(os.path.join(self.tmpdir, 'shop', 'middlewares.py'), 'generated_middlewares')
+        crawler = call_grace_instance(Crawler, _SpiderA, settings=Settings({'BOT_NAME': 'shop'}))
+        # what DownloaderMiddlewareManager does with the middlewares a project enables
+        middleware = middlewares.ShopDownloaderMiddleware.from_crawler(crawler)
+        self.assertIsInstance(middleware, middlewares.ShopDownloaderMiddleware)
+        self.assertIsNone(middleware.process_request(Request('http://example.com/'), crawler.spider))
 
-def generated_spider(path):
-    """The spider class the generated file at *path* defines."""
-    spec = importlib.util.spec_from_file_location('generated_spider', path)
+
+def load_module(path, name):
+    """The module defined by the Python file at *path*."""
+    spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    return module
+
+
+def generated_spider(path):
+    """The spider class the generated file at *path* defines."""
+    module = load_module(path, 'generated_spider')
     return next(value for value in vars(module).values()
                 if isinstance(value, type) and issubclass(value, Spider) and value is not Spider)
 

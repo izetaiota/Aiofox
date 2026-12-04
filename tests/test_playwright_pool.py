@@ -687,7 +687,6 @@ class TestPlaywrightDownloadHandler(unittest.IsolatedAsyncioTestCase):
         with patch.dict(sys.modules, {'playwright.async_api': None}):
             with self.assertRaises(aiofox_exceptions.NotConfigured):
                 await self.handler.download_request(self.page_request(), self.spider)
-        message = self.handler.logger.error.call_args.args[0]
         self.assertIn('Playwright', str(self.handler.logger.error.call_args.kwargs['hint']))
 
     # -- page actions --------------------------------------------------------

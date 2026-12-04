@@ -287,7 +287,7 @@ class Downloader:
                 continue
             try:
                 await component.close()
-            except (asyncio.CancelledError, Exception, BaseException) as exc:
+            except (asyncio.CancelledError, Exception, BaseException):
                 pass
 
     def needs_backout(self) -> bool:

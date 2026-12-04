@@ -129,7 +129,7 @@ class ExecutionEngine:
             # now on, the original one is finished
             try:
                 await self.crawl(result, spider)
-            except Exception as e:
+            except Exception:
                 self.logger.error(f"crawl replaced request: {traceback.format_exc()}")
             await self.request_finished(original)
             return
@@ -142,7 +142,7 @@ class ExecutionEngine:
                     self.logger.log(level, message, **kwargs)
                 await self.signals.send_catch_log(signals.response_received,
                                                   response=result, request=request, spider=spider)
-        except Exception as e:
+        except Exception:
             self.logger.error(f"enqueue_scrape: {traceback.format_exc()}")
         if pending is not None:
             # a direct download: its caller, not a callback, gets the outcome
@@ -152,7 +152,7 @@ class ExecutionEngine:
         try:
             # the request stays in progress until the scraper is done with the result
             await self.scraper.enqueue_scrape(result, request, spider, original)
-        except Exception as e:
+        except Exception:
             self.logger.error(f"enqueue_scrape: {traceback.format_exc()}")
             await self.request_finished(original)
 
@@ -392,7 +392,7 @@ class ExecutionEngine:
                     try:
                         gc.collect()
                         gc_counter = 0
-                        self.logger.debug(f'Garbage collection performed')
+                        self.logger.debug('Garbage collection performed')
                     except Exception as e:
                         self.logger.warning(f'Garbage collection failed: {str(e)}')
 

@@ -7,7 +7,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import aiofox.exceptions as aiofox_exceptions
 from aiofox.http import Request
 from aiofox.http.response.text import TextResponse
-from aiofox.libs.downloadermiddlewares import retry as retry_module
 from aiofox.libs.downloadermiddlewares.retry import RetryMiddleware
 from aiofox.settings import Settings
 

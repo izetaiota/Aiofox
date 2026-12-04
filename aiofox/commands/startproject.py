@@ -5,7 +5,7 @@ import os
 import string
 from importlib.util import find_spec
 from os.path import join, exists, abspath
-from shutil import ignore_patterns, move, copy2, copystat
+from shutil import ignore_patterns, copy2, copystat
 from stat import S_IWUSR as OWNER_WRITE_PERMISSION
 from typing import TYPE_CHECKING
 

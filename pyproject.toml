@@ -67,6 +67,7 @@ dev = [
     "mypy>=2.4",
     "fakeredis[lua]>=2.24",
     "Pillow>=10",
+    "ruff",
 ]
 
 [project.urls]
@@ -117,3 +118,12 @@ module = [
     "IPython.*",
 ]
 ignore_missing_imports = true
+
+[tool.ruff]
+# a minimal rule set: what is certainly wrong (syntax errors, pyflakes findings);
+# formatting is not enforced. `cegex/` and `start.py` are legacy demo scripts.
+target-version = "py312"
+extend-exclude = ["cegex", "start.py"]
+
+[tool.ruff.lint]
+select = ["E9", "F"]

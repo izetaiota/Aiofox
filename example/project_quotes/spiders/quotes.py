@@ -1,7 +1,5 @@
-import asyncio
 
 from aiofox.spider import Spider
-from aiofox import call_grace_instance
 
 
 class QuotesSpider(Spider):

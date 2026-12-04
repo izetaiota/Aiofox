@@ -12,7 +12,6 @@ from aiofox.commands import crawl as crawl_command
 from aiofox.exceptions import ItemValidationError, NotConfigured, UsageError
 from aiofox.exporters import CsvItemExporter, JsonLinesItemExporter
 from aiofox.item import Field, Item
-from aiofox.libs.extensions import feedexport
 from aiofox.libs.extensions.feedexport import (
     FeedExporter, feed_format_from_file_uri, normalize_feed_format)
 from aiofox.settings import Settings

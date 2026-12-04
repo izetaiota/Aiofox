@@ -1,6 +1,5 @@
 from aiofox.spider import Spider
 from anti_header import Header
-from pprint import pprint, pformat
 
 
 class SingleQuotesSpider(Spider):

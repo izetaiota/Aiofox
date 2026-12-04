@@ -6,11 +6,10 @@ import asyncio
 import weakref
 import sys
 import os
-import pickle
 import warnings
 
 from configparser import ConfigParser
-from typing import TYPE_CHECKING, Any, Dict, Iterable, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Iterable, Optional
 from functools import wraps
 from types import CoroutineType, GeneratorType, AsyncGeneratorType
 from collections.abc import AsyncGenerator, Callable

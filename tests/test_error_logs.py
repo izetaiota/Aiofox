@@ -46,7 +46,7 @@ class TestErrorLogs(unittest.IsolatedAsyncioTestCase):
 
         async def broken_start_requests():
             raise RuntimeError('boom in start_requests')
-            yield  # noqa: unreachable, makes this an async generator
+            yield  # never reached: makes this an async generator
 
         engine.slot.start_requests = broken_start_requests()
         with _ErrorsLogged() as logged:

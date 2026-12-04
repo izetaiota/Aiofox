@@ -12,7 +12,6 @@ from __future__ import annotations
 import argparse
 import asyncio
 import mimetypes
-import os
 import sys
 import tempfile
 import threading

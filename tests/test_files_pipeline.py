@@ -15,7 +15,7 @@ from unittest.mock import patch
 from aiofox.exceptions import NotConfigured
 from aiofox.http import Request, TextResponse
 from aiofox.item import Field, Item
-from aiofox.libs.pipelines import FilesPipeline, FileException, ImageException, ImagesPipeline
+from aiofox.libs.pipelines import FilesPipeline, FileException, ImagesPipeline
 from aiofox.settings import Settings
 
 try:

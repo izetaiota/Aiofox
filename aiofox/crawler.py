@@ -6,7 +6,7 @@ import anyio
 import signal
 import traceback
 
-from typing import Optional, Type, Union, Any
+from typing import Type, Union, Any
 
 from aiofox.settings import overridden_settings
 from aiofox.settings import Settings
