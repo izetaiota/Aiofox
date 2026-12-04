@@ -55,12 +55,15 @@ from test_redis_scheduler import (
 # The browser ones skip themselves when Playwright or its browser is not installed.
 from test_crawl_e2e import (
     TestCrawlEndToEnd,
+    TestEngineDownload,
+    TestMediaPipelinesEndToEnd,
     TestHybridCrawlWithBrowser,
     TestLateMarkupWithBrowser,
     TestPageActionsWithBrowser,
     TestPageOptionsWithBrowser,
 )
 from test_jobdir import TestJobDir, TestMemorySchedulerJobDir, TestJobDirResumeEndToEnd
+from test_files_pipeline import TestFilesPipeline, TestImagesPipeline, TestPipelineConstruction
 from test_graceful_shutdown import TestCloseOpenSpiders, TestGracefulShutdownEndToEnd
 from test_queue_convert import TestRequestRoundTrip
 from test_builtin_middlewares import (
@@ -122,6 +125,9 @@ TEST_CASES = (
     TestRedisDupeFilter,
     TestRedisConfiguration,
     TestRequestRoundTrip,
+    TestFilesPipeline,
+    TestImagesPipeline,
+    TestPipelineConstruction,
     TestHeaderHelpers,
     TestOptIn,
     TestDefaultHeaders,
@@ -141,6 +147,8 @@ TEST_CASES = (
     TestCrawlEndToEnd,
     TestJobDirResumeEndToEnd,
     TestGracefulShutdownEndToEnd,
+    TestEngineDownload,
+    TestMediaPipelinesEndToEnd,
     TestHybridCrawlWithBrowser,
     TestLateMarkupWithBrowser,
     TestRedirectsEndToEnd,

@@ -37,11 +37,68 @@ def make_engine(release=None):
     engine.slot = EngineSlot(None, True, scheduler, None)
     engine.scraper = SimpleNamespace(enqueue_scrape=AsyncMock())
     engine.crawl = AsyncMock()
+    engine.downloader = SimpleNamespace(fetch=AsyncMock())
+    engine._pending_downloads = {}
     return engine
 
 
 class TestDownloaderOutputTracking(unittest.IsolatedAsyncioTestCase):
 
+    async def test_the_outcome_of_a_direct_download_goes_to_its_caller(self):
+        engine = make_engine()
+        request = Request('http://example.com/1')
+        response = TextResponse('http://example.com/1', body=b'<html></html>')
+        future = asyncio.get_running_loop().create_future()
+        engine._pending_downloads[request] = future
+
+        await engine._handle_downloader_output(response, request, engine.spider)
+
+        self.assertIs(await future, response)
+        self.assertIs(response.request, request)
+        self.assertEqual(engine._pending_downloads, {})
+        # it is nobody's response to scrape, and no request the scheduler knows about
+        engine.scraper.enqueue_scrape.assert_not_awaited()
+        engine.slot.scheduler.release.assert_not_awaited()
+
+    async def test_a_direct_download_follows_the_request_a_middleware_returns(self):
+        engine = make_engine()
+        original, replacement = Request('http://example.com/1'), Request('http://example.com/2')
+        future = asyncio.get_running_loop().create_future()
+        engine._pending_downloads[original] = future
+
+        await engine._handle_downloader_output(replacement, replacement, engine.spider, original)
+
+        engine.downloader.fetch.assert_awaited_once_with(replacement)
+        self.assertIs(engine._pending_downloads.get(replacement), future)
+        self.assertFalse(future.done())
+        engine.crawl.assert_not_awaited()  # the replacement skips the scheduler too
+
+    async def test_a_failed_download_is_raised_to_the_caller(self):
+        engine = make_engine()
+        request = Request('http://example.com/1')
+        failure = TimeoutError('too slow')
+        future = asyncio.get_running_loop().create_future()
+        engine._pending_downloads[request] = future
+
+        await engine._handle_downloader_output(failure, request, engine.spider)
+
+        self.assertIs(future.result(), failure)
+        engine.scraper.enqueue_scrape.assert_not_awaited()
+
+    async def test_a_caller_that_gave_up_gets_nothing(self):
+        engine = make_engine()
+        request = Request('http://example.com/1')
+        future = asyncio.get_running_loop().create_future()
+        engine._pending_downloads[request] = future
+        future.cancel()
+
+        # late outcome: dropped, and never handed to the spider's callbacks
+        await engine._handle_downloader_output(TextResponse(request.url), request, engine.spider)
+        await engine._handle_downloader_output(Request('http://example.com/2'), request, engine.spider,
+                                              request)
+        self.assertTrue(future.cancelled())
+        engine.downloader.fetch.assert_not_awaited()
+        engine.scraper.enqueue_scrape.assert_not_awaited()
     async def test_a_replaced_request_finishes_the_original(self):
         engine = make_engine()
         spider = SimpleNamespace()

@@ -21,7 +21,7 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, quote
 
 from aiofox import call_grace_instance
-from aiofox.exceptions import DropItem, NotConfigured
+from aiofox.exceptions import DropItem, HttpError, NotConfigured
 from aiofox.http import Request
 from aiofox.item import Field, Item
 from aiofox.settings import Settings
@@ -85,6 +85,10 @@ window.addEventListener('scroll', function () {
     }
 });
 </script></body></html>"""
+# binary content, with and without a helpful Content-Type
+FILE_BODY = bytes(range(256)) * 4 + b'aiofox'
+# an image only by its name: what an error page served as image/png looks like
+FAKE_PNG = b'<html><body>not an image</body></html>'
 # what the browser reports about itself, as JSON
 ENV_PAGE = b"""<html><body><div id="app"></div><script>
 var env = {
@@ -198,6 +202,15 @@ class _Handler(BaseHTTPRequestHandler):
             return
         elif path == '/pixel.png':
             self._respond(200, PNG_1X1, content_type='image/png')
+            return
+        elif path == '/file.bin':
+            self._respond(200, FILE_BODY, content_type='application/octet-stream')
+            return
+        elif path == '/img.png':
+            self._respond(200, PNG_1X1, content_type='image/png')
+            return
+        elif path == '/fake.png':
+            self._respond(200, FAKE_PNG, content_type='image/png')
             return
         elif path == '/flaky':
             # the first two attempts are told to slow down, the third succeeds
@@ -792,6 +805,131 @@ class TestPageOptionsWithBrowser(_CrawlCase):
 
         self.assertEqual(seen['env'], {'ua': 'aiofox-e2e', 'language': 'fr-FR', 'zone': 'Asia/Tokyo',
                                        'size': '321x234', 'scale': 2})
+
+
+class MediaItem(Item):
+    name = Field(py_type=str, required=True)
+    file_urls = Field(py_type=list, default=list)
+    files = Field(py_type=list, default=list)
+    image_urls = Field(py_type=list, default=list)
+    images = Field(py_type=list, default=list)
+
+
+class MediaSpider(Spider):
+    """Two items that list files; the crawl has to wait for them to be stored."""
+
+    name = 'e2e_media'
+    custom_settings = {'SPIDER_IDLE': False}
+    base_url = None
+
+    async def start_requests(self):
+        yield Request(self.base_url + '/list', callback=self.parse)
+
+    async def parse(self, response):
+        base = self.base_url
+        # the same file for both items, the same image listed twice, a file that does not exist
+        yield MediaItem(name='first', file_urls=[base + '/file.bin', base + '/missing.bin'],
+                        image_urls=[base + '/img.png', base + '/fake.png'])
+        yield MediaItem(name='second', file_urls=[base + '/file.bin'],
+                        image_urls=[base + '/img.png', base + '/img.png'])
+
+
+class TestMediaPipelinesEndToEnd(_CrawlCase):
+
+    async def test_files_and_images_are_stored_before_the_items_are_exported(self):
+        tmpdir = tempfile.mkdtemp()
+        self.addCleanup(lambda: shutil.rmtree(tmpdir, ignore_errors=True))
+        jsonl = os.path.join(tmpdir, 'items.jsonl')
+        crawler, _ = await self.crawl(
+            MediaSpider, [self.base], spider_kwargs={'base_url': self.base},
+            ITEM_PIPELINES={
+                'aiofox.libs.pipelines.FilesPipeline': 1,
+                'aiofox.libs.pipelines.ImagesPipeline': 2,
+            },
+            FILES_STORE=os.path.join(tmpdir, 'files'),
+            IMAGES_STORE=os.path.join(tmpdir, 'images'),
+            IMAGES_THUMBS={'small': (50, 50)},
+            FEEDS={jsonl: {'format': 'jsonlines', 'overwrite': True}},
+        )
+        with open(jsonl, encoding='utf-8') as f:
+            exported = {item['name']: item for item in map(json.loads, f)}
+
+        # a URL is downloaded once, whatever the number of items (and of listings) asking for it
+        self.assertEqual(self.hits('/file.bin'), 1)
+        self.assertEqual(self.hits('/img.png'), 1)
+
+        checksum = hashlib.sha1(FILE_BODY).hexdigest()
+        path = f'{checksum[:2]}/{checksum[2:4]}/{checksum}.bin'
+        with open(os.path.join(tmpdir, 'files', *path.split('/')), 'rb') as f:
+            self.assertEqual(f.read(), FILE_BODY)
+        self.assertEqual(exported['first']['files'], [
+            {'url': f'{self.base}/file.bin', 'path': path, 'checksum': checksum, 'status': 'downloaded'}])
+        # whether an item saw the download or the file that was there depends on timing
+        self.assertEqual(exported['first']['files'][0]['path'], exported['second']['files'][0]['path'])
+
+        checksum = hashlib.sha1(PNG_1X1).hexdigest()
+        thumb = f'thumbs/small/{checksum[:2]}/{checksum[2:4:]}/{checksum}.jpg'
+        for item in exported.values():
+            self.assertEqual(item['images'], [{
+                'url': f'{self.base}/img.png',
+                'path': f'{checksum[:2]}/{checksum[2:4:]}/{checksum}.png',
+                'checksum': checksum,
+                'status': item['images'][0]['status'],   # 'downloaded' or 'uptodate', see above
+                'thumbnails': {'small': thumb},
+            }])
+            self.assertIn(item['images'][0]['status'], ('downloaded', 'uptodate'))
+        with open(os.path.join(tmpdir, 'images', *thumb.split('/')), 'rb') as f:
+            self.assertEqual(f.read()[:3], b'\xff\xd8\xff')  # a JPEG thumbnail
+
+        # what could not be kept is reported, the items go on without it
+        stats = crawler.stats.get_stats()
+        self.assertEqual(stats.get('file_error_count'), 1)
+        self.assertEqual(stats.get('image_error_count'), 1)
+        self.assertEqual(stats.get('item_scraped_count'), 2)
+        self.assertEqual(stats.get('finish_reason'), 'finished')
+
+
+class DirectSpider(Spider):
+    """Downloads requests from its callback, through the engine instead of the scheduler."""
+
+    name = 'e2e_direct'
+    custom_settings = {'SPIDER_IDLE': False}
+    base_url = None
+    seen = None
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.seen = {}
+
+    async def start_requests(self):
+        yield Request(self.base_url + '/a', callback=self.parse)
+
+    async def parse(self, response):
+        base, engine = self.base_url, self.crawler.engine
+        ok = await engine.download(Request(base + '/ok'), self)
+        again = await engine.download(Request(base + '/ok'), self)  # no duplicate filter here
+        self.seen['ok'] = (ok.status, ok.css('h1::text').get(), again.status)
+        # the download follows what a middleware makes of the response: /flaky answers 503 twice
+        self.seen['flaky'] = (await engine.download(Request(base + '/flaky'), self)).status
+        try:
+            await engine.download(Request(base + '/missing'), self)
+        except HttpError as exc:
+            self.seen['missing'] = exc.response.status
+        yield
+
+
+class TestEngineDownload(_CrawlCase):
+
+    async def test_a_callback_gets_the_response_or_the_error(self):
+        crawler, _ = await self.crawl(
+            DirectSpider, [self.base], spider_kwargs={'base_url': self.base}, HTTPERROR_ENABLED=True)
+        self.assertEqual(crawler.spider.seen, {'ok': (200, 'ok', 200), 'flaky': 200, 'missing': 404})
+        stats = crawler.stats.get_stats()
+        # nothing of it went through the scheduler, every response delivered was counted
+        # (the two 503 answers of /flaky were turned into retries before that)
+        self.assertEqual(stats.get('scheduler/enqueued/redis'), 1)
+        self.assertEqual(stats.get('response_received_count'), 4)
+        self.assertEqual(stats.get('finish_reason'), 'finished')
 
 
 if __name__ == '__main__':

@@ -58,6 +58,8 @@ class ExecutionEngine:
         self.scraper = call_grace_instance("scraper", crawler)
         self.call_helper = self.di.get("tools").call_helper
         self.lock = asyncio.Lock()
+        # the requests sent by download(): each maps to the future its caller awaits
+        self._pending_downloads = {}
         self._spider_closed_callback = spider_closed_callback
 
     async def start(self, spider, start_requests=None):
@@ -99,7 +101,14 @@ class ExecutionEngine:
         a ``process_request`` middleware may have replaced it by *request*.
         """
         original = request if original is None else original
+        pending = self._pending_downloads.pop(original, None)
         if isinstance(result, self.di.get('request')):
+            if pending is not None:
+                # the request of a direct download was replaced (a retry, ...):
+                # the download follows its replacement
+                if not pending.cancelled():
+                    await self._fetch_direct(result, spider, pending)
+                return
             # a middleware replaced the request: the replacement is tracked from
             # now on, the original one is finished
             try:
@@ -119,12 +128,48 @@ class ExecutionEngine:
                                                   response=result, request=request, spider=spider)
         except Exception as e:
             self.logger.error(f"enqueue_scrape: {traceback.format_exc()}")
+        if pending is not None:
+            # a direct download: its caller, not a callback, gets the outcome
+            if not pending.done():
+                pending.set_result(result)
+            return
         try:
             # the request stays in progress until the scraper is done with the result
             await self.scraper.enqueue_scrape(result, request, spider, original)
         except Exception as e:
             self.logger.error(f"enqueue_scrape: {traceback.format_exc()}")
             await self.request_finished(original)
+
+    async def download(self, request, spider):
+        """Download *request* and return its response.
+
+        The request does not go through the scheduler: it is handed to the
+        downloader right away, with every downloader middleware on the way,
+        and its outcome comes back here instead of to a callback. The download
+        error is raised when the request failed. The media pipelines use it
+        for the files an item lists.
+        """
+        future = asyncio.get_running_loop().create_future()
+        await self._fetch_direct(request, spider, future)
+        result = await future
+        if isinstance(result, BaseException):
+            raise result
+        return result
+
+    async def _fetch_direct(self, request, spider, future):
+        """Send *request* through the downloader for a caller of :meth:`download`."""
+        if self.slot is None or self.slot.closing:
+            if not future.done():
+                future.set_exception(RuntimeError(
+                    f'Cannot download {request}: the spider is not open'))
+            return
+        self._pending_downloads[request] = future
+        try:
+            await self.downloader.fetch(request)
+        except Exception as exc:
+            self._pending_downloads.pop(request, None)
+            if not future.done():
+                future.set_exception(exc)
 
     async def request_finished(self, request):
         """*request* was taken from the scheduler and its result is processed:
@@ -150,6 +195,10 @@ class ExecutionEngine:
 
         if self.downloader.active:
             # downloader has pending requests
+            return False
+
+        if self._pending_downloads:
+            # a download asked for by a pipeline (engine.download) is in flight
             return False
 
         if self.slot.start_requests is not None:
@@ -243,6 +292,12 @@ class ExecutionEngine:
                 )
 
         await close_handler(self.downloader.close, errmsg='Downloader close failure')
+
+        # whoever waits for a direct download gets an answer instead of never waking up
+        for future in list(self._pending_downloads.values()):
+            if not future.done():
+                future.set_exception(RuntimeError(
+                    f'The spider was closed ({reason}) before the request finished'))
 
         await close_handler(self.scraper.close_spider, spider, errmsg='Scraper close failure')
 

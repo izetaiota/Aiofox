@@ -188,6 +188,18 @@ AUTO_BROWSER_URL_PATTERNS = []  # regular expressions
 AUTO_BROWSER_STATUS_CODES = []
 AUTO_BROWSER_MISSING_SELECTORS = []  # CSS selectors: routed when none of them is in the response
 
+# FilesPipeline / ImagesPipeline (aiofox.libs.pipelines), registered in ITEM_PIPELINES (see doc/pipelines.md)
+FILES_STORE = None  # directory of the downloaded files; setting it is what enables FilesPipeline
+FILES_URLS_FIELD = 'file_urls'  # item field listing the URLs to download
+FILES_RESULT_FIELD = 'files'  # item field that receives one record per stored file
+IMAGES_STORE = None
+IMAGES_URLS_FIELD = 'image_urls'
+IMAGES_RESULT_FIELD = 'images'
+IMAGES_THUMBS = {}  # {"small": (50, 50), "big": (270, 270)}: thumbnails written for each image (needs Pillow)
+IMAGES_MIN_WIDTH = 0  # smaller images are refused (needs Pillow)
+IMAGES_MIN_HEIGHT = 0
+CONCURRENT_MEDIA_REQUESTS = 16  # downloads in flight, across every item
+
 # Feed export settings
 FEED_ENABLED = True
 FEEDS = {}
