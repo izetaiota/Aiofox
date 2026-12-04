@@ -24,7 +24,7 @@ keywords = [
     "python3",
 ]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
     "Framework :: AsyncIO",
     "Operating System :: Unix",
     "Operating System :: Microsoft :: Windows",
@@ -60,6 +60,9 @@ aiohttp = ["aiohttp", "cryptography"]
 httpx = ["httpx[http2]>=0.23.0"]
 requests = ["requests"]
 curl_cffi = ["curl_cffi"]
+pyhttpx = ["pyhttpx"]
+# socks5:// proxies with the httpx, requests and aiohttp handlers (curl_cffi needs nothing more)
+socks = ["httpx[socks]", "requests[socks]", "aiohttp-socks"]
 rabbitmq = ["pika"]
 playwright = ["playwright"]
 images = ["Pillow>=10"]
@@ -68,6 +71,8 @@ dev = [
     "fakeredis[lua]>=2.24",
     "Pillow>=10",
     "ruff",
+    "prometheus_client", # the tests read the /metrics text with its parser
+    "httpx[socks]", # the SOCKS5 proxy test
 ]
 
 [project.urls]

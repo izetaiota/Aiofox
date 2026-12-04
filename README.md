@@ -1,14 +1,20 @@
 <p align="center">
-  <img src="./doc/images/aiofox-logo.svg" alt="AIOFOX - Hybrid HTTP & Playwright Scraping Framework" width="100%">
+  <img src="https://raw.githubusercontent.com/izetaiota/Aiofox/main/doc/images/aiofox-logo.svg" alt="AIOFOX - Hybrid HTTP & Playwright Scraping Framework" width="100%">
 </p>
 
 <p align="center">
-  <strong>English</strong> • <a href="./doc/README_ZH.md">中文文档</a> • <a href="./ROADMAP.md">Roadmap</a> • <a href="./CHANGELOG.md">Changelog</a> • <a href="./LICENSE">MIT License</a>
+  <strong>English</strong> • <a href="https://github.com/izetaiota/Aiofox/blob/main/doc/README_ZH.md">中文文档</a> • <a href="https://github.com/izetaiota/Aiofox/blob/main/ROADMAP.md">Roadmap</a> • <a href="https://github.com/izetaiota/Aiofox/blob/main/CHANGELOG.md">Changelog</a> • <a href="https://github.com/izetaiota/Aiofox/blob/main/LICENSE">MIT License</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/izetaiota/Aiofox/actions/workflows/ci.yml"><img src="https://github.com/izetaiota/Aiofox/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://pypi.org/project/aiofox/"><img src="https://img.shields.io/pypi/v/aiofox" alt="PyPI"></a>
+  <a href="https://pypi.org/project/aiofox/"><img src="https://img.shields.io/pypi/pyversions/aiofox" alt="Python versions"></a>
 </p>
 
 **Aiofox** is a fast, high-level asynchronous web crawling and scraping framework built on **Python 3.12+ asyncio**. Derived from [aioscpy](https://github.com/ihandmine/aioscpy), it keeps the Scrapy-style developer experience while modernizing the engine, HTTP backends, packaging, and distributed scheduling for the current Python ecosystem.
 
-> **Status:** hybrid HTTP + Playwright rendering, crawl resume (graceful shutdown, `JOBDIR`, Redis queue with acknowledgements), opt-in downloader middlewares and an HTTP cache, `FilesPipeline` / `ImagesPipeline`, `aiofox shell`, full type annotations, built-in retry and duplicate filtering, per-domain concurrency, `Item` validation and feed export are released as **v0.2.0** (see the [Changelog](./CHANGELOG.md)). Advanced anti-block features are still on the roadmap.
+> **Status:** hybrid HTTP + Playwright rendering, crawl resume (graceful shutdown, `JOBDIR`, Redis queue with acknowledgements), opt-in downloader middlewares and an HTTP cache, `FilesPipeline` / `ImagesPipeline`, `aiofox shell`, full type annotations, built-in retry and duplicate filtering, per-domain concurrency, `Item` validation and feed export are released as **v0.2.0** (see the [Changelog](https://github.com/izetaiota/Aiofox/blob/main/CHANGELOG.md)). Advanced anti-block features are still on the roadmap.
 
 ## ✨ Features
 
@@ -29,7 +35,7 @@
 - **Proxy & TLS control per request** — `meta["proxy"]`, random TLS cipher suites, and browser impersonation via `curl_cffi` (`TLS_CIPHERS`).
 - **Lightweight dependency injection & loguru logging** — automatic `self.di` / `self.logger` injection, console Unicode icon auto-detection, and file log rotation.
 
-### 🚧 Roadmap Highlights (see [ROADMAP.md](./ROADMAP.md))
+### 🚧 Roadmap Highlights (see [ROADMAP.md](https://github.com/izetaiota/Aiofox/blob/main/ROADMAP.md))
 
 - **`v0.1.x` (MVP)** — shipped in `v0.2.0`: hybrid HTTP + Playwright browser pool (`meta["playwright"] = True`, resource blocking, `session_id` context isolation, crash restart), memory `DupeFilter`, per-domain concurrency slots, exponential-backoff `RetryMiddleware`, `Item` validation + JSONL/CSV export (`-o`), and `aiofox new` / `aiofox run` CLI shortcuts.
 - **`v0.2.x` (Stable Beta)** — shipped in `v0.2.0`: crawl resume (graceful shutdown, `JOBDIR`, crash-safe Redis queue, `RedisDupeFilter`), opt-in downloader middlewares (auto browser routing, headers / UA, redirects, cookies, HTTP error filtering, HTTP cache), Playwright page actions / screenshots / per-request cookies & proxies / context fingerprint settings, `engine.download()`, `FilesPipeline` / `ImagesPipeline`, `aiofox shell` / `aiofox list`, full type annotations with `py.typed` + mypy. Still open: MongoDB / MySQL sample pipelines.
@@ -154,7 +160,7 @@ class JsQuotesSpider(Spider):
             yield response.follow(next_page, meta={'playwright': True})
 ```
 
-A larger runnable example that mixes static pages, author pages and JS pages in one crawl lives in [`example/hybrid_quotes.py`](./example/hybrid_quotes.py). [`example/auto_routing_quotes.py`](./example/auto_routing_quotes.py) shows the opt-in auto-routing instead: every page is first requested over HTTP, and only the pages whose quotes are missing from the response are re-requested in the browser.
+A larger runnable example that mixes static pages, author pages and JS pages in one crawl lives in [`example/hybrid_quotes.py`](https://github.com/izetaiota/Aiofox/blob/main/example/hybrid_quotes.py). [`example/auto_routing_quotes.py`](https://github.com/izetaiota/Aiofox/blob/main/example/auto_routing_quotes.py) shows the opt-in auto-routing instead: every page is first requested over HTTP, and only the pages whose quotes are missing from the response are re-requested in the browser.
 
 ### Run Spiders
 
@@ -320,29 +326,29 @@ yield from response.follow_all(css='a.product::attr(href)', callback=self.parse_
 
 ## 📖 Documentation
 
-The full documentation lives in [`doc/`](./doc/):
+The full documentation lives in [`doc/`](https://github.com/izetaiota/Aiofox/tree/main/doc/):
 
 | Document | Description |
 |---|---|
-| [Documentation Index (中文)](./doc/README_ZH.md) | Central documentation hub |
-| [English Overview](./doc/README_EN.md) | English summary and quick links |
-| [Quick Start & CLI](./doc/quickstart.md) | Installation, CLI commands, `aiofox.cfg`, Spider / Request / Response API |
-| [Architecture](./doc/architecture.md) | Async data flow, dependency injection, `task_beat` / `heart_beat`, backpressure |
-| [Settings Reference](./doc/settings.md) | All settings with priorities and `AIOFOX_*` environment variables |
-| [Core Components](./doc/components.md) | HTTP backends, schedulers, dupefilter, middlewares, `Item` model, pipelines, extensions, signals, logging |
-| [Crawl Resume & Redis](./doc/persistence.md) | Graceful shutdown on Ctrl+C, `JOBDIR` resume on one machine, Redis queue with acknowledgements and in-flight recovery, `RedisDupeFilter` |
-| [Downloader Middlewares & Cache](./doc/middlewares.md) | The opt-in built-in middlewares: auto browser routing, headers / UA, redirects, cookies, HTTP error filtering, HTTP cache; writing your own |
-| [Files & Images Pipelines](./doc/pipelines.md) | `FilesPipeline` / `ImagesPipeline`, content-hash storage, thumbnails and size filters, `engine.download()` |
-| [Debugging Tools](./doc/debugging.md) | `aiofox shell`, `aiofox list`, verbose logging, offline snapshots, type checking |
-| [Playwright Browser Rendering](./doc/playwright.md) | Per-request HTTP / browser routing, waits, `session_id` isolation, page actions, screenshots, per-request cookies & proxies, crash recovery |
-| [Practical Examples](./doc/examples.md) | POST requests, proxies, built-in retry, Item model and JSONL/CSV export, custom pipelines, JS pages, auto browser routing, HTTP cache, file / image pipelines, crawl resume, Redis producers, multi-spider runs |
-| [API Reference](./doc/api-reference.md) | `Settings`, `StatsCollector`, queues, `JobDir`, media pipelines, snapshot helpers, `call_grace_instance`, `aiofox.utils` |
-| [FAQ & Troubleshooting](./doc/faq.md) | Redis callback rules, empty `start_urls`, `custom_settings` scope, `Settings.freeze`, resume after Ctrl+C, unencodable requests, files not downloading, performance |
-| [Migration from aioscpy](./doc/migrate-from-aioscpy.md) | Rename mapping, step-by-step migration, Python 3.12 changes |
-| [Testing & Contributing](./doc/testing-and-contributing.md) | Unit tests, coverage, profiling, type checking, PEP 621 packaging |
-| [Roadmap](./ROADMAP.md) | Versioned roadmap (`v0.1.x` MVP → `v1.0.0`) & design tradeoffs |
-| [Gap Analysis & Backlog (中文)](./doc/gap-analysis.md) | Competitor gap analysis (Scrapy / Crawlee / scrapy-playwright / aioscpy), code-verified status, P1–P6 priorities, known defects |
-| [Changelog](./CHANGELOG.md) | Release history |
+| [Documentation Index (中文)](https://github.com/izetaiota/Aiofox/blob/main/doc/README_ZH.md) | Central documentation hub |
+| [English Overview](https://github.com/izetaiota/Aiofox/blob/main/doc/README_EN.md) | English summary and quick links |
+| [Quick Start & CLI](https://github.com/izetaiota/Aiofox/blob/main/doc/quickstart.md) | Installation, CLI commands, `aiofox.cfg`, Spider / Request / Response API |
+| [Architecture](https://github.com/izetaiota/Aiofox/blob/main/doc/architecture.md) | Async data flow, dependency injection, `task_beat` / `heart_beat`, backpressure |
+| [Settings Reference](https://github.com/izetaiota/Aiofox/blob/main/doc/settings.md) | All settings with priorities and `AIOFOX_*` environment variables |
+| [Core Components](https://github.com/izetaiota/Aiofox/blob/main/doc/components.md) | HTTP backends, schedulers, dupefilter, middlewares, `Item` model, pipelines, extensions, signals, logging |
+| [Crawl Resume & Redis](https://github.com/izetaiota/Aiofox/blob/main/doc/persistence.md) | Graceful shutdown on Ctrl+C, `JOBDIR` resume on one machine, Redis queue with acknowledgements and in-flight recovery, `RedisDupeFilter` |
+| [Downloader Middlewares & Cache](https://github.com/izetaiota/Aiofox/blob/main/doc/middlewares.md) | The opt-in built-in middlewares: auto browser routing, headers / UA, redirects, cookies, HTTP error filtering, HTTP cache; writing your own |
+| [Files & Images Pipelines](https://github.com/izetaiota/Aiofox/blob/main/doc/pipelines.md) | `FilesPipeline` / `ImagesPipeline`, content-hash storage, thumbnails and size filters, `engine.download()` |
+| [Debugging Tools](https://github.com/izetaiota/Aiofox/blob/main/doc/debugging.md) | `aiofox shell`, `aiofox list`, verbose logging, offline snapshots, type checking |
+| [Playwright Browser Rendering](https://github.com/izetaiota/Aiofox/blob/main/doc/playwright.md) | Per-request HTTP / browser routing, waits, `session_id` isolation, page actions, screenshots, per-request cookies & proxies, crash recovery |
+| [Practical Examples](https://github.com/izetaiota/Aiofox/blob/main/doc/examples.md) | POST requests, proxies, built-in retry, Item model and JSONL/CSV export, custom pipelines, JS pages, auto browser routing, HTTP cache, file / image pipelines, crawl resume, Redis producers, multi-spider runs |
+| [API Reference](https://github.com/izetaiota/Aiofox/blob/main/doc/api-reference.md) | `Settings`, `StatsCollector`, queues, `JobDir`, media pipelines, snapshot helpers, `call_grace_instance`, `aiofox.utils` |
+| [FAQ & Troubleshooting](https://github.com/izetaiota/Aiofox/blob/main/doc/faq.md) | Redis callback rules, empty `start_urls`, `custom_settings` scope, `Settings.freeze`, resume after Ctrl+C, unencodable requests, files not downloading, performance |
+| [Migration from aioscpy](https://github.com/izetaiota/Aiofox/blob/main/doc/migrate-from-aioscpy.md) | Rename mapping, step-by-step migration, Python 3.12 changes |
+| [Testing & Contributing](https://github.com/izetaiota/Aiofox/blob/main/doc/testing-and-contributing.md) | Unit tests, coverage, profiling, type checking, PEP 621 packaging |
+| [Roadmap](https://github.com/izetaiota/Aiofox/blob/main/ROADMAP.md) | Versioned roadmap (`v0.1.x` MVP → `v1.0.0`) & design tradeoffs |
+| [Gap Analysis & Backlog (中文)](https://github.com/izetaiota/Aiofox/blob/main/doc/gap-analysis.md) | Competitor gap analysis (Scrapy / Crawlee / scrapy-playwright / aioscpy), code-verified status, P1–P6 priorities, known defects |
+| [Changelog](https://github.com/izetaiota/Aiofox/blob/main/CHANGELOG.md) | Release history |
 
 ## 🧪 Testing
 
@@ -359,7 +365,7 @@ pip install "aiofox[dev]"
 python -m mypy
 ```
 
-See [Testing & Contributing](./doc/testing-and-contributing.md) for coverage, end-to-end smoke tests, and profiling.
+See [Testing & Contributing](https://github.com/izetaiota/Aiofox/blob/main/doc/testing-and-contributing.md) for coverage, end-to-end smoke tests, and profiling.
 
 ## ⚠️ Important Notes
 
@@ -382,4 +388,4 @@ Aiofox stands on the shoulders of these excellent open-source projects:
 
 ## License
 
-[MIT](./LICENSE) © 2022 ihandmine, 2026 izetaiota
+[MIT](https://github.com/izetaiota/Aiofox/blob/main/LICENSE) © 2022 ihandmine, 2026 izetaiota

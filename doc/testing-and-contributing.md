@@ -12,7 +12,7 @@ cd Aiofox
 python -m venv .venv
 source .venv/Scripts/activate   # Windows Git Bash（Linux/macOS 用 .venv/bin/activate）
 pip install -e .
-pip install -e ".[dev]"         # 开发 / 测试依赖：mypy、fakeredis[lua]、Pillow、ruff（见 pyproject.toml 的 [project.optional-dependencies]）
+pip install -e ".[dev]"         # 开发 / 测试依赖：mypy、fakeredis[lua]、Pillow、ruff、prometheus_client、httpx[socks]（见 pyproject.toml 的 [project.optional-dependencies]）
 ```
 
 确认环境版本：
@@ -195,6 +195,32 @@ twine check dist/*
 ```
 
 更新版本号只需修改 `aiofox/VERSION`（例如改为 `0.1.1`），重新构建即可，构建过程不会自动篡改版本号。
+
+### 4.1 容器镜像（Docker）
+
+仓库根目录的 `Dockerfile` 基于 `python:3.12-slim`，有两个 target：
+
+```shell
+docker build -t aiofox .                     # 默认：HTTP 处理器 + Playwright 与 Chromium
+docker build --target http -t aiofox:http .  # 只有 HTTP 处理器，镜像小得多
+```
+
+镜像以非 root 用户运行，入口是 `aiofox` 命令。挂载本机的爬虫项目来跑：
+
+```shell
+docker run --rm -v "$PWD:/project" -w /project aiofox crawl myspider
+```
+
+`browser` target 支持两个构建参数：`PLAYWRIGHT_VERSION` 固定 playwright 包的版本（它对应的 Chromium 构建必须存在于下载源上），`PLAYWRIGHT_DOWNLOAD_HOST` 指向浏览器下载源的镜像，官方 CDN 很慢的网络用得上：
+
+```shell
+docker build \
+  --build-arg PLAYWRIGHT_VERSION=1.57 \
+  --build-arg PLAYWRIGHT_DOWNLOAD_HOST=https://cdn.npmmirror.com/binaries/playwright \
+  -t aiofox .
+```
+
+浏览器装在 `/ms-playwright`（`PLAYWRIGHT_BROWSERS_PATH`），所有用户可用。`.dockerignore` 把测试、文档、示例与本地缓存挡在构建上下文之外，镜像里只有包本身。
 
 ---
 
