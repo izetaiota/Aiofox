@@ -111,6 +111,28 @@ def _with_request_cookies(jar: CookieJar, request: Any, policy: DefaultCookiePol
     return clone
 
 
+class _Hop:
+    """A response a redirect went through, as the adapters above read it."""
+
+    __slots__ = ('url', 'headers', '__weakref__')
+
+    def __init__(self, url: str, headers: Any) -> None:
+        self.url = url
+        self.headers = headers
+
+
+def _hops(response: Any) -> list[_Hop]:
+    """The responses a redirect went through when the HTTP library followed it itself.
+
+    Their ``Set-Cookie`` headers (the session a login that is answered with a
+    redirect sets, above all) would stay unseen otherwise: the library hands
+    over the response at the end of the redirect alone. Each is read with its
+    own address, so that a cookie set on another host on the way stays there.
+    """
+    history = getattr(getattr(response, '_response', None), 'history', None) or []
+    return [_Hop(str(hop.url), hop.headers) for hop in history]
+
+
 def _merge_cookie_headers(written: str, stored: str) -> str:
     """The "Cookie" header that sends *written* (found in the request) and
     *stored* (the value the jar built). A cookie named in both keeps the
@@ -121,6 +143,29 @@ def _merge_cookie_headers(written: str, stored: str) -> str:
     return '; '.join([written.strip()] + kept)
 
 
+# where process_request keeps what it found and what it wrote, for the requests
+# built later out of that one (a redirect, a retry): see _written_by_hand
+_WRITTEN = '_cookie_header_written'
+_HEADER = '_cookie_header'
+
+
+def _written_by_hand(request: Any, headers: Any) -> str:
+    """The part of the "Cookie" header of *request* that was written by hand.
+
+    A redirect or a retry builds its request out of the one that went before,
+    the header this middleware wrote on it included: that header is a moment
+    old, and the cookies the site set since (the session of a login that was
+    answered with a redirect, above all) must win over it. So a header that is
+    still the one this middleware wrote counts as written by hand only in the
+    part that was written by hand then; anything else was changed on the way
+    and is taken as it comes.
+    """
+    header = get_header(headers, 'Cookie', '')
+    if header and header == request.meta.get(_HEADER):
+        return request.meta.get(_WRITTEN, '')
+    return header
+
+
 class CookiesMiddleware:
     """Send the cookies the sites set, and remember the new ones.
 
@@ -128,6 +173,16 @@ class CookiesMiddleware:
     not set). ``meta["dont_merge_cookies"] = True`` leaves a request to the
     HTTP library: neither its cookies nor the response's are merged. Browser
     requests are never touched: their context keeps its own cookies.
+
+    When the HTTP library follows a redirect itself (``REDIRECT_ENABLED`` is
+    off), the cookies set on the way are kept as well, read from each response
+    of the redirect.
+
+    A "Cookie" header written by hand on a request is sent as it is, completed
+    with the cookies of the jar; what the middleware wrote is kept on the
+    request, so that a redirect or a retry, which builds its request out of
+    that one, sends the cookies the site set since in place of their earlier
+    values.
     """
 
     def __init__(self, debug: bool = False) -> None:
@@ -162,8 +217,10 @@ class CookiesMiddleware:
         # the complete "Cookie" header goes in the request itself: left to the
         # HTTP library, request.cookies would replace it instead of completing it
         headers = headers_of(request)
-        written = get_header(headers, 'Cookie', '')
+        written = _written_by_hand(request, headers)
         header = _merge_cookie_headers(written, '; '.join(stored)) if written else '; '.join(stored)
+        request.meta[_WRITTEN] = written
+        request.meta[_HEADER] = header
         if header:
             set_header(headers, 'Cookie', header)
             if self.debug:
@@ -175,12 +232,19 @@ class CookiesMiddleware:
     async def process_response(self, request: Request, response: Response, spider: Any) -> Response:
         if request.meta.get('dont_merge_cookies', False) or request.meta.get('playwright', False):
             return response
-        self._jar(spider, request.meta.get('cookiejar')).extract_cookies(
+        jar = self._jar(spider, request.meta.get('cookiejar'))
+        for hop in _hops(response):
+            jar.extract_cookies(
+                cast(http.client.HTTPResponse, _ResponseAdapter(hop)),
+                cast(urllib.request.Request, _RequestAdapter(hop)))
+        jar.extract_cookies(
             cast(http.client.HTTPResponse, _ResponseAdapter(response)),
             cast(urllib.request.Request, _RequestAdapter(request)))
         if self.debug:
             self.logger.debug("Cookies set by {response}: {cookies}",
                               **{'response': response,
-                                 'cookies': get_all(response.headers, 'Set-Cookie')},
+                                 'cookies': [value for hop in _hops(response)
+                                             for value in get_all(hop.headers, 'Set-Cookie')]
+                                            + get_all(response.headers, 'Set-Cookie')},
                               extra={'spider': spider})
         return response

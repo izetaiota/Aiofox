@@ -551,6 +551,58 @@ class TestCookies(unittest.IsolatedAsyncioTestCase):
         await middleware.process_request(request, SPIDER)
         self.assertEqual(get_header(request.headers, 'Cookie'), 'manual=1; sid=abc')
 
+    async def test_what_the_site_set_since_wins_on_a_request_that_comes_back(self):
+        # a redirect or a retry builds its request out of the one that went before, with the
+        # header the middleware wrote on it: the cookies in it are a moment old
+        middleware = self.middleware()
+        await middleware.process_response(
+            Request('http://example.com/'), cookie_response('http://example.com/', 'sid=old; Path=/'),
+            SPIDER)
+        login = Request('http://example.com/login', headers={'Cookie': 'manual=1'}, method='POST')
+        await middleware.process_request(login, SPIDER)
+        self.assertEqual(get_header(login.headers, 'Cookie'), 'manual=1; sid=old')
+        await middleware.process_response(
+            login, cookie_response(login.url, 'sid=new; Path=/'), SPIDER)
+        # as the redirect middleware builds it: the same headers and meta, another URL
+        again = login.replace(url='http://example.com/', method='GET')
+        await middleware.process_request(again, SPIDER)
+        # the session the site set with its redirect, the cookie written by hand still there
+        self.assertEqual(get_header(again.headers, 'Cookie'), 'manual=1; sid=new')
+        once_more = again.replace(url='http://example.com/page')
+        await middleware.process_request(once_more, SPIDER)
+        self.assertEqual(get_header(once_more.headers, 'Cookie'), 'manual=1; sid=new')
+        # a header changed on the way is taken as it comes
+        changed = again.replace(url='http://example.com/other')
+        changed.headers['Cookie'] = 'manual=2'
+        await middleware.process_request(changed, SPIDER)
+        self.assertEqual(get_header(changed.headers, 'Cookie'), 'manual=2; sid=new')
+
+    async def test_the_cookies_set_on_a_redirect_the_library_followed_are_kept(self):
+        # without the redirect middleware the HTTP library follows the redirect itself and
+        # hands over the response at its end alone: the 302 that set the session is in its history
+        middleware = self.middleware()
+        final = cookie_response('http://example.com/', 'last=1; Path=/')
+        final._response = SimpleNamespace(history=[
+            TextResponse('http://example.com/login', status=302, body=b'', headers=httpx.Headers(
+                [('Set-Cookie', 'sid=abc; Path=/')])),
+            TextResponse('http://other.example/mirror', status=302, body=b'', headers=httpx.Headers(
+                [('Set-Cookie', 'there=1; Path=/')])),
+        ])
+        await middleware.process_response(Request('http://example.com/login'), final, SPIDER)
+        request = Request('http://example.com/page')
+        await middleware.process_request(request, SPIDER)
+        self.assertEqual(get_header(request.headers, 'Cookie'), 'sid=abc; last=1')
+        # what a hop on another host set stays on that host
+        elsewhere = Request('http://other.example/page')
+        await middleware.process_request(elsewhere, SPIDER)
+        self.assertEqual(get_header(elsewhere.headers, 'Cookie'), 'there=1')
+        # a response without a library behind it (a browser page, a cached one) has no hops
+        await middleware.process_response(
+            Request('http://example.com/'), cookie_response('http://example.com/', 'plain=1; Path=/'), SPIDER)
+        request = Request('http://example.com/page')
+        await middleware.process_request(request, SPIDER)
+        self.assertEqual(get_header(request.headers, 'Cookie'), 'sid=abc; last=1; plain=1')
+
     async def test_dont_merge_cookies_leaves_the_request_to_the_http_library(self):
         middleware = self.middleware()
         request = Request('http://example.com/', cookies={'once': '1'},

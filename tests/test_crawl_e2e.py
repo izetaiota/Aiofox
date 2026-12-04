@@ -114,6 +114,7 @@ class _Server(ThreadingHTTPServer):
         self.lock = threading.Lock()
         self.connections = 0  # the TCP connections accepted so far
         self.proxies_text = ''  # what /proxies answers, for PROXY_LIST_URL
+        self.turns = 0  # how many times /cookies/rotate answered
 
     def get_request(self):
         """Count the connections: a handler that keeps them open needs few."""
@@ -193,6 +194,16 @@ class _Handler(BaseHTTPRequestHandler):
             # sets a cookie and redirects to `to` (/echo)
             target = (parse_qs(query).get('to') or ['/echo'])[0]
             self._respond(302, b'', {'Set-Cookie': 'hop=1; Path=/', 'Location': target})
+            return
+        elif path == '/cookies/rotate':
+            # gives `sid` a new value, then redirects: `times` times in a row, to `to` (/echo) at the end
+            with self.server.lock:
+                self.server.turns += 1
+            params = parse_qs(query)
+            to = (params.get('to') or ['/echo'])[0]
+            times = int((params.get('times') or ['1'])[0])
+            target = f'/cookies/rotate?to={quote(to, safe="")}&times={times - 1}' if times > 1 else to
+            self._respond(302, b'', {'Set-Cookie': f'sid={self.server.turns}; Path=/', 'Location': target})
             return
         elif path == '/echo':
             # the request headers, as the server received them

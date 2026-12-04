@@ -4,6 +4,7 @@ Each test starts real crawls: every one of them waits for the engine's idle
 heartbeat, so the file takes a while. The browser tests skip themselves when
 Playwright or its browser is not installed.
 """
+import importlib.util
 import os
 import tempfile
 import unittest
@@ -23,6 +24,12 @@ INSTALLED_HANDLERS = [
 ]
 def handler_id(handler):
     return handler.rsplit('.', 2)[-2]
+
+
+# the handlers whose library tells, in the response, which redirects it went through
+HANDLERS_KEEPING_HISTORY = INSTALLED_HANDLERS + ([
+    'aiofox.core.downloader.handlers.curl_cffi.CurlCffiDownloadHandler']
+    if importlib.util.find_spec('curl_cffi') is not None else [])
 
 
 class _Recording(Spider):
@@ -133,6 +140,20 @@ class CookieSpider(Spider):
         yield
 
 
+class ThenEchoSpider(_Recording):
+    """Fetches what it is given (a redirect the HTTP library follows itself), then /echo."""
+
+    name = 'mw_then_echo'
+    custom_settings = {'SPIDER_IDLE': False}
+
+    async def start_requests(self):
+        yield Request(self.start_urls[0], callback=self.redirected)
+
+    async def redirected(self, response):
+        parts = urlsplit(response.url)
+        yield Request(f'{parts.scheme}://{parts.netloc}/echo', callback=self.parse)
+
+
 class TestCookiesEndToEnd(_CrawlCase):
 
     async def test_cookies_are_sent_back_whatever_the_handler(self):
@@ -149,6 +170,30 @@ class TestCookiesEndToEnd(_CrawlCase):
         crawler, _ = await self.crawl(CookieSpider, [self.base], RETRY_ENABLED=False)
         # only what the request itself carries is sent
         self.assertEqual(crawler.spider.cookie_header, 'once=1')
+
+    async def test_the_cookie_a_redirect_sets_reaches_the_page_it_leads_to(self):
+        # as after a login: every hop sets the session cookie again
+        for handler in INSTALLED_HANDLERS:
+            with self.subTest(handler=handler_id(handler)):
+                crawler, _ = await self.crawl(
+                    _Recording, [f'{self.base}/cookies/rotate?to=/echo&times=2'], DOWNLOAD_HANDLER=handler,
+                    COOKIES_ENABLED=True, REDIRECT_ENABLED=True, RETRY_ENABLED=False)
+                final, = crawler.spider.received
+                self.assertEqual(final.url, f'{self.base}/echo')
+                echoed = await final.json
+                self.assertEqual(echoed.get('cookie'), f'sid={self.server.turns}')
+
+    async def test_a_cookie_set_by_a_redirect_the_library_followed_is_kept(self):
+        # the default: the redirect middleware is off and the HTTP library follows the redirect
+        # itself. The cookie of the 302 on the way is kept for the requests that come after
+        for handler in HANDLERS_KEEPING_HISTORY:
+            with self.subTest(handler=handler_id(handler)):
+                crawler, _ = await self.crawl(
+                    ThenEchoSpider, [f'{self.base}/cookies/redirect?to=/echo'], DOWNLOAD_HANDLER=handler,
+                    COOKIES_ENABLED=True, RETRY_ENABLED=False)
+                echoed, = crawler.spider.received
+                self.assertEqual(echoed.url, f'{self.base}/echo')
+                self.assertIn('hop=1', (await echoed.json).get('cookie', ''))
 
 
 # -- request headers ---------------------------------------------------------
