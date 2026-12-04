@@ -1,19 +1,26 @@
+from __future__ import annotations
+
 from inspect import iscoroutinefunction
+from typing import TYPE_CHECKING, Any
 
 from aiofox.exceptions import _InvalidOutput
 from aiofox.utils.common import build_component_list
 from aiofox.middleware.manager import MiddlewareManager
+
+if TYPE_CHECKING:
+    from aiofox.http import Request, Response
+    from aiofox.settings import Settings
 
 
 class DownloaderMiddlewareManager(MiddlewareManager):
     component_name = 'downloader middleware'
 
     @classmethod
-    def _get_mwlist_from_settings(cls, settings):
+    def _get_mwlist_from_settings(cls, settings: Settings) -> list[str]:
         return build_component_list(
             settings.getwithbase('DOWNLOADER_MIDDLEWARES'))
 
-    def _add_middleware(self, mw):
+    def _add_middleware(self, mw: Any) -> None:
         if hasattr(mw, 'process_request'):
             self.methods['process_request'].append(mw.process_request)
         if hasattr(mw, 'process_response'):
@@ -21,7 +28,7 @@ class DownloaderMiddlewareManager(MiddlewareManager):
         if hasattr(mw, 'process_exception'):
             self.methods['process_exception'].appendleft(mw.process_exception)
 
-    async def process_request(self, spider, request):
+    async def process_request(self, spider: Any, request: Request) -> Response | Request | None:
         for method in self.methods['process_request']:
             if iscoroutinefunction(method):
                 response = await method(request=request, spider=spider)
@@ -34,8 +41,9 @@ class DownloaderMiddlewareManager(MiddlewareManager):
                 )
             if response:
                 return response
+        return None
 
-    async def process_response(self, spider, request, response):
+    async def process_response(self, spider: Any, request: Request, response: Response | Request) -> Response | Request:
         if response is None:
             raise TypeError("Received None in process_response")
         elif isinstance(response, self.di.get('request')):
@@ -55,7 +63,7 @@ class DownloaderMiddlewareManager(MiddlewareManager):
                 return response
         return response
 
-    async def process_exception(self, spider, request, exception):
+    async def process_exception(self, spider: Any, request: Request, exception: Exception) -> Response | Request | Exception:
         for method in self.methods['process_exception']:
             if iscoroutinefunction(method):
                 response = await method(request=request, exception=exception, spider=spider)

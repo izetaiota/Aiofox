@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import pkgutil
 
 from aiofox.inject import call_grace_instance

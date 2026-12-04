@@ -1,14 +1,17 @@
+from __future__ import annotations
+
 import argparse
 import warnings
 from shlex import split
 from http.cookies import SimpleCookie
 from urllib.parse import urlparse
+from typing import NoReturn
 
 from w3lib.http import basic_auth_header
 
 
 class CurlParser(argparse.ArgumentParser):
-    def error(self, message):
+    def error(self, message: str) -> NoReturn:
         error_msg = f'There was an error parsing the curl command: {message}'
         raise ValueError(error_msg)
 
@@ -34,7 +37,7 @@ for argument in safe_to_ignore_arguments:
     curl_parser.add_argument(*argument, action='store_true')
 
 
-def _parse_headers_and_cookies(parsed_args):
+def _parse_headers_and_cookies(parsed_args: argparse.Namespace) -> tuple[list[tuple[str, str]], dict[str, str]]:
     headers = []
     cookies = {}
     for header in parsed_args.headers or ():

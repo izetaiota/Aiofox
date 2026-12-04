@@ -12,13 +12,23 @@ import hashlib
 import json
 import time
 
+from collections.abc import Iterable
+from typing import TYPE_CHECKING, Any
+
 from w3lib.url import canonicalize_url
 
 from aiofox.utils.log import logger
 from aiofox.utils.tools import to_bytes
 
+if TYPE_CHECKING:
+    from typing import Self
 
-def _payload_bytes(request) -> bytes:
+    from aiofox.crawler import Crawler
+    from aiofox.http import Request
+    from aiofox.spider import Spider
+
+
+def _payload_bytes(request: Request) -> bytes:
     """Serialize the request payload so that equal payloads give equal bytes."""
     json_payload = getattr(request, 'json', None)
     if json_payload is not None:
@@ -34,7 +44,7 @@ def _payload_bytes(request) -> bytes:
     return to_bytes(json.dumps(body, sort_keys=True, default=str))
 
 
-def request_fingerprint(request) -> str:
+def request_fingerprint(request: Request) -> str:
     """Return a stable fingerprint for *request*.
 
     The fingerprint covers the HTTP method, the canonicalized URL (query
@@ -54,21 +64,25 @@ def request_fingerprint(request) -> str:
 class BaseDupeFilter:
 
     @classmethod
-    def from_crawler(cls, crawler):
+    def from_crawler(cls, crawler: Crawler) -> Self:
         return cls()
 
-    def request_seen(self, request) -> bool:
-        """Return ``True`` if *request* was seen before."""
+    def request_seen(self, request: Request) -> Any:
+        """Return ``True`` if *request* was seen before.
+
+        A filter may answer with a coroutine instead: the scheduler awaits
+        whatever comes back (``RedisDupeFilter`` does).
+        """
         raise NotImplementedError(
             '{} request_seen method must define'.format(self.__class__.__name__))
 
-    def open(self):
+    def open(self) -> Any:
         pass
 
-    def close(self, reason):
+    def close(self, reason: str) -> Any:
         pass
 
-    def log(self, request, spider):
+    def log(self, request: Request, spider: Spider) -> None:
         """Log that *request* was filtered out as a duplicate."""
 
 
@@ -83,7 +97,7 @@ class _DuplicateLogger:
     logcount = 60
     logged = 0
 
-    def log(self, request, spider):
+    def log(self, request: Request, spider: Spider) -> None:
         if self.debug:
             logger.debug("Filtered duplicate request: {request}",
                          **{'request': request}, extra={'spider': spider})
@@ -102,34 +116,34 @@ class _DuplicateLogger:
 class MemoryDupeFilter(BaseDupeFilter, _DuplicateLogger):
     """Dupefilter that keeps request fingerprints in an in-process set."""
 
-    def __init__(self, debug=False, logcount=60):
-        self.fingerprints = set()
+    def __init__(self, debug: bool = False, logcount: int = 60) -> None:
+        self.fingerprints: set[str] = set()
         self.debug = debug
         self.logcount = logcount
         self.logged = 0
 
     @classmethod
-    def from_crawler(cls, crawler):
+    def from_crawler(cls, crawler: Crawler) -> Self:
         return cls(
             debug=crawler.settings.getbool('DUPEFILTER_DEBUG'),
             logcount=crawler.settings.getint('DUPEFILTER_LOGCOUNT'),
         )
 
-    def request_seen(self, request):
+    def request_seen(self, request: Request) -> bool:
         fp = request_fingerprint(request)
         if fp in self.fingerprints:
             return True
         self.fingerprints.add(fp)
         return False
 
-    def load_fingerprints(self, fingerprints) -> None:
+    def load_fingerprints(self, fingerprints: Iterable[str]) -> None:
         """Remember *fingerprints* as already seen (used to resume a saved crawl)."""
         self.fingerprints.update(fingerprints)
 
-    def open(self):
+    def open(self) -> None:
         pass
 
-    def close(self, reason):
+    def close(self, reason: str) -> None:
         self.fingerprints.clear()
 
 
@@ -147,7 +161,7 @@ class RedisDupeFilter(BaseDupeFilter, _DuplicateLogger):
     # expired fingerprints are removed every that many new fingerprints
     EXPIRE_EVERY = 1000
 
-    def __init__(self, server, key, debug=False, logcount=60, timeout=None):
+    def __init__(self, server: Any, key: str, debug: bool = False, logcount: int = 60, timeout: float | None = None) -> None:
         self.server = server
         self.key = key
         self.debug = debug
@@ -157,7 +171,7 @@ class RedisDupeFilter(BaseDupeFilter, _DuplicateLogger):
         self._added = 0
 
     @classmethod
-    def from_crawler(cls, crawler):
+    def from_crawler(cls, crawler: Crawler) -> Self:
         from aiofox.queue.redis import create_redis_client
 
         settings = crawler.settings
@@ -172,7 +186,7 @@ class RedisDupeFilter(BaseDupeFilter, _DuplicateLogger):
             timeout=float(timeout) if timeout else None,
         )
 
-    async def request_seen(self, request) -> bool:
+    async def request_seen(self, request: Request) -> bool:
         now = time.time()
         fp = request_fingerprint(request)
         added = await self.server.zadd(self.key, {fp: now}, nx=True)
@@ -197,8 +211,8 @@ class RedisDupeFilter(BaseDupeFilter, _DuplicateLogger):
         removed = await self.server.zremrangebyscore(self.key, '-inf', time.time() - self.timeout)
         return int(removed or 0)
 
-    async def open(self):
+    async def open(self) -> None:
         await self.expire()
 
-    async def close(self, reason):
+    async def close(self, reason: str) -> None:
         await self.server.aclose()

@@ -1,17 +1,23 @@
+from __future__ import annotations
+
 import os
 import shutil
 import string
 
 from importlib import import_module
 from os.path import join, dirname, abspath, exists, splitext
+from typing import TYPE_CHECKING, cast
 
 import aiofox
 from aiofox.commands import AiofoxCommand
 from aiofox.utils.template import render_templatefile, string_camelcase
 from aiofox.exceptions import UsageError
 
+if TYPE_CHECKING:
+    import argparse
 
-def sanitize_module_name(module_name):
+
+def sanitize_module_name(module_name: str) -> str:
     """Sanitize the given module name, by replacing dashes and points
     with underscores and prefixing it with a letter if it doesn't start
     with one
@@ -28,13 +34,13 @@ class Command(AiofoxCommand):
     default_settings = {'LOG_ENABLED': False}
     requires_process = False
 
-    def syntax(self):
+    def syntax(self) -> str:
         return "[options] <name>"
 
-    def short_desc(self):
+    def short_desc(self) -> str:
         return "Generate new spider in project using pre-defined templates"
 
-    def add_options(self, parser):
+    def add_options(self, parser: argparse.ArgumentParser) -> None:
         AiofoxCommand.add_options(self, parser)
         parser.add_argument("-l", "--list", dest="list", action="store_true",
                             help="List available templates")
@@ -45,7 +51,7 @@ class Command(AiofoxCommand):
         parser.add_argument("--force", dest="force", action="store_true",
                             help="If the spider already exists, overwrite it with the template")
 
-    def run(self, args, opts):
+    def run(self, args: list[str], opts: argparse.Namespace) -> None:
         if opts.list:
             self._list_templates()
             return
@@ -72,7 +78,7 @@ class Command(AiofoxCommand):
         if template_file:
             self._genspider(module, name, opts.template, template_file)
 
-    def _genspider(self, module, name, template_name, template_file):
+    def _genspider(self, module: str, name: str, template_name: str, template_file: str) -> None:
         """Generate the spider module, based on the given template"""
         capitalized_module = ''.join(s.capitalize() for s in module.split('_'))
         tvars = {
@@ -84,7 +90,9 @@ class Command(AiofoxCommand):
         }
         if self.settings.get('NEWSPIDER_MODULE'):
             spiders_module = import_module(self.settings['NEWSPIDER_MODULE'])
-            spiders_dir = abspath(dirname(spiders_module.__file__))
+            # an imported (non-namespace) module always has __file__ set; the
+            # cast is a runtime no-op and keeps the same TypeError if it were None
+            spiders_dir = abspath(dirname(cast(str, spiders_module.__file__)))
         else:
             spiders_module = None
             spiders_dir = "."
@@ -96,20 +104,21 @@ class Command(AiofoxCommand):
         if spiders_module:
             print(f"in module:\n  {spiders_module.__name__}.{module}")
 
-    def _find_template(self, template):
+    def _find_template(self, template: str) -> str | None:
         template_file = join(self.templates_dir, f'{template}.tmpl')
         if exists(template_file):
             return template_file
         print(f"Unable to find template: {template}\n")
         print('Use "aiofox genspider --list" to see all available templates.')
+        return None
 
-    def _list_templates(self):
+    def _list_templates(self) -> None:
         print("Available templates:")
         for filename in sorted(os.listdir(self.templates_dir)):
             if filename.endswith('.tmpl'):
                 print(f"  {splitext(filename)[0]}")
 
-    def _spider_exists(self, name):
+    def _spider_exists(self, name: str) -> bool:
         if not self.settings.get('NEWSPIDER_MODULE'):
             # if run as a standalone command and file with same filename already exists
             if exists(name + ".py"):
@@ -119,7 +128,8 @@ class Command(AiofoxCommand):
 
         # a file with the same name exists in the target directory
         spiders_module = import_module(self.settings['NEWSPIDER_MODULE'])
-        spiders_dir = dirname(spiders_module.__file__)
+        # see the comment in _genspider: __file__ is always set on an imported module
+        spiders_dir = dirname(cast(str, spiders_module.__file__))
         spiders_dir_abs = abspath(spiders_dir)
         if exists(join(spiders_dir_abs, name + ".py")):
             print(f"{join(spiders_dir_abs, (name + '.py'))} already exists")
@@ -128,7 +138,7 @@ class Command(AiofoxCommand):
         return False
 
     @property
-    def templates_dir(self):
+    def templates_dir(self) -> str:
         return join(
             self.settings['TEMPLATES_DIR'] or join(aiofox.__path__[0], 'templates'),
             'spiders'

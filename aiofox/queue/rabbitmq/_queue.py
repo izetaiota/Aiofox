@@ -1,3 +1,7 @@
+from __future__ import annotations
+
+from typing import Any, Callable
+
 import pika
 
 from aiofox.queue import BaseQueue
@@ -7,7 +11,7 @@ class PriorityQueue(BaseQueue):
     def qsize(self) -> int:
         return self.server.get_waiting_message_count()
 
-    def push(self, request: dict):
+    def push(self, request: dict) -> None:
         data = self._encode_request(request)
         score = request.get('priority', 1)
 
@@ -18,10 +22,10 @@ class PriorityQueue(BaseQueue):
             body=data
         )
 
-    def on_message(self, ch, method, properties, body):
+    def on_message(self, ch: Any, method: Any, properties: Any, body: bytes) -> None:
         pass
 
-    def m_pop(self, on_message_callback=None, auto_ack=False):
+    def m_pop(self, on_message_callback: Callable[..., Any] | None = None, auto_ack: bool = False) -> None:
         if not on_message_callback:
             on_message_callback = self.on_message
         self.server.basic_consume(
@@ -31,21 +35,21 @@ class PriorityQueue(BaseQueue):
         )
         self.server.start_consuming()
 
-    def pop(self, auto_ack=False):
+    def pop(self, auto_ack: bool = False) -> tuple[Any, Any] | None:
         _method, _, _body = self.server.basic_get(queue=self.key, auto_ack=auto_ack)
         if all([isinstance(_body, bytes), _body is not None]):
             return _method, self._decode_request(_body)
         return None, None
 
-    def finish(self, method):
+    def finish(self, method: Any) -> None:
         self.server.basic_ack(delivery_tag=method.delivery_tag)
 
 
 class RabbitMq:
-    __mq_instance = None
-    __mq_connection_instance = None
+    __mq_instance: Any = None
+    __mq_connection_instance: Any = None
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         self.args = args
         self.kwargs = self.validator(kwargs)
 
@@ -60,7 +64,7 @@ class RabbitMq:
         return params
 
     @property
-    def get_channel(self):
+    def get_channel(self) -> Any:
         if not self.__mq_instance:
             connection = pika.BlockingConnection(
                 pika.ConnectionParameters(
@@ -80,7 +84,7 @@ class RabbitMq:
             self.__mq_instance, self.__mq_connection_instance = channel, connection
         return self.__mq_instance
 
-    def close(self):
+    def close(self) -> None:
         if self.__mq_instance:
             self.__mq_instance.close()
             self.__mq_connection_instance.close()

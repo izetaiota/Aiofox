@@ -1,6 +1,9 @@
+from __future__ import annotations
+
 import os
 import argparse
-from typing import Any, Dict
+from collections.abc import Iterable
+from typing import Any, Dict, TYPE_CHECKING
 
 
 from aiofox.utils.common import arglist_to_dict
@@ -8,11 +11,15 @@ from aiofox.exceptions import UsageError
 from aiofox.libs.extensions.feedexport import (
     feed_format_from_file_uri, normalize_feed_format)
 
+if TYPE_CHECKING:
+    from aiofox.crawler import Crawler
+    from aiofox.settings import Settings
+
 
 class AiofoxCommand:
 
     requires_project = False
-    crawler_process = None
+    crawler_process: Any = None
     requires_process = True
 
     # default settings to be used for this command instead of global defaults
@@ -20,41 +27,41 @@ class AiofoxCommand:
 
     exitcode = 0
 
-    def __init__(self):
-        self.settings = None  # set in aiofox.cmdline
+    def __init__(self) -> None:
+        self.settings: Any = None  # set in aiofox.cmdline
 
-    def set_crawler(self, crawler):
+    def set_crawler(self, crawler: Crawler) -> None:
         if hasattr(self, '_crawler'):
             raise RuntimeError("crawler already set")
         self._crawler = crawler
 
-    def syntax(self):
+    def syntax(self) -> str:
         """
         Command syntax (preferably one-line). Do not include command name.
         """
         return ""
 
-    def short_desc(self):
+    def short_desc(self) -> str:
         """
         A short description of the command
         """
         return ""
 
-    def long_desc(self):
+    def long_desc(self) -> str:
         """A long description of the command. Return short description when not
         available. It cannot contain newlines since contents will be formatted
         by optparser which removes newlines and wraps text.
         """
         return self.short_desc()
 
-    def help(self):
+    def help(self) -> str:
         """An extensive help for the command. It will be shown when using the
         "help" command. It can contain newlines since no post-formatting will
         be applied to its contents.
         """
         return self.long_desc()
 
-    def add_options(self, parser):
+    def add_options(self, parser: argparse.ArgumentParser) -> None:
         """
         Populate option parse with options available for this command
         """
@@ -72,7 +79,7 @@ class AiofoxCommand:
         group.add_argument("-s", "--set", action="append", default=[], metavar="NAME=VALUE",
                            help="set/override setting (may be repeated)")
 
-    def process_options(self, args, opts):
+    def process_options(self, args: list[str], opts: argparse.Namespace) -> None:
         try:
             self.settings.setdict(arglist_to_dict(opts.set),
                                   priority='cmdline')
@@ -95,7 +102,7 @@ class AiofoxCommand:
             with open(opts.pidfile, "w") as f:
                 f.write(str(os.getpid()) + os.linesep)
 
-    def run(self, args, opts):
+    def run(self, args: list[str], opts: argparse.Namespace) -> None:
         """
         Entry point for running commands
         """
@@ -106,7 +113,7 @@ class BaseRunSpiderCommand(AiofoxCommand):
     """
     Common class used to share functionality between the crawl, parse and runspider commands
     """
-    def add_options(self, parser):
+    def add_options(self, parser: argparse.ArgumentParser) -> None:
         AiofoxCommand.add_options(self, parser)
         parser.add_argument("-a", dest="spargs", action="append", default=[], metavar="NAME=VALUE",
                             help="set spider argument (may be repeated)")
@@ -117,7 +124,7 @@ class BaseRunSpiderCommand(AiofoxCommand):
         parser.add_argument("-t", "--output-format", metavar="FORMAT",
                             help="format to use for dumping items")
 
-    def process_options(self, args, opts):
+    def process_options(self, args: list[str], opts: argparse.Namespace) -> None:
         AiofoxCommand.process_options(self, args, opts)
         try:
             opts.spargs = arglist_to_dict(opts.spargs)
@@ -125,10 +132,12 @@ class BaseRunSpiderCommand(AiofoxCommand):
             raise UsageError("Invalid -a value, use -a NAME=VALUE", print_help=False)
         self._update_feeds(opts, self.settings)
 
-    def _update_feeds(self, opts, settings):
+    def _update_feeds(self, opts: argparse.Namespace, settings: Settings) -> None:
         """Turn -o / -O / -t into FEEDS entries, merged with the feeds already configured."""
-        outputs = list(getattr(opts, 'output', None) or [])
-        overwrites = list(getattr(opts, 'overwrite_output', None) or [])
+        # tuples, not lists: the `aiofox.commands.list` submodule is bound to the name `list`
+        # of this package once it is imported, which hides the built-in of the same name
+        outputs = tuple(getattr(opts, 'output', None) or ())
+        overwrites = tuple(getattr(opts, 'overwrite_output', None) or ())
         output_format = getattr(opts, 'output_format', None)
 
         if output_format and not (outputs or overwrites):
@@ -161,15 +170,17 @@ class AiofoxHelpFormatter(argparse.HelpFormatter):
     """
     Help Formatter for aiofox command line help messages.
     """
-    def __init__(self, prog, indent_increment=2, max_help_position=24, width=None):
+    def __init__(self, prog: str, indent_increment: int = 2,
+                 max_help_position: int = 24, width: int | None = None) -> None:
         super().__init__(prog, indent_increment=indent_increment,
                          max_help_position=max_help_position, width=width)
 
-    def _join_parts(self, part_strings):
-        parts = self.format_part_strings(part_strings)
+    def _join_parts(self, part_strings: Iterable[str]) -> str:
+        # a copy: the titles and underlines are inserted into the list
+        parts = self.format_part_strings(list(part_strings))
         return super()._join_parts(parts)
 
-    def format_part_strings(self, part_strings):
+    def format_part_strings(self, part_strings: list[str]) -> list[str]:
         """
         Underline and title case command line help message headers.
         """

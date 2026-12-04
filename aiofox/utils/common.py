@@ -1,14 +1,18 @@
+from __future__ import annotations
+
 import numbers
 import warnings
 import os
 
 from operator import itemgetter
 from importlib import import_module
+from collections.abc import Collection, Iterable, Mapping, MutableMapping
+from typing import Any
 
 from aiofox.settings import BaseSettings
 
 
-def without_none_values(iterable):
+def without_none_values(iterable: Any) -> Any:
     """Return a copy of ``iterable`` with all ``None`` entries removed.
 
     If ``iterable`` is a mapping, return a dictionary where all pairs that have
@@ -20,19 +24,20 @@ def without_none_values(iterable):
         return type(iterable)((v for v in iterable if v is not None))
 
 
-def build_component_list(compdict, custom=None):
+def build_component_list(compdict: MutableMapping[Any, Any],
+                         custom: MutableMapping[Any, Any] | Iterable[Any] | None = None) -> list[str]:
     """Compose a component list from a { class: order } dictionary."""
 
-    def _check_components(complist):
+    def _check_components(complist: Collection[Any]) -> None:
         if len({c for c in complist}) != len(complist):
             raise ValueError(f'Some paths in {complist!r} convert to the same object, '
                              'please update your settings')
 
-    def _map_keys(compdict):
+    def _map_keys(compdict: Any) -> MutableMapping[Any, Any]:
         if isinstance(compdict, BaseSettings):
             compbs = BaseSettings()
             for k, v in compdict.items():
-                prio = compdict.getpriority(k)
+                prio: Any = compdict.getpriority(k)
                 if compbs.getpriority(k) == prio:
                     raise ValueError(f'Some paths in {list(compdict.keys())!r} '
                                      'convert to the same '
@@ -45,7 +50,7 @@ def build_component_list(compdict, custom=None):
             _check_components(compdict)
             return {k: v for k, v in compdict.items()}
 
-    def _validate_values(compdict):
+    def _validate_values(compdict: Mapping[Any, Any]) -> None:
         """Fail if a value in the components dict is not a real number or None."""
         for name, value in compdict.items():
             if value is not None and not isinstance(value, numbers.Real):
@@ -55,7 +60,7 @@ def build_component_list(compdict, custom=None):
     # BEGIN Backward compatibility for old (base, custom) call signature
     if isinstance(custom, (list, tuple)):
         _check_components(custom)
-        return type(custom)(c for c in custom)
+        return type(custom)(c for c in custom)  # type: ignore[return-value]
 
     if custom is not None:
         compdict.update(custom)
@@ -66,14 +71,14 @@ def build_component_list(compdict, custom=None):
     return [k for k, v in sorted(compdict.items(), key=itemgetter(1))]
 
 
-def arglist_to_dict(arglist):
+def arglist_to_dict(arglist: Iterable[str]) -> dict[str, str]:
     """Convert a list of arguments like ['arg1=val1', 'arg2=val2', ...] to a
     dict
     """
     return dict(x.split('=', 1) for x in arglist)
 
 
-def inside_project():
+def inside_project() -> bool:
     aiofox_module = os.environ.get('AIOFOX_SETTINGS_MODULE')
     if aiofox_module is not None:
         try:
@@ -85,7 +90,7 @@ def inside_project():
     return bool(closest_aiofox_cfg())
 
 
-def closest_aiofox_cfg(path='.', prevpath=None):
+def closest_aiofox_cfg(path: str = '.', prevpath: str | None = None) -> str:
     """Return the path to the closest aiofox.cfg file by traversing the current
     directory and its parents
     """

@@ -1,3 +1,7 @@
+from __future__ import annotations
+
+from typing import Any
+
 BOT_NAME = "aiofox"
 
 # Concurrency settings
@@ -39,7 +43,7 @@ DUPEFILTER_TIMEOUT = None  # seconds a fingerprint survives in RedisDupeFilter; 
 PLAYWRIGHT_HANDLER = "aiofox.core.downloader.handlers.playwright.PlaywrightDownloadHandler"
 PLAYWRIGHT_BROWSER_TYPE = "chromium"
 PLAYWRIGHT_HEADLESS = True
-PLAYWRIGHT_LAUNCH_ARGS = []
+PLAYWRIGHT_LAUNCH_ARGS: list[str] = []
 PLAYWRIGHT_MAX_PAGES = 4  # browser pages in flight, across every domain
 PLAYWRIGHT_MAX_CONTEXTS = 8  # browser contexts kept alive by the pool
 PLAYWRIGHT_CONTEXT_MAX_USES = 50  # recycle a pooled context after this many pages
@@ -51,10 +55,10 @@ PLAYWRIGHT_MAX_RESTARTS = 1  # browser relaunches after a crash, per request
 # Browser fingerprint: the arguments of every Browser.new_context() call. An
 # empty / None value leaves Playwright's own default (1280x720 viewport).
 PLAYWRIGHT_USER_AGENT = None
-PLAYWRIGHT_VIEWPORT = {}  # {"width": 1280, "height": 720}
+PLAYWRIGHT_VIEWPORT: dict[str, int] = {}  # {"width": 1280, "height": 720}
 PLAYWRIGHT_LOCALE = None  # e.g. "en-US"
 PLAYWRIGHT_TIMEZONE_ID = None  # e.g. "Asia/Shanghai"
-PLAYWRIGHT_EXTRA_CONTEXT_ARGS = {}  # any other new_context() argument, e.g. {"device_scale_factor": 2}
+PLAYWRIGHT_EXTRA_CONTEXT_ARGS: dict[str, Any] = {}  # any other new_context() argument, e.g. {"device_scale_factor": 2}
 
 # Memory optimization settings
 GC_ENABLED = True
@@ -161,13 +165,15 @@ DOWNLOADER_MIDDLEWARES_BASE = {
     'aiofox.libs.httpcache.HttpCacheMiddleware': 750,
     'aiofox.libs.downloadermiddlewares.hybridrouting.HybridRoutingMiddleware': 800,
     'aiofox.libs.downloadermiddlewares.stats.DownloaderStats': 850,
+    'aiofox.libs.downloadermiddlewares.debug.VerboseLoggingMiddleware': 900,
+    'aiofox.libs.downloadermiddlewares.snapshot.SnapshotMiddleware': 950,
     # Downloader side
 }
 DOWNLOADER_STATS = True
 
 # Built-in downloader middlewares. They are all opt-in: each one stays out of
 # the way until its setting turns it on (see doc/middlewares.md).
-DEFAULT_HEADERS = {}  # headers added to the requests that lack them; a list value rotates per domain
+DEFAULT_HEADERS: dict[str, Any] = {}  # headers added to the requests that lack them; a list value rotates per domain
 USER_AGENT = None  # str: everywhere; list: one picked per domain; callable(request, spider)
 REDIRECT_ENABLED = False  # follow redirects in the engine, so every response meets the middlewares
 REDIRECT_MAX_TIMES = 20
@@ -175,7 +181,7 @@ REDIRECT_STATUSES = [301, 302, 303, 307, 308]
 COOKIES_ENABLED = False  # remember the cookies sites set and send them back
 COOKIES_DEBUG = False
 HTTPERROR_ENABLED = False  # drop the responses whose status code is not allowed
-HTTPERROR_ALLOWED_CODES = []
+HTTPERROR_ALLOWED_CODES: list[int] = []
 HTTPCACHE_ENABLED = False  # serve repeated requests from disk (see doc/middlewares.md)
 HTTPCACHE_DIR = 'httpcache'  # relative to the working directory
 HTTPCACHE_EXPIRATION_SECS = 0  # download again a cached response older than this; 0 never expires
@@ -184,9 +190,14 @@ HTTPCACHE_IGNORE_SCHEMES = ['file']  # requests with these URL schemes are not c
 HTTPCACHE_POLICY = 'aiofox.libs.httpcache.DummyPolicy'
 HTTPCACHE_STORAGE = 'aiofox.libs.httpcache.FileSystemCacheStorage'
 AUTO_BROWSER_ENABLED = False  # send to the browser the responses that need JavaScript
-AUTO_BROWSER_URL_PATTERNS = []  # regular expressions
-AUTO_BROWSER_STATUS_CODES = []
-AUTO_BROWSER_MISSING_SELECTORS = []  # CSS selectors: routed when none of them is in the response
+AUTO_BROWSER_URL_PATTERNS: list[str] = []  # regular expressions
+AUTO_BROWSER_STATUS_CODES: list[int] = []
+AUTO_BROWSER_MISSING_SELECTORS: list[str] = []  # CSS selectors: routed when none of them is in the response
+
+# Debugging downloader middlewares (see doc/debugging.md)
+VERBOSE_LOGGING = False  # log the headers and the body (truncated) of every request and response, at DEBUG level
+VERBOSE_LOGGING_MAX_BODY = 2048  # characters of each body that are logged
+SNAPSHOT_DIR = None  # directory every response is saved to, one pickle per request (aiofox shell --snapshot)
 
 # FilesPipeline / ImagesPipeline (aiofox.libs.pipelines), registered in ITEM_PIPELINES (see doc/pipelines.md)
 FILES_STORE = None  # directory of the downloaded files; setting it is what enables FilesPipeline
@@ -195,14 +206,14 @@ FILES_RESULT_FIELD = 'files'  # item field that receives one record per stored f
 IMAGES_STORE = None
 IMAGES_URLS_FIELD = 'image_urls'
 IMAGES_RESULT_FIELD = 'images'
-IMAGES_THUMBS = {}  # {"small": (50, 50), "big": (270, 270)}: thumbnails written for each image (needs Pillow)
+IMAGES_THUMBS: dict[str, tuple[int, int]] = {}  # {"small": (50, 50), "big": (270, 270)}: thumbnails written for each image (needs Pillow)
 IMAGES_MIN_WIDTH = 0  # smaller images are refused (needs Pillow)
 IMAGES_MIN_HEIGHT = 0
 CONCURRENT_MEDIA_REQUESTS = 16  # downloads in flight, across every item
 
 # Feed export settings
 FEED_ENABLED = True
-FEEDS = {}
+FEEDS: dict[str, dict[str, Any]] = {}
 
 LOGSTATS_INTERVAL = 60.0
 STATS_CLASS = 'aiofox.libs.statscollectors.MemoryStatsCollector'

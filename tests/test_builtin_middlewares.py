@@ -27,9 +27,11 @@ from aiofox.crawler import Crawler
 from aiofox.exceptions import HttpError, NotConfigured
 from aiofox.http import Request, TextResponse
 from aiofox.libs.downloadermiddlewares.cookies import CookiesMiddleware
+from aiofox.libs.downloadermiddlewares.debug import VerboseLoggingMiddleware
 from aiofox.libs.downloadermiddlewares.defaultheaders import DefaultHeadersMiddleware
 from aiofox.libs.downloadermiddlewares.hybridrouting import HybridRoutingMiddleware
 from aiofox.libs.downloadermiddlewares.httperror import HttpErrorMiddleware
+from aiofox.libs.downloadermiddlewares.snapshot import SnapshotMiddleware
 from aiofox.libs.downloadermiddlewares.stats import request_httprepr
 from aiofox.libs.downloadermiddlewares.redirect import RedirectMiddleware
 from aiofox.libs.downloadermiddlewares.useragent import UserAgentMiddleware
@@ -37,7 +39,8 @@ from aiofox.libs.httpcache import DummyPolicy, FileSystemCacheStorage, HttpCache
 from aiofox.middleware import DownloaderMiddlewareManager
 from aiofox.settings import Settings
 from aiofox.spider import Spider
-from aiofox.utils.headers import delete_header, get_all, get_header, has_header, set_header
+from aiofox.utils.headers import (
+    delete_header, get_all, get_header, has_header, plain_headers, set_header)
 from aiofox.utils.log import LogFormatter, logger
 
 
@@ -133,6 +136,7 @@ class TestHeaderHelpers(unittest.TestCase):
             with self.subTest(container=name):
                 self.assertTrue(has_header(headers, 'USER-AGENT'))
                 self.assertFalse(has_header(headers, 'X-Nope'))
+                self.assertTrue(has_header(headers, b'USER-AGENT'))
 
     def test_set_header_follows_the_container(self):
         for name, headers, _ in header_containers():
@@ -153,6 +157,24 @@ class TestHeaderHelpers(unittest.TestCase):
                 delete_header(headers, 'user-agent')
                 self.assertFalse(has_header(headers, 'User-Agent'))
                 self.assertTrue(has_header(headers, 'Set-Cookie'))
+                delete_header(headers, b'SET-COOKIE')
+                self.assertFalse(has_header(headers, 'Set-Cookie'))
+
+    def test_a_bytes_name_finds_the_header_too(self):
+        # a key taken out of a dict of bytes keys is bytes itself
+        for name, headers, set_cookie in header_containers():
+            with self.subTest(container=name):
+                self.assertEqual(get_all(headers, b'User-Agent'), ['a/1'])
+                # names come back as the container spells them (httpx lowercases them)
+                self.assertEqual(
+                    {name.lower(): value for name, value in plain_headers(headers).items()},
+                    {b'user-agent': b'a/1', b'set-cookie': ', '.join(set_cookie).encode()})
+
+    def test_a_name_no_container_holds(self):
+        for name, headers, _ in header_containers():
+            with self.subTest(container=name):
+                self.assertEqual(get_all(headers, b'X-Missing'), [])
+                self.assertEqual(get_header(headers, 'X-Missing', 'default'), 'default')
 
 
 # -- opt-in ------------------------------------------------------------------
@@ -160,10 +182,11 @@ class TestHeaderHelpers(unittest.TestCase):
 
 HELPER_MIDDLEWARES = (DefaultHeadersMiddleware, UserAgentMiddleware, RedirectMiddleware,
                       CookiesMiddleware, HttpErrorMiddleware, HttpCacheMiddleware,
-                      HybridRoutingMiddleware)
+                      HybridRoutingMiddleware, VerboseLoggingMiddleware, SnapshotMiddleware)
 EVERYTHING_ON = {'DEFAULT_HEADERS': {'X-A': '1'}, 'USER_AGENT': 'a/1', 'REDIRECT_ENABLED': True,
                  'COOKIES_ENABLED': True, 'HTTPERROR_ENABLED': True, 'HTTPCACHE_ENABLED': True,
-                 'AUTO_BROWSER_ENABLED': True}
+                 'AUTO_BROWSER_ENABLED': True, 'VERBOSE_LOGGING': True,
+                 'SNAPSHOT_DIR': os.path.join(tempfile.gettempdir(), 'aiofox-everything-on')}
 
 
 def enabled_middlewares(**settings):
@@ -193,7 +216,7 @@ class TestOptIn(unittest.IsolatedAsyncioTestCase):
             'HttpErrorMiddleware', 'UserAgentMiddleware', 'AdaptiveConcurrencyMiddleware',
             'DefaultHeadersMiddleware', 'RetryMiddleware', 'RedirectMiddleware',
             'CookiesMiddleware', 'HttpCacheMiddleware', 'HybridRoutingMiddleware',
-            'DownloaderStats'])
+            'DownloaderStats', 'VerboseLoggingMiddleware', 'SnapshotMiddleware'])
 
 
 # -- request headers ---------------------------------------------------------

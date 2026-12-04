@@ -1,7 +1,13 @@
 """Filter out responses with error status codes (setting ``HTTPERROR_ENABLED``)."""
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Any, Self
+
 from aiofox.exceptions import HttpError, NotConfigured
+
+if TYPE_CHECKING:
+    from aiofox.crawler import Crawler
+    from aiofox.http import Request, Response
 
 
 class HttpErrorMiddleware:
@@ -16,12 +22,12 @@ class HttpErrorMiddleware:
     ``response`` attribute is the response).
     """
 
-    def __init__(self, allowed_codes=(), stats=None):
+    def __init__(self, allowed_codes: Any = (), stats: Any = None) -> None:
         self.allowed_codes = {int(code) for code in allowed_codes}
         self.stats = stats
 
     @classmethod
-    def from_crawler(cls, crawler):
+    def from_crawler(cls, crawler: Crawler) -> Self:
         if not crawler.settings.getbool('HTTPERROR_ENABLED'):
             raise NotConfigured
         return cls(
@@ -29,7 +35,7 @@ class HttpErrorMiddleware:
             stats=getattr(crawler, 'stats', None),
         )
 
-    async def process_response(self, request, response, spider):
+    async def process_response(self, request: Request, response: Response, spider: Any) -> Response:
         if 200 <= response.status < 300:
             return response
         allowed = set(self.allowed_codes)

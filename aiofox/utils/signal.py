@@ -1,5 +1,8 @@
 """Helper functions for working with signals"""
+from __future__ import annotations
+
 import asyncio
+import typing
 
 from pydispatch.dispatcher import Anonymous, Any, disconnect, getAllReceivers, liveReceivers
 from pydispatch.robustapply import robustApply
@@ -11,7 +14,7 @@ class _IgnoredException(Exception):
     pass
 
 
-async def robustApplyWrap(f, recv, *args, **kw):
+async def robustApplyWrap(f: typing.Callable[..., typing.Any], recv: typing.Any, *args: typing.Any, **kw: typing.Any) -> typing.Any:
     dont_log = kw.pop('dont_log', None)
     spider = kw.get('spider', None)
     try:
@@ -27,7 +30,7 @@ async def robustApplyWrap(f, recv, *args, **kw):
         return exc
 
 
-async def send_catch_log(signal=Any, sender=Anonymous, *arguments, **named):
+async def send_catch_log(signal: typing.Any = Any, sender: typing.Any = Anonymous, *arguments: typing.Any, **named: typing.Any) -> list[tuple[typing.Any, typing.Any]]:
     """Like pydispatcher.robust.sendRobust but it also logs errors and returns
     Failures instead of exceptions.
     """
@@ -39,7 +42,7 @@ async def send_catch_log(signal=Any, sender=Anonymous, *arguments, **named):
     return responses
 
 
-async def send_catch_log_coroutine(signal=Any, sender=Anonymous, *arguments, **named):
+async def send_catch_log_coroutine(signal: typing.Any = Any, sender: typing.Any = Anonymous, *arguments: typing.Any, **named: typing.Any) -> list[typing.Any]:
     """Like send_catch_log but supports returning deferreds on signal handlers.
     Returns a deferred that gets fired once all signal handlers deferreds were
     fired.
@@ -52,7 +55,7 @@ async def send_catch_log_coroutine(signal=Any, sender=Anonymous, *arguments, **n
     return res
 
 
-def disconnect_all(signal=Any, sender=Any):
+def disconnect_all(signal: typing.Any = Any, sender: typing.Any = Any) -> None:
     """Disconnect all signal handlers. Useful for cleaning up after running
     tests
     """

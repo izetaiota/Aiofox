@@ -16,7 +16,10 @@ record per stored file in its ``FILES_RESULT_FIELD`` field::
 A file that fails to download is reported and counted; the item goes on
 without it.
 """
+from __future__ import annotations
+
 import asyncio
+import functools
 import hashlib
 import mimetypes
 import os
@@ -26,12 +29,17 @@ import time
 from contextlib import suppress
 from pathlib import Path
 from urllib.parse import unquote, urlparse
+from typing import TYPE_CHECKING, Any, Self
 
 from aiofox.exceptions import NotConfigured
 from aiofox.http import Request
 from aiofox.settings import Settings
 from aiofox.utils.headers import get_header
 from aiofox.utils.log import logger as _module_logger
+
+if TYPE_CHECKING:
+    from aiofox.crawler import Crawler
+    from aiofox.http import Response
 
 # content types that say nothing about the file: the URL knows better
 _GENERIC_TYPES = {'application/octet-stream', 'binary/octet-stream', 'text/plain'}
@@ -42,7 +50,7 @@ class FileException(Exception):
     """The download cannot be kept as a file: a bad status code, nothing to store, ..."""
 
 
-def file_extension(response) -> str:
+def file_extension(response: Response) -> str:
     """The extension of the downloaded file: after its Content-Type, else after its URL."""
     content_type = get_header(response.headers, 'Content-Type', '').split(';')[0].strip().lower()
     guessed = mimetypes.guess_extension(content_type) if content_type else None
@@ -51,7 +59,7 @@ def file_extension(response) -> str:
     return Path(unquote(urlparse(response.url).path)).suffix.lower() or guessed or ''
 
 
-def _replace(tmp_path, target):
+def _replace(tmp_path: str, target: Path) -> None:
     """Move the temporary file onto *target*, waiting out a file that is busy for an instant.
 
     On Windows a file is briefly untouchable while another process looks at it
@@ -92,9 +100,10 @@ class FilesPipeline:
     DEFAULT_URLS_FIELD = 'file_urls'
     DEFAULT_RESULT_FIELD = 'files'
 
-    def __init__(self, store, crawler=None, download_func=None):
+    def __init__(self, store: str | Path, crawler: Crawler | None = None, download_func: Any = None) -> None:
         self.store = Path(store)
-        self.crawler = crawler
+        # typed loose: ``crawler.engine`` only exists once the crawl has started
+        self.crawler: Any = crawler
         # resolved when needed: the engine does not exist while pipelines are built
         self.download_func = download_func
         self.settings = settings = crawler.settings if crawler is not None else Settings()
@@ -102,12 +111,12 @@ class FilesPipeline:
         self.result_field = settings.get(self.result_setting) or self.DEFAULT_RESULT_FIELD
         self.logger = getattr(self, 'logger', None) or _module_logger
         self._limit = asyncio.Semaphore(max(1, settings.getint('CONCURRENT_MEDIA_REQUESTS', 16)))
-        self._tasks = {}   # url -> the download in flight, shared by every item asking for it
-        self._stored = {}  # url -> the record of the download that succeeded in this crawl
+        self._tasks: dict[str, asyncio.Task[dict[str, Any]]] = {}   # url -> the download in flight, shared by every item asking for it
+        self._stored: dict[str, dict[str, Any]] = {}  # url -> the record of the download that succeeded in this crawl
         self._write_lock = threading.Lock()  # one file written at a time, by this pipeline
 
     @classmethod
-    def from_crawler(cls, crawler):
+    def from_crawler(cls, crawler: Crawler) -> Self:
         store = crawler.settings.get(cls.store_setting)
         if not store:
             raise NotConfigured(f'{cls.store_setting} is not set')
@@ -115,7 +124,7 @@ class FilesPipeline:
 
     # -- the pipeline --------------------------------------------------------
 
-    async def process_item(self, item, spider):
+    async def process_item(self, item: Any, spider: Any) -> Any:
         listed = item.get(self.urls_field) or ()
         self._count(f'{self.media_name}_dupe_count', len(listed) - len(set(listed)), spider)
         requests = self.get_media_requests(item, spider) or []
@@ -125,30 +134,31 @@ class FilesPipeline:
         self._count(f'{self.media_name}_count', len(results), spider)
         return self.item_completed(list(results), item, spider)
 
-    async def close_spider(self, spider):
+    async def close_spider(self, spider: Any) -> None:
         for task in list(self._tasks.values()):
             task.cancel()
 
     # -- hooks ---------------------------------------------------------------
 
-    def get_media_requests(self, item, spider):
+    def get_media_requests(self, item: Any, spider: Any) -> list[Request]:
         """The requests for the files of *item*: one per distinct URL, in order."""
         return [Request(url) for url in dict.fromkeys(item.get(self.urls_field) or ())]
 
-    def media_content(self, request, response, item=None):
+    def media_content(self, request: Request, response: Response, item: Any = None) -> bytes:
         """The bytes to store for *response*; raise :class:`FileException` to refuse it."""
         return response.body
 
-    def file_path(self, request, response=None, item=None):
+    def file_path(self, request: Request, response: Response, item: Any = None) -> str:
         """Where the downloaded file goes, relative to the store."""
         checksum = hashlib.sha1(response.body).hexdigest()
         return f'{checksum[:2]}/{checksum[2:4]}/{checksum}{file_extension(response)}'
 
-    def media_downloaded(self, result, request, response, item=None):
+    def media_downloaded(self, result: dict[str, Any], request: Request, response: Response,
+                         item: Any = None) -> dict[str, Any]:
         """Adjust the *result* record once the file is stored (add thumbnails, ...)."""
         return result
 
-    def item_completed(self, results, item, spider):
+    def item_completed(self, results: list[tuple[Any, bool]], item: Any, spider: Any) -> Any:
         """Add the stored files to *item*.
 
         *results* holds one ``(record, True)`` per stored file and one
@@ -166,7 +176,7 @@ class FilesPipeline:
 
     # -- downloading ---------------------------------------------------------
 
-    async def _result(self, request, item, spider):
+    async def _result(self, request: Request, item: Any, spider: Any) -> tuple[Any, bool]:
         try:
             record = await self._record(request, item, spider)
         except Exception as exc:
@@ -179,7 +189,7 @@ class FilesPipeline:
         # every item gets its own copy: a pipeline may add to the record afterwards
         return dict(record), True
 
-    async def _record(self, request, item, spider):
+    async def _record(self, request: Request, item: Any, spider: Any) -> dict[str, Any]:
         """The record for the file of *request*, downloaded once for every item wanting it."""
         url = request.url
         done = self._stored.get(url)
@@ -191,10 +201,13 @@ class FilesPipeline:
             task = asyncio.create_task(self._download(request, item, spider))
             self._tasks[url] = task
             # shielded below: an item giving up must not cancel a download other items share
-            task.add_done_callback(lambda task, url=url: self._tasks.pop(url, None))
+            task.add_done_callback(functools.partial(self._forget, url))
         return await asyncio.shield(task)
 
-    async def _download(self, request, item, spider):
+    def _forget(self, url: str, task: asyncio.Task[dict[str, Any]]) -> None:
+        self._tasks.pop(url, None)
+
+    async def _download(self, request: Request, item: Any, spider: Any) -> dict[str, Any]:
         download = self.download_func or self.crawler.engine.download
         async with self._limit:
             response = await download(request, spider)
@@ -207,7 +220,7 @@ class FilesPipeline:
                           extra={'spider': spider})
         return record
 
-    def _store(self, request, response, item):
+    def _store(self, request: Request, response: Response, item: Any) -> dict[str, Any]:
         """Store what *response* holds; runs in a worker thread."""
         if not 200 <= response.status < 300:
             raise FileException(f'HTTP status {response.status}')
@@ -226,7 +239,7 @@ class FilesPipeline:
         result = self.media_downloaded(result, request, response, item)
         return result
 
-    def _write(self, path, data):
+    def _write(self, path: str, data: bytes) -> bool:
         """Write *data* to ``<store>/<path>``; ``False`` when the file was there already.
 
         The data goes to a temporary name first: an interrupted write never
@@ -249,10 +262,10 @@ class FilesPipeline:
                 raise
             return True
 
-    def _count(self, key, count, spider):
+    def _count(self, key: str, count: int, spider: Any) -> None:
         stats = getattr(self.crawler, 'stats', None)
         if count and stats is not None:
             stats.inc_value(key, count=count, spider=spider)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f'<{type(self).__name__}: {self.store}>'

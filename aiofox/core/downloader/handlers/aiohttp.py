@@ -1,30 +1,43 @@
+from __future__ import annotations
+
 import asyncio
 import ssl
 import aiohttp
 import ujson
+
+from typing import TYPE_CHECKING, Any
 
 from anti_header import Headers
 from anti_useragent.utils.cipers import generate_cipher
 
 from aiofox.core.downloader.handlers._errors import raise_download_error
 
+if TYPE_CHECKING:
+    from aiofox.crawler import Crawler
+    from aiofox.http import Request, TextResponse
+    from aiofox.settings import Settings
+    from aiofox.spider import Spider
+
 
 class AioHttpDownloadHandler:
 
-    def __init__(self, settings, crawler):
+    logger: Any
+    di: Any
+
+    def __init__(self, settings: Settings, crawler: Crawler) -> None:
         self.settings = settings
         self.crawler = crawler
         self.session_stats = self.settings.getbool("REQUESTS_SESSION_STATS", False)
-        self.session = None
-        self.context = None
+        self.session: aiohttp.ClientSession | None = None
+        self.context: ssl.SSLContext | None = None
 
-    def _build_timeout(self, timeout_val=None):
+    def _build_timeout(self, timeout_val: Any = None) -> aiohttp.ClientTimeout:
         if isinstance(timeout_val, aiohttp.ClientTimeout):
             return timeout_val
         total = 20 if timeout_val is None else timeout_val
         return aiohttp.ClientTimeout(total=total)
 
-    def _create_persistent_session(self):
+    def _create_persistent_session(self) -> aiohttp.ClientSession:
         return aiohttp.ClientSession(
             timeout=self._build_timeout(self.settings.get('DOWNLOAD_TIMEOUT', 20)),
             trust_env=True,
@@ -40,14 +53,14 @@ class AioHttpDownloadHandler:
         )
 
     @classmethod
-    def from_settings(cls, settings, crawler):
+    def from_settings(cls, settings: Settings, crawler: Crawler) -> AioHttpDownloadHandler:
         return cls(settings, crawler)
 
     @classmethod
-    def from_crawler(cls, crawler):
+    def from_crawler(cls, crawler: Crawler) -> AioHttpDownloadHandler:
         return cls.from_settings(crawler.settings, crawler)
 
-    async def download_request(self, request, spider):
+    async def download_request(self, request: Request, spider: Spider) -> TextResponse:
         session_kwargs = {
             'timeout': self._build_timeout(self.settings.get('DOWNLOAD_TIMEOUT', 20)),
             'cookies': dict(request.cookies),
@@ -99,7 +112,7 @@ class AioHttpDownloadHandler:
             cookies=response.cookies,
             _response=response)
 
-    async def close(self):
+    async def close(self) -> None:
         if self.session is not None and not self.session.closed:
             await self.session.close()
 

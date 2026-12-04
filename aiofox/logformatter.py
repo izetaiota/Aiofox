@@ -1,6 +1,14 @@
+from __future__ import annotations
+
 import os
+from typing import TYPE_CHECKING, Any
 
 from aiofox.utils.tools import referer_str
+
+if TYPE_CHECKING:
+    from aiofox.crawler import Crawler
+    from aiofox.http import Request, Response
+    from aiofox.spider import Spider
 
 
 SCRAPEDMSG = "Scraped from {src}" + os.linesep + "{item}"
@@ -14,7 +22,7 @@ DOWNLOADERRORMSG_LONG = "Error downloading {request}: {errmsg}"
 
 class LogFormatter:
 
-    def crawled(self, request, response, spider):
+    def crawled(self, request: Request, response: Response, spider: Spider) -> dict[str, Any]:
         request_flags = f' {str(request.flags)}' if request.flags else ''
         response_flags = f' {str(response.flags)}' if response.flags else ''
         return {
@@ -31,7 +39,7 @@ class LogFormatter:
             }
         }
 
-    def scraped(self, item, response, spider):
+    def scraped(self, item: Any, response: Response | None, spider: Spider) -> dict[str, Any]:
         """Logs a message when an item is scraped by a spider."""
         src = response
         return {
@@ -43,7 +51,8 @@ class LogFormatter:
             }
         }
 
-    def dropped(self, item, exception, response, spider):
+    def dropped(self, item: Any, exception: BaseException, response: Response | None,
+                spider: Spider) -> dict[str, Any]:
         """Logs a message when an item is dropped while it is passing through the item pipeline."""
         return {
             'level': "WARNING",
@@ -54,7 +63,8 @@ class LogFormatter:
             }
         }
 
-    def item_error(self, item, exception, response, spider):
+    def item_error(self, item: Any, exception: BaseException, response: Response | None,
+                   spider: Spider) -> dict[str, Any]:
         """Logs a message when an item causes an error while it is passing
         through the item pipeline.
 
@@ -68,7 +78,8 @@ class LogFormatter:
             }
         }
 
-    def spider_error(self, failure, request, response, spider):
+    def spider_error(self, failure: BaseException, request: Request, response: Response | None,
+                     spider: Spider) -> dict[str, Any]:
         """Logs an error message from a spider.
 
         .. versionadded:: 2.0
@@ -82,13 +93,14 @@ class LogFormatter:
             }
         }
 
-    def download_error(self, failure, request, spider, errmsg=None):
+    def download_error(self, failure: BaseException, request: Request, spider: Spider,
+                       errmsg: str | None = None) -> dict[str, Any]:
         """Logs a download error message from a spider (typically coming from
         the engine).
 
         .. versionadded:: 2.0
         """
-        args = {'request': request}
+        args: dict[str, Any] = {'request': request}
         if errmsg:
             msg = DOWNLOADERRORMSG_LONG
             args['errmsg'] = errmsg
@@ -101,5 +113,5 @@ class LogFormatter:
         }
 
     @classmethod
-    def from_crawler(cls, crawler):
+    def from_crawler(cls, crawler: Crawler) -> LogFormatter:
         return cls()

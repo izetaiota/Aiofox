@@ -1,33 +1,46 @@
+from __future__ import annotations
+
 import asyncio
 import ssl
 import httpx
+
+from typing import TYPE_CHECKING, Any
 
 from anti_header import Headers
 from anti_useragent.utils.cipers import generate_cipher
 
 from aiofox.core.downloader.handlers._errors import raise_download_error
 
+if TYPE_CHECKING:
+    from aiofox.crawler import Crawler
+    from aiofox.http import Request, TextResponse
+    from aiofox.settings import Settings
+    from aiofox.spider import Spider
+
 
 class HttpxDownloadHandler:
 
-    def __init__(self, settings, crawler):
+    logger: Any
+    di: Any
+
+    def __init__(self, settings: Settings, crawler: Crawler) -> None:
         self.settings = settings
         self.crawler = crawler
-        self.context = None
+        self.context: ssl.SSLContext | None = None
 
     @classmethod
-    def from_settings(cls, settings, crawler):
+    def from_settings(cls, settings: Settings, crawler: Crawler) -> HttpxDownloadHandler:
         return cls(settings, crawler)
 
     @classmethod
-    def from_crawler(cls, crawler):
+    def from_crawler(cls, crawler: Crawler) -> HttpxDownloadHandler:
         return cls.from_settings(crawler.settings, crawler)
 
-    async def download_request(self, request, spider):
+    async def download_request(self, request: Request, spider: Spider) -> TextResponse:
         headers = request.headers
         if isinstance(headers, Headers):
             headers = headers.to_unicode_dict()
-        httpx_client_session = {}
+        httpx_client_session: dict[str, Any] = {}
 
         # Configure TLS settings if needed
         if request.meta.get('TLS_CIPHERS') or self.settings.get('TLS_CIPHERS'):
@@ -84,5 +97,5 @@ class HttpxDownloadHandler:
         except Exception as e:
             raise_download_error(e, request, self.logger)
 
-    async def close(self):
+    async def close(self) -> None:
         await asyncio.sleep(0.1)

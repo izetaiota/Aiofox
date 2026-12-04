@@ -1,4 +1,6 @@
-from typing import Generator
+from __future__ import annotations
+
+from typing import Any, Callable, Generator
 from urllib.parse import urljoin
 
 from aiofox.http.request import Request
@@ -9,7 +11,11 @@ from aiofox.utils.tools import obsolete_setter
 
 class Response:
 
-    def __init__(self, url, status=200, headers=None, body=b'', flags=None, request=None, certificate=None, _response=None):
+    #: when the response was stored: set on a response read back from the HTTP
+    #: cache (``aiofox.libs.httpcache``), ``None`` on every other response
+    cached_at: float | None = None
+
+    def __init__(self, url: str, status: int = 200, headers: Any = None, body: bytes = b'', flags: Any = None, request: Any = None, certificate: Any = None, _response: Any = None) -> None:
         self.headers = headers or {}
         self.status = int(status)
         self._set_body(body)
@@ -20,7 +26,7 @@ class Response:
         self._response = _response
 
     @property
-    def cb_kwargs(self):
+    def cb_kwargs(self) -> dict[str, Any]:
         try:
             return self.request.cb_kwargs
         except AttributeError:
@@ -30,7 +36,7 @@ class Response:
             )
 
     @property
-    def meta(self):
+    def meta(self) -> dict[str, Any]:
         try:
             return self.request.meta
         except AttributeError:
@@ -39,10 +45,10 @@ class Response:
                 "is not tied to any request"
             )
 
-    def _get_url(self):
+    def _get_url(self) -> str:
         return self._url
 
-    def _set_url(self, url):
+    def _set_url(self, url: str) -> None:
         if isinstance(url, str):
             self._url = url
         else:
@@ -51,10 +57,10 @@ class Response:
 
     url = property(_get_url, obsolete_setter(_set_url, 'url'))
 
-    def _get_body(self):
+    def _get_body(self) -> bytes:
         return self._body
 
-    def _set_body(self, body):
+    def _set_body(self, body: bytes | None) -> None:
         if body is None:
             self._body = b''
         elif not isinstance(body, bytes):
@@ -67,16 +73,16 @@ class Response:
 
     body = property(_get_body, obsolete_setter(_set_body, 'body'))
 
-    def __str__(self):
+    def __str__(self) -> str:
         return "<%d %s>" % (self.status, self.url)
 
     __repr__ = __str__
 
-    def copy(self):
+    def copy(self) -> Response:
         """Return a copy of this Response"""
         return self.replace()
 
-    def replace(self, *args, **kwargs):
+    def replace(self, *args: Any, **kwargs: Any) -> Response:
         """Create a new Response with the same attributes except for those
         given new values.
         """
@@ -91,29 +97,29 @@ class Response:
         return urljoin(self.url, url)
 
     @property
-    def text(self):
+    def text(self) -> str:
         """For subclasses of TextResponse, this will return the body
         as str
         """
         raise AttributeError("Response content isn't text")
 
-    def css(self, *a, **kw):
+    def css(self, *a: Any, **kw: Any) -> Any:
         """Shortcut method implemented only by responses whose content
         is text (subclasses of TextResponse).
         """
         # raise NotSupported("Response content isn't text")
         raise NotImplementedError
 
-    def xpath(self, *a, **kw):
+    def xpath(self, *a: Any, **kw: Any) -> Any:
         """Shortcut method implemented only by responses whose content
         is text (subclasses of TextResponse).
         """
         # raise NotSupported("Response content isn't text")
         raise NotImplementedError
 
-    def follow(self, url, callback=None, method='GET', formdata=None, headers=None, body=None,
-               cookies=None, meta=None, encoding='utf-8', priority=0,
-               dont_filter=False, errback=None, cb_kwargs=None, flags=None, **kwargs) -> Request:
+    def follow(self, url: Any, callback: Callable[..., Any] | None = None, method: str = 'GET', formdata: Any = None, headers: Any = None, body: Any = None,
+               cookies: Any = None, meta: Any = None, encoding: str | None = 'utf-8', priority: int = 0,
+               dont_filter: bool = False, errback: Callable[..., Any] | None = None, cb_kwargs: dict[str, Any] | None = None, flags: Any = None, **kwargs: Any) -> Request:
 
         url = self.urljoin(url)
         method_request = Request
@@ -139,9 +145,9 @@ class Response:
                **kwargs
            )
 
-    def follow_all(self, urls, callback=None, method='GET', headers=None, body=None,
-                   cookies=None, meta=None, encoding='utf-8', priority=0,
-                   dont_filter=False, errback=None, cb_kwargs=None, flags=None) -> Generator:
+    def follow_all(self, urls: Any, callback: Callable[..., Any] | None = None, method: str = 'GET', headers: Any = None, body: Any = None,
+                   cookies: Any = None, meta: Any = None, encoding: str | None = 'utf-8', priority: int = 0,
+                   dont_filter: bool = False, errback: Callable[..., Any] | None = None, cb_kwargs: dict[str, Any] | None = None, flags: Any = None) -> Generator:
         if not hasattr(urls, '__iter__'):
             raise TypeError("'urls' argument must be an iterable")
         return (

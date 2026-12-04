@@ -9,10 +9,15 @@ from __future__ import annotations
 
 import inspect
 import re
+from typing import TYPE_CHECKING, Any, Self
 
 from aiofox.exceptions import NotConfigured
 from aiofox.utils.headers import get_header
 from aiofox.utils.log import logger as _module_logger
+
+if TYPE_CHECKING:
+    from aiofox.crawler import Crawler
+    from aiofox.http import Request, Response
 
 
 class HybridRoutingMiddleware:
@@ -32,7 +37,8 @@ class HybridRoutingMiddleware:
     a response served from the HTTP cache is left alone.
     """
 
-    def __init__(self, url_patterns=(), status_codes=(), missing_selectors=(), stats=None):
+    def __init__(self, url_patterns: Any = (), status_codes: Any = (),
+                 missing_selectors: Any = (), stats: Any = None) -> None:
         self.url_patterns = [re.compile(pattern) for pattern in url_patterns]
         self.status_codes = {int(code) for code in status_codes}
         self.missing_selectors = list(missing_selectors)
@@ -40,7 +46,7 @@ class HybridRoutingMiddleware:
         self.logger = getattr(self, 'logger', None) or _module_logger
 
     @classmethod
-    def from_crawler(cls, crawler):
+    def from_crawler(cls, crawler: Crawler) -> Self:
         if not crawler.settings.getbool('AUTO_BROWSER_ENABLED'):
             raise NotConfigured
         return cls(
@@ -50,7 +56,7 @@ class HybridRoutingMiddleware:
             stats=getattr(crawler, 'stats', None),
         )
 
-    async def process_response(self, request, response, spider):
+    async def process_response(self, request: Request, response: Response, spider: Any) -> Response | Request:
         if request.meta.get('playwright', False) or request.meta.get('auto_routed'):
             return response
         if 'cached' in response.flags:
@@ -69,7 +75,7 @@ class HybridRoutingMiddleware:
             dont_filter=True,
         )
 
-    async def _needs_browser(self, request, response, spider):
+    async def _needs_browser(self, request: Request, response: Response, spider: Any) -> str | None:
         """The rule that wants *response* fetched in the browser, or ``None``."""
         for pattern in self.url_patterns:
             if pattern.search(response.url):
@@ -87,7 +93,7 @@ class HybridRoutingMiddleware:
                 return 'spider'
         return None
 
-    def _has_expected_markup(self, response):
+    def _has_expected_markup(self, response: Response) -> bool:
         """Whether at least one of the expected selectors is in the response.
 
         Only HTML is examined: for anything else (an API's JSON, a file), and

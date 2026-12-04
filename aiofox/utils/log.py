@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import os
 import sys
 import socket
@@ -6,10 +8,15 @@ import warnings
 import aiofox
 
 from loguru import logger
+from typing import TYPE_CHECKING, Any
+from collections.abc import Callable
 
 from aiofox.exceptions import AiofoxDeprecationWarning
 # from aiofox.settings import Settings
 from aiofox.utils.tools import get_project_settings
+
+if TYPE_CHECKING:
+    from aiofox.settings import Settings
 
 
 DEFAULT_LOG_LEVELS = [
@@ -23,13 +30,13 @@ DEFAULT_LOG_LEVELS = [
 ]
 
 
-def _get_bool_setting(settings, key: str, default: bool) -> bool:
+def _get_bool_setting(settings: Settings, key: str, default: bool) -> bool:
     if hasattr(settings, "getbool"):
         return settings.getbool(key, default)
     return bool(settings.get(key, default))
 
 
-def _supports_unicode_icons(stream=None) -> bool:
+def _supports_unicode_icons(stream: Any = None) -> bool:
     stream = sys.stdout if stream is None else stream
     encoding = getattr(stream, "encoding", None) or ""
     if not encoding:
@@ -58,7 +65,7 @@ def _strip_level_icon(formatter: str) -> str:
     return formatter.replace("{level.icon} ", "").replace("{level.icon}", "")
 
 
-def _log_file_path(settings):
+def _log_file_path(settings: Settings) -> str | None:
     """Path of the log file, or ``None`` when logs are not written to a file.
 
     ``LOG_FILE`` is a flag. For convenience a path assigned to it is used as
@@ -76,11 +83,11 @@ def _log_file_path(settings):
     return settings.get("LOG_FILENAME", f"{settings.get('BOT_NAME', 'aiofox')}.log")
 
 
-def set_log_config(formatter: str, settings):
+def set_log_config(formatter: str, settings: Settings) -> dict[str, Any]:
     use_console_icon = _get_bool_setting(settings, "LOG_ICON", True) and _supports_unicode_icons(sys.stdout)
     console_formatter = formatter if use_console_icon else _strip_level_icon(formatter)
 
-    _log_config = {
+    _log_config: dict[str, Any] = {
         "default": {
             "handlers": [
                 {
@@ -140,12 +147,12 @@ class LogFormatter:
                       '{message}'
 
     @classmethod
-    def setter_log_handler(cls, log, callback=None):
+    def setter_log_handler(cls, log: Any, callback: Callable[[Any], Any] | None = None) -> None:
         assert callable(callback), 'callback must be a callable object'
         log.add(callback, format=cls.kafka_formatter)
 
     @classmethod
-    def get_logger(cls, log, name=None, settings=None):
+    def get_logger(cls, log: Any, name: str | None = None, settings: Settings | None = None) -> Any:
         settings = get_project_settings() if settings is None else settings
         log_config = set_log_config(cls.simple_formatter, settings)
         config = log_config.pop('default', {})
@@ -155,7 +162,7 @@ class LogFormatter:
         return log
 
     @staticmethod
-    def format(spider, meta):
+    def format(spider: Any, meta: dict[str, Any]) -> Any:
         if hasattr(spider, 'logging_keys'):
             logging_txt = []
             for key in spider.logging_keys:
@@ -165,7 +172,22 @@ class LogFormatter:
             return ' '.join(logging_txt)
 
 
-def logformatter_adapter(logkws):
+def apply_log_settings(settings: Settings) -> None:
+    """Configure the global logger from the final ``LOG_*`` settings.
+
+    The logger is first configured when this module is imported, from the
+    project settings alone; the command line options (``--loglevel``,
+    ``--logfile``, ``--nolog``, ``-s LOG_LEVEL=...``) are only known once the
+    command line was parsed. ``CrawlerProcess`` and ``aiofox shell`` call this
+    before they start working.
+    """
+    if not settings.getbool('LOG_ENABLED', True):
+        logger.remove()
+    else:
+        LogFormatter.get_logger(logger, settings=settings)
+
+
+def logformatter_adapter(logkws: dict[str, Any]) -> tuple[str, Any, Any]:
     if not {'level', 'msg', 'args'} <= set(logkws):
         warnings.warn('Missing keys in LogFormatter method',
                       AiofoxDeprecationWarning)
@@ -182,7 +204,7 @@ def logformatter_adapter(logkws):
     return level, message, args
 
 
-def std_log_aiofox_info(settings):
+def std_log_aiofox_info(settings: Settings) -> None:
     icon = r"""
             _        __
       __ _ (_) ___  / _| _____  __

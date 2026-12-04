@@ -1,27 +1,41 @@
+from __future__ import annotations
+
 import asyncio
+
+from typing import TYPE_CHECKING, Any
+
 import pyhttpx
 
 from anti_header import Headers
 
 from aiofox.core.downloader.handlers._errors import raise_download_error
 
+if TYPE_CHECKING:
+    from aiofox.crawler import Crawler
+    from aiofox.http import Request, TextResponse
+    from aiofox.settings import Settings
+    from aiofox.spider import Spider
+
 
 class PyHttpxDownloadHandler:
 
-    def __init__(self, settings, crawler):
+    logger: Any
+    di: Any
+
+    def __init__(self, settings: Settings, crawler: Crawler) -> None:
         self.settings = settings
         self.crawler = crawler
         self.context = None
 
     @classmethod
-    def from_settings(cls, settings, crawler):
+    def from_settings(cls, settings: Settings, crawler: Crawler) -> PyHttpxDownloadHandler:
         return cls(settings, crawler)
 
     @classmethod
-    def from_crawler(cls, crawler):
+    def from_crawler(cls, crawler: Crawler) -> PyHttpxDownloadHandler:
         return cls.from_settings(crawler.settings, crawler)
 
-    async def download_request(self, request, spider):
+    async def download_request(self, request: Request, spider: Spider) -> TextResponse:
         headers = request.headers
         if isinstance(headers, Headers):
             headers = headers.to_unicode_dict()
@@ -54,5 +68,5 @@ class PyHttpxDownloadHandler:
             cookies=response.cookies,
             _response=response)
 
-    async def close(self):
+    async def close(self) -> None:
         await asyncio.sleep(0.1)

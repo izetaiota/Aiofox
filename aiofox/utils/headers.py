@@ -8,26 +8,28 @@ and write all of them the same way, names being matched regardless of case.
 """
 from __future__ import annotations
 
+from typing import Any
 
-def _to_str(value) -> str:
+
+def _to_str(value: Any) -> str:
     if isinstance(value, (bytes, bytearray)):
         return bytes(value).decode('utf-8', 'replace')
     return str(value)
 
 
-def _name_of(key) -> str:
+def _name_of(key: Any) -> str:
     """The name of a header key, whatever its type and case."""
     return _to_str(key).lower()
 
 
-def _uses_bytes_keys(headers) -> bool:
+def _uses_bytes_keys(headers: Any) -> bool:
     """Whether a plain dict stores its keys as bytes."""
     for key in headers.keys():
         return isinstance(key, (bytes, bytearray))
     return False
 
 
-def get_all(headers, name) -> list:
+def get_all(headers: Any, name: Any) -> list:
     """Return every value of the header *name*, as strings.
 
     Repeated headers (``Set-Cookie`` above all) come back as separate items
@@ -35,7 +37,7 @@ def get_all(headers, name) -> list:
     """
     if headers is None:
         return []
-    name = str(name)
+    name = _to_str(name)
     getlist = getattr(headers, 'getlist', None)  # anti_header.Headers
     if callable(getlist):
         return [_to_str(value) for value in getlist(name)]
@@ -61,19 +63,19 @@ def get_all(headers, name) -> list:
     return [_to_str(value) for value in values]
 
 
-def get_header(headers, name, default=None):
+def get_header(headers: Any, name: Any, default: Any = None) -> Any:
     """Return the (last) value of the header *name*, as a string, or *default*."""
     values = get_all(headers, name)
     return values[-1] if values else default
 
 
-def has_header(headers, name) -> bool:
+def has_header(headers: Any, name: Any) -> bool:
     """Whether *headers* defines the header *name*, whatever its case."""
-    name = str(name).lower()
+    name = _name_of(name)
     return any(_name_of(key) == name for key in headers.keys())
 
 
-def set_header(headers, name, value) -> None:
+def set_header(headers: Any, name: Any, value: Any) -> None:
     """Set the header *name* to *value*, in place.
 
     A ``Headers`` keeps its own conventions (byte keys, list values); a plain
@@ -92,8 +94,19 @@ def set_header(headers, name, value) -> None:
         headers[str(name)] = value
 
 
-def delete_header(headers, name) -> None:
+def delete_header(headers: Any, name: Any) -> None:
     """Remove the header *name* from *headers*, in place."""
-    name = str(name).lower()
+    name = _name_of(name)
     for key in [key for key in headers.keys() if _name_of(key) == name]:
         del headers[key]
+
+
+def plain_headers(headers: Any) -> dict[bytes, bytes]:
+    """*headers* as a plain ``dict`` of bytes, whatever library produced it.
+
+    Repeated headers are joined with a comma, as they are on the wire.
+    """
+    return {
+        _to_str(name).encode('utf-8'): ', '.join(get_all(headers, name)).encode('utf-8')
+        for name in headers.keys()
+    }

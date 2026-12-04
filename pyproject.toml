@@ -64,7 +64,7 @@ rabbitmq = ["pika"]
 playwright = ["playwright"]
 images = ["Pillow>=10"]
 dev = [
-    "mypy>=1.11",
+    "mypy>=2.4",
     "fakeredis[lua]>=2.24",
     "Pillow>=10",
 ]
@@ -90,7 +90,30 @@ include = ["aiofox", "aiofox.*"]
 [tool.setuptools.package-data]
 aiofox = [
     "VERSION",
+    "py.typed",
     "templates/project/*",
     "templates/project/spiders/*",
     "templates/spiders/*",
 ]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["aiofox"]
+no_implicit_optional = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+
+# libraries that ship no type information, or are optional and not installed here
+[[tool.mypy.overrides]]
+module = [
+    "anti_header.*",
+    "anti_useragent.*",
+    "curl_cffi.*",
+    "pyhttpx.*",
+    "pika.*",
+    "pydispatch.*",
+    "requests.packages.*",
+    "execjs.*",
+    "IPython.*",
+]
+ignore_missing_imports = true

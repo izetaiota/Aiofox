@@ -51,6 +51,16 @@ from test_redis_scheduler import (
     TestRedisScheduler,
 )
 
+from test_debugging import (
+    TestConsole,
+    TestListCommand,
+    TestShellCommand,
+    TestShellWithAProjectSpider,
+    TestSnapshot,
+    TestVerboseLogging,
+)
+from test_type_annotations import TestMypy, TestTypeAnnotations
+
 # End-to-end crawls come last: every one of them waits for the engine's 5s idle heartbeat.
 # The browser ones skip themselves when Playwright or its browser is not installed.
 from test_crawl_e2e import (
@@ -141,6 +151,14 @@ TEST_CASES = (
     TestHeadersContainer,
     TestIgnoredRequests,
     TestResponseJson,
+    TestVerboseLogging,
+    TestSnapshot,
+    TestListCommand,
+    TestConsole,
+    TestShellCommand,
+    TestShellWithAProjectSpider,
+    TestTypeAnnotations,
+    TestMypy,
     TestJobDir,
     TestMemorySchedulerJobDir,
     TestCloseOpenSpiders,

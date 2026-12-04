@@ -1,10 +1,14 @@
+from __future__ import annotations
+
 import pickle
 import json
+
+from typing import Any
 
 from aiofox.utils.tools import to_unicode
 
 
-def _request_byte2str(obj):
+def _request_byte2str(obj: dict[str, Any]) -> dict[str, Any]:
     _encoding = obj.get('_encoding', 'utf-8')
     if isinstance(obj['body'], bytes):
         _body = obj['body'].decode(_encoding)
@@ -32,7 +36,7 @@ class PickleCompat:
         return pickle.loads(s)
 
     @staticmethod
-    def dumps(obj) -> bytes:
+    def dumps(obj: Any) -> bytes:
         return pickle.dumps(obj, protocol=-1)
 
 
@@ -43,7 +47,7 @@ class JsonCompat:
         return json.loads(s)
 
     @staticmethod
-    def dumps(obj) -> str:
+    def dumps(obj: Any) -> str:
         return json.dumps(_request_byte2str(obj))
 
 
@@ -53,5 +57,5 @@ COMPAT_TYPE = {
 }
 
 __all__ = [
-    COMPAT_TYPE,
+    "COMPAT_TYPE",
 ]

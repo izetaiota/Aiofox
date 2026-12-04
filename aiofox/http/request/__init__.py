@@ -1,20 +1,24 @@
+from __future__ import annotations
+
+from typing import Any, Callable
+
 from w3lib.url import safe_url_string
 
 
 class Request:
 
-    def __init__(self, url,
-                 callback=None,
-                 method='GET',
-                 headers=None,
-                 body=None,
-                 json=None,
-                 cookies=None,
-                 meta=None,
-                 encoding='utf-8',
-                 priority=0,
-                 dont_filter=False,
-                 errback=None, flags=None, cb_kwargs=None):
+    def __init__(self, url: str,
+                 callback: Callable[..., Any] | None = None,
+                 method: str = 'GET',
+                 headers: Any = None,
+                 body: Any = None,
+                 json: Any = None,
+                 cookies: Any = None,
+                 meta: dict[str, Any] | None = None,
+                 encoding: str = 'utf-8',
+                 priority: int = 0,
+                 dont_filter: bool = False,
+                 errback: Callable[..., Any] | None = None, flags: Any = None, cb_kwargs: dict[str, Any] | None = None) -> None:
         self._encoding = encoding
         self.method = str(method).upper()
         self._set_url(url)
@@ -42,24 +46,24 @@ class Request:
         self.flags = [] if flags is None else list(flags)
 
     @property
-    def cb_kwargs(self):
+    def cb_kwargs(self) -> dict[str, Any]:
         if self._cb_kwargs is None:
             self._cb_kwargs = {}
         return self._cb_kwargs
 
     @property
-    def meta(self):
+    def meta(self) -> dict[str, Any]:
         if self._meta is None:
             self._meta = {}
         return self._meta
 
-    def get(self, key, default):
+    def get(self, key: str, default: Any) -> Any:
         return self.meta.get(key, default)
 
-    def _get_url(self):
+    def _get_url(self) -> str:
         return self._url
 
-    def _set_url(self, url):
+    def _set_url(self, url: str) -> None:
         if not isinstance(url, str):
             raise TypeError(
                 'Request url must be str or unicode, got %s:' % type(url).__name__)
@@ -72,36 +76,36 @@ class Request:
 
     url = property(_get_url, _set_url)
 
-    def _get_body(self):
+    def _get_body(self) -> Any:
         return self._body
 
-    def _set_body(self, body):
+    def _set_body(self, body: Any) -> None:
         self._body = body or None
 
     body = property(_get_body, _set_body)
 
-    def _get_json(self):
+    def _get_json(self) -> Any:
         return self._json
     
-    def _set_json(self, json):
+    def _set_json(self, json: Any) -> None:
         self._json = json or None
 
     json = property(_get_json, _set_json)
 
     @property
-    def encoding(self):
+    def encoding(self) -> str:
         return self._encoding
 
-    def __str__(self):
+    def __str__(self) -> str:
         return "<%s %s>" % (self.method, self.url)
 
     __repr__ = __str__
 
-    def copy(self):
+    def copy(self) -> Request:
         """Return a copy of this Request"""
         return self.replace()
 
-    def replace(self, *args, **kwargs):
+    def replace(self, *args: Any, **kwargs: Any) -> Request:
         """Create a new Request with the same attributes except for those
         given new values.
         """

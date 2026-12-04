@@ -1,3 +1,7 @@
+from __future__ import annotations
+
+from typing import Any
+
 from redis import ConnectionPool, StrictRedis
 
 from aiofox.queue import BaseQueue
@@ -8,12 +12,13 @@ class PriorityQueue(BaseQueue):
         """Return the length of the queue"""
         return self.server.zcard(self.key)
 
-    def push(self, request: dict):
+    def push(self, request: dict) -> None:
         data = self._encode_request(request)
         score = -request.get('priority', 1)
         self.server.zadd(self.key, {data: score})
 
-    def pop(self, timeout: int = 0) -> dict:
+    def pop(self, timeout: int = 0) -> Any:
+        """The next request, or ``None`` when the queue is empty."""
         pipe = self.server.pipeline()
         pipe.multi()
         pipe.zrange(self.key, 0, 0).zremrangebyrank(self.key, 0, 0)
@@ -26,7 +31,7 @@ class Redis:
 
     __redis_instance = None
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         self.args = args
         self.kwargs = self.validator(kwargs)
 
@@ -53,7 +58,7 @@ class Redis:
 
         return self.__redis_instance
 
-    def close(self):
+    def close(self) -> None:
         if self.__redis_instance:
             self.__redis_instance.close()
 

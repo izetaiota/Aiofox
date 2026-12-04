@@ -25,10 +25,15 @@ import time
 import uuid
 import weakref
 
+from typing import TYPE_CHECKING, Any
+
 from redis.asyncio import BlockingConnectionPool, Redis
 
 from aiofox.queue import BaseQueue
 from aiofox.utils.log import logger as _module_logger
+
+if TYPE_CHECKING:
+    from aiofox.spider import Spider
 
 INFLIGHT_PREFIX = ':inflight:'
 WORKERS_SUFFIX = ':workers'
@@ -90,7 +95,7 @@ def default_worker_id() -> str:
     return f'{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:8]}'
 
 
-def create_redis_client(redis_tcp) -> Redis:
+def create_redis_client(redis_tcp: str | dict[str, Any]) -> Redis:
     """Build an async Redis client for the connection described by *redis_tcp*.
 
     *redis_tcp* is a connection URL (``REDIS_URI``) or a dict of keyword
@@ -109,7 +114,7 @@ def create_redis_client(redis_tcp) -> Redis:
 
 
 class PriorityQueue(BaseQueue):
-    def __init__(self, server, spider, key=None, serializer="pickle", worker_id=None, worker_ttl=30.0):
+    def __init__(self, server: Any, spider: Spider, key: str | None = None, serializer: str = "pickle", worker_id: str | None = None, worker_ttl: float = 30.0) -> None:
         super().__init__(server, spider, key)
         self.serializer = self.__compat__[serializer]
         self.logger = _module_logger
@@ -121,18 +126,18 @@ class PriorityQueue(BaseQueue):
         # Request -> the encoded member kept in the in-flight set, until the
         # request is acknowledged. Weak keys: a request dropped without being
         # acknowledged must not be kept alive here.
-        self._payloads = weakref.WeakKeyDictionary()
+        self._payloads: weakref.WeakKeyDictionary[Any, bytes] = weakref.WeakKeyDictionary()
         self._pop_script = server.register_script(_POP_SCRIPT)
         self._recover_script = server.register_script(_RECOVER_SCRIPT)
 
-    def inflight_key_of(self, worker_id) -> str:
+    def inflight_key_of(self, worker_id: str) -> str:
         return f'{self.key}{INFLIGHT_PREFIX}{worker_id}'
 
     async def qsize(self) -> int:
         return await self.server.zcard(self.key)
 
     @staticmethod
-    def _score(request) -> float:
+    def _score(request: Any) -> float:
         """Sorted-set score of *request*: higher priority comes first."""
         priority = getattr(request, 'priority', None)
         if priority is None:
@@ -140,11 +145,11 @@ class PriorityQueue(BaseQueue):
             priority = request.get('priority', 0)
         return -float(priority or 0)
 
-    async def push(self, request):
+    async def push(self, request: Any) -> None:
         data = self._encode_request(request)
         await self.server.zadd(self.key, {data: self._score(request)})
 
-    async def mpush(self, requests: list):
+    async def mpush(self, requests: list) -> None:
         async with self.server.pipeline() as pipe:
             for request in requests:
                 data = self._encode_request(request)
@@ -175,7 +180,7 @@ class PriorityQueue(BaseQueue):
             _results.append(request)
         return _results
 
-    async def finish(self, request) -> None:
+    async def finish(self, request: Any) -> None:
         """Acknowledge *request*: it was taken by :meth:`pop` and its work is done."""
         item = self._payloads.pop(request, None)
         if item is not None:
@@ -227,7 +232,7 @@ class PriorityQueue(BaseQueue):
             args=[now, self.worker_ttl, timeout, f'{self.key}{INFLIGHT_PREFIX}'])
         return int(moved or 0)
 
-    async def clear(self):
+    async def clear(self) -> None:
         workers = [worker.decode() for worker in await self.server.zrange(self.workers_key, 0, -1)]
         async with self.server.pipeline() as pipe:
             pipe.delete(self.key)
@@ -240,7 +245,7 @@ class PriorityQueue(BaseQueue):
 class AsyncRedis:
     __redis_instance = None
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         self.args = args
         self.kwargs = kwargs or self.validator(kwargs)
 
@@ -258,12 +263,12 @@ class AsyncRedis:
             self.__redis_instance = create_redis_client(self.kwargs)
         return self.__redis_instance
 
-    async def close(self):
+    async def close(self) -> None:
         if self.__redis_instance:
             await self.__redis_instance.aclose()
 
 
-async def aio_priority_queue(key: str, redis_tcp, spider, **kwargs) -> PriorityQueue:
+async def aio_priority_queue(key: str, redis_tcp: str | dict[str, Any], spider: Spider, **kwargs: Any) -> PriorityQueue:
     """
     # unit test example
     async def run():

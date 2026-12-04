@@ -1,4 +1,8 @@
+from __future__ import annotations
+
+from collections.abc import Generator
 from contextlib import suppress
+from typing import Any, Callable
 
 import json
 import re
@@ -17,17 +21,17 @@ class TextResponse(Response):
 
     _DEFAULT_ENCODING = 'ascii'
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         self._encoding = kwargs.pop('encoding', None) or "utf-8"
-        self._cached_benc = None
-        self._cached_ubody = None
-        self._cached_selector = None
+        self._cached_benc: str | None = None
+        self._cached_ubody: str | None = None
+        self._cached_selector: Selector | None = None
         self.cookies = self._set_cookies(kwargs.pop("cookies", None))
         super().__init__(*args, **kwargs)
 
     @staticmethod
-    def _set_cookies(cookies_raw):
-        cookies = {}
+    def _set_cookies(cookies_raw: Any) -> dict[str, str]:
+        cookies: dict[str, str] = {}
         if cookies_raw is None:
             return cookies
         cookies_str = str(cookies_raw)
@@ -35,13 +39,13 @@ class TextResponse(Response):
             cookies[cookie[0]] = cookie[1]
         return cookies
 
-    def _set_url(self, url):
+    def _set_url(self, url: str) -> None:
         if isinstance(url, str):
             self._url = to_unicode(url, self.encoding)
         else:
             super()._set_url(url)
 
-    def _set_body(self, body):
+    def _set_body(self, body: Any) -> None:
         self._body = b''  # used by encoding detection
         if isinstance(body, str):
             if self._encoding is None:
@@ -51,24 +55,24 @@ class TextResponse(Response):
         else:
             super()._set_body(body)
 
-    def replace(self, *args, **kwargs):
+    def replace(self, *args: Any, **kwargs: Any) -> Response:
         kwargs.setdefault('encoding', self.encoding)
         return Response.replace(self, *args, **kwargs)
 
     @property
-    def encoding(self):
+    def encoding(self) -> str:
         return self._declared_encoding() or self._body_inferred_encoding()
 
-    def _declared_encoding(self):
+    def _declared_encoding(self) -> str | None:
         return self._encoding or self._headers_encoding() \
             or self._body_declared_encoding()
 
-    def body_as_unicode(self):
+    def body_as_unicode(self) -> str:
         """Return body as unicode"""
         return self.text
 
     @property
-    def text(self):
+    def text(self) -> str:
         """ Body as unicode """
         # access self.encoding before _cached_ubody to make sure
         # _body_inferred_encoding is called
@@ -79,7 +83,7 @@ class TextResponse(Response):
         return self._cached_ubody
 
     @property
-    async def json(self):
+    async def json(self) -> Any:
         """The body parsed as JSON.
 
         The library that downloaded the response parses it when it can (it may
@@ -93,11 +97,11 @@ class TextResponse(Response):
         return json.loads(self.text)
 
     @memoizemethod_noargs
-    def _headers_encoding(self):
+    def _headers_encoding(self) -> str | None:
         content_type = self.headers.get(b'Content-Type', b'')
         return http_content_type_encoding(to_unicode(content_type))
 
-    def _body_inferred_encoding(self):
+    def _body_inferred_encoding(self) -> str:
         if self._cached_benc is None:
             content_type = to_unicode(self.headers.get(b'Content-Type', b''))
             benc, ubody = html_to_unicode(content_type, self.body,
@@ -107,7 +111,7 @@ class TextResponse(Response):
             self._cached_ubody = ubody
         return self._cached_benc
 
-    def _auto_detect_fun(self, text):
+    def _auto_detect_fun(self, text: bytes) -> Any:
         for enc in (self._DEFAULT_ENCODING, 'utf-8', 'cp1252'):
             try:
                 text.decode(enc)
@@ -116,25 +120,25 @@ class TextResponse(Response):
             return resolve_encoding(enc)
 
     @memoizemethod_noargs
-    def _body_declared_encoding(self):
+    def _body_declared_encoding(self) -> str | None:
         return html_body_declared_encoding(self.body)
 
     @property
-    def selector(self):
+    def selector(self) -> Selector:
         if self._cached_selector is None:
             text = self.text
             self._cached_selector = Selector(text)
         return self._cached_selector
 
-    def xpath(self, query, **kwargs):
+    def xpath(self, query: str, **kwargs: Any) -> parsel.SelectorList[Any]:
         return self.selector.xpath(query, **kwargs)
 
-    def css(self, query):
+    def css(self, query: str) -> parsel.SelectorList[Any]:
         return self.selector.css(query)
 
-    def follow(self, url, callback=None, method='GET', headers=None, body=None,
-               cookies=None, meta=None, encoding=None, priority=0,
-               dont_filter=False, errback=None, cb_kwargs=None, flags=None, **kwargs):
+    def follow(self, url: Any, callback: Callable[..., Any] | None = None, method: str = 'GET', headers: Any = None, body: Any = None,
+               cookies: Any = None, meta: Any = None, encoding: str | None = None, priority: int = 0,  # type: ignore[override]
+               dont_filter: bool = False, errback: Callable[..., Any] | None = None, cb_kwargs: dict[str, Any] | None = None, flags: Any = None, *, formdata: Any = None, **kwargs: Any) -> Request:  # type: ignore[override]
         if isinstance(url, parsel.Selector):
             url = _url_from_selector(url)
         elif isinstance(url, parsel.SelectorList):
@@ -154,13 +158,14 @@ class TextResponse(Response):
             errback=errback,
             cb_kwargs=cb_kwargs,
             flags=flags,
+            formdata=formdata,
             **kwargs
         )
 
-    def follow_all(self, urls=None, callback=None, method='GET', headers=None, body=None,
-                   cookies=None, meta=None, encoding=None, priority=0,
-                   dont_filter=False, errback=None, cb_kwargs=None, flags=None,
-                   css=None, xpath=None):
+    def follow_all(self, urls: Any = None, callback: Callable[..., Any] | None = None, method: str = 'GET', headers: Any = None, body: Any = None,
+                   cookies: Any = None, meta: Any = None, encoding: str | None = None, priority: int = 0,
+                   dont_filter: bool = False, errback: Callable[..., Any] | None = None, cb_kwargs: dict[str, Any] | None = None, flags: Any = None,
+                   css: str | None = None, xpath: str | None = None) -> Generator[Request, None, None]:
         arguments = [x for x in (urls, css, xpath) if x is not None]
         if len(arguments) != 1:
             raise ValueError(
@@ -200,8 +205,7 @@ class _InvalidSelector(ValueError):
     """
 
 
-def _url_from_selector(sel):
-    # type: (parsel.Selector) -> str
+def _url_from_selector(sel: parsel.Selector) -> str:
     if isinstance(sel.root, str):
         # e.g. ::attr(href) result
         return strip_html5_whitespace(sel.root)

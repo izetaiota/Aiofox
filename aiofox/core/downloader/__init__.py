@@ -1,14 +1,23 @@
+from __future__ import annotations
+
 import asyncio
 import random
 import time
 
 from datetime import datetime
 from collections import deque
+from typing import TYPE_CHECKING, Any
 
 from aiofox import signals
 from aiofox import call_grace_instance
 from aiofox.inject import load_object
 from aiofox.utils.othtypes import urlparse_cached
+
+if TYPE_CHECKING:
+    from aiofox.crawler import Crawler
+    from aiofox.core.engine import ExecutionEngine
+    from aiofox.http import Request, TextResponse
+    from aiofox.spider import Spider
 
 
 class Slot:
@@ -20,43 +29,43 @@ class Slot:
     :class:`Downloader` may rescale at runtime.
     """
 
-    def __init__(self, concurrency, randomize_delay, delay=0, key=None):
+    def __init__(self, concurrency: int, randomize_delay: bool, delay: float = 0, key: str | None = None) -> None:
         self.key = key
         self.base_concurrency = concurrency
         self.concurrency = concurrency
         self.delay = delay
         self.randomize_delay = randomize_delay
 
-        self.active = set()
-        self.queue = deque()
-        self.transferring = set()
+        self.active: set[Request] = set()
+        self.queue: deque[Request] = deque()
+        self.transferring: set[Request] = set()
         self.lastseen = 0
         # monotonic time before which no further request may start on this slot
         self.next_start_time = 0.0
         self.delay_run = False
 
-    def free_transfer_slots(self):
+    def free_transfer_slots(self) -> int:
         return self.concurrency - len(self.transferring)
 
-    def download_delay(self):
+    def download_delay(self) -> float:
         if self.randomize_delay:
             return random.uniform(0.5 * self.delay, 1.5 * self.delay)
         return self.delay
 
-    def is_idle(self, now=None):
+    def is_idle(self, now: float | None = None) -> bool:
         """True when nothing is queued or in flight and the delay window is over."""
         now = time.monotonic() if now is None else now
         return not (self.active or self.queue or self.transferring) and self.next_start_time <= now
 
-    def close(self):
+    def close(self) -> None:
         self.delay_run = True
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         cls_name = self.__class__.__name__
         return "%s(key=%r, concurrency=%r, delay=%0.2f, randomize_delay=%r)" % (
             cls_name, self.key, self.concurrency, self.delay, self.randomize_delay)
 
-    def __str__(self):
+    def __str__(self) -> str:
         return (
                 "<downloader.Slot key=%r concurrency=%r delay=%0.2f randomize_delay=%r "
                 "len(active)=%d len(queue)=%d len(transferring)=%d lastseen=%s>" % (
@@ -74,11 +83,13 @@ class Downloader:
     # than this before looking for startable requests
     QUEUE_POLL_INTERVAL = 0.1
 
-    def __init__(self, crawler):
+    di: Any
+
+    def __init__(self, crawler: Crawler) -> None:
         self.settings = crawler.settings
         self.crawler = crawler
-        self.slots = {}
-        self.active = set()
+        self.slots: dict[str, Slot] = {}
+        self.active: set[Request] = set()
         self.call_helper = self.di.get("tools").call_helper
         # the handler follows DOWNLOAD_HANDLER as this crawler ended up with it
         # (custom_settings, -s, code), not the value the settings were loaded with
@@ -86,7 +97,7 @@ class Downloader:
         handler_cls = load_object(handler_path) if handler_path else 'downloader_handler'
         self.handlers = call_grace_instance(handler_cls, self.settings, crawler)
         # browser handler is created lazily, on the first meta["playwright"] request
-        self.browser_handler = None
+        self.browser_handler: Any = None
         self.initial_total_concurrency = self.settings.getint('CONCURRENT_REQUESTS')
         # mutable at runtime (see set_total_concurrency); never written back to the frozen Settings
         self.total_concurrency = self.initial_total_concurrency
@@ -97,22 +108,22 @@ class Downloader:
         self.delay = self.settings.getfloat('DOWNLOAD_DELAY')
         # browser pages in flight across every browser slot
         self.browser_max_pages = self.settings.getint('PLAYWRIGHT_MAX_PAGES', 4)
-        self.browser_active = set()
+        self.browser_active: set[Request] = set()
         self.middleware = call_grace_instance(self.di.get('downloader_middleware'), only_instance=True).from_crawler(crawler)
-        self.process_queue_task = None
-        self.engine = None
+        self.process_queue_task: asyncio.Task[None] | None = None
+        self.engine: Any = None
 
         crawler.signals.connect(self.close, signals.engine_stopped)
 
     @classmethod
-    def from_crawler(cls, crawler):
+    def from_crawler(cls, crawler: Crawler) -> Downloader:
         return cls(crawler)
 
-    async def open(self, spider, engine):
+    async def open(self, spider: Spider, engine: ExecutionEngine) -> None:
         self.engine = engine
         self.process_queue_task = asyncio.create_task(self._process_queue(spider))
 
-    async def fetch(self, request):
+    async def fetch(self, request: Request) -> None:
         slot = self._get_slot(request)
         self.active.add(request)
         slot.active.add(request)
@@ -120,20 +131,20 @@ class Downloader:
 
     # -- slots ---------------------------------------------------------------
 
-    def _slot_concurrency(self):
+    def _slot_concurrency(self) -> int:
         return self.ip_concurrency if self.ip_concurrency else self.domain_concurrency
 
     @staticmethod
-    def _is_browser_request(request):
+    def _is_browser_request(request: Request) -> bool:
         return bool(request.meta.get('playwright', False))
 
     @staticmethod
-    def _get_slot_key(request):
+    def _get_slot_key(request: Request) -> str:
         if Downloader.DOWNLOAD_SLOT in request.meta:
             return request.meta[Downloader.DOWNLOAD_SLOT]
         return urlparse_cached(request).hostname or ''
 
-    def _get_slot(self, request):
+    def _get_slot(self, request: Request) -> Slot:
         key = self._get_slot_key(request)
         if self._is_browser_request(request):
             # browser requests never share a slot with HTTP ones: a slow page
@@ -149,7 +160,7 @@ class Downloader:
             self.slots[key] = slot
         return slot
 
-    def set_total_concurrency(self, value):
+    def set_total_concurrency(self, value: int) -> None:
         """Set the global concurrency at runtime and rescale every slot.
 
         ``value`` is used directly for engine backpressure (``needs_backout``);
@@ -162,18 +173,18 @@ class Downloader:
         for slot in self.slots.values():
             self._apply_concurrency_scale(slot)
 
-    def _apply_concurrency_scale(self, slot):
+    def _apply_concurrency_scale(self, slot: Slot) -> None:
         slot.concurrency = max(1, int(round(slot.base_concurrency * self.concurrency_scale)))
 
-    def transferring_count(self):
+    def transferring_count(self) -> int:
         return sum(len(slot.transferring) for slot in self.slots.values())
 
-    def queue_count(self):
+    def queue_count(self) -> int:
         return sum(len(slot.queue) for slot in self.slots.values())
 
     # -- queue pump ----------------------------------------------------------
 
-    async def _process_queue(self, spider):
+    async def _process_queue(self, spider: Spider) -> None:
         while True:
             await asyncio.sleep(self.QUEUE_POLL_INTERVAL)
             now = time.monotonic()
@@ -183,7 +194,7 @@ class Downloader:
                 if slot.is_idle(now):
                     del self.slots[key]
 
-    def _process_slot(self, slot, spider, now):
+    def _process_slot(self, slot: Slot, spider: Spider, now: float) -> None:
         while slot.queue:
             if slot.free_transfer_slots() <= 0:
                 break
@@ -205,7 +216,7 @@ class Downloader:
 
     # -- downloading ---------------------------------------------------------
 
-    def _get_handler(self, request):
+    def _get_handler(self, request: Request) -> Any:
         if not self._is_browser_request(request):
             return self.handlers
         if self.browser_handler is None:
@@ -213,11 +224,11 @@ class Downloader:
             self.browser_handler = call_grace_instance(handler_cls, self.settings, self.crawler)
         return self.browser_handler
 
-    async def _download_request(self, request, spider):
+    async def _download_request(self, request: Request, spider: Spider) -> TextResponse:
         handler = self._get_handler(request)
         return await handler.download_request(request, spider)
 
-    async def _download(self, slot, request, spider):
+    async def _download(self, slot: Slot, request: Request, spider: Spider) -> None:
         queued_request = request
         try:
             response = None
@@ -256,7 +267,7 @@ class Downloader:
                 response.request = request
             await self.engine._handle_downloader_output(response, request, spider, queued_request)
 
-    async def close(self):
+    async def close(self) -> None:
         for slot in self.slots.values():
             slot.close()
         self.slots.clear()
@@ -270,5 +281,5 @@ class Downloader:
             except (asyncio.CancelledError, Exception, BaseException) as exc:
                 pass
 
-    def needs_backout(self):
+    def needs_backout(self) -> bool:
         return len(self.active) >= self.total_concurrency

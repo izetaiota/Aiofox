@@ -7,20 +7,17 @@ import tempfile
 import time
 from contextlib import suppress
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from aiofox.http import TextResponse
-from aiofox.utils.headers import get_all
+from aiofox.utils.headers import plain_headers
+
+if TYPE_CHECKING:
+    from aiofox.http.response import Response
+    from aiofox.settings import Settings
 
 # the flags the middleware adds to a response it serves: they are not part of the cached response
 _CACHE_FLAGS = ('cached', 'fresh')
-
-
-def _plain_headers(headers) -> dict:
-    """*headers* as a plain dict of bytes: independent of the library that produced it."""
-    return {
-        str(name).encode('utf-8'): ', '.join(get_all(headers, name)).encode('utf-8')
-        for name in headers.keys()
-    }
 
 
 class FileSystemCacheStorage:
@@ -30,13 +27,13 @@ class FileSystemCacheStorage:
     an interrupted write never leaves a half response behind.
     """
 
-    def __init__(self, settings):
+    def __init__(self, settings: Settings) -> None:
         self.basedir = Path(settings.get('HTTPCACHE_DIR') or 'httpcache')
 
-    def _path(self, spider, key) -> Path:
+    def _path(self, spider: Any, key: str) -> Path:
         return self.basedir / spider.name / key[:2] / key[2:]
 
-    def retrieve_response(self, spider, key):
+    def retrieve_response(self, spider: Any, key: str) -> TextResponse | None:
         """The cached response for *key*, or ``None`` when there is none.
 
         Whether it may still be used is not decided here: that is the policy's
@@ -58,14 +55,14 @@ class FileSystemCacheStorage:
         response.cached_at = entry['created']
         return response
 
-    def store_response(self, spider, key, response) -> None:
+    def store_response(self, spider: Any, key: str, response: Response) -> None:
         """Write *response* under *key*."""
         path = self._path(spider, key)
         path.parent.mkdir(parents=True, exist_ok=True)
         entry = {
             'status': response.status,
             'url': response.url,
-            'headers': _plain_headers(response.headers),
+            'headers': plain_headers(response.headers),
             'body': response.body,
             'flags': [flag for flag in response.flags if flag not in _CACHE_FLAGS],
             'created': time.time(),

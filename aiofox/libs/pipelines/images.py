@@ -5,16 +5,24 @@ that only keeps what is an image. With Pillow installed (extra ``images``) it
 also writes thumbnails (``IMAGES_THUMBS``) and filters images smaller than
 ``IMAGES_MIN_WIDTH`` / ``IMAGES_MIN_HEIGHT``.
 """
+from __future__ import annotations
+
 import io
 import os
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from aiofox.libs.pipelines.files import FileException, FilesPipeline
 from aiofox.utils.log import logger as _module_logger
 
+if TYPE_CHECKING:
+    from aiofox.crawler import Crawler
+    from aiofox.http import Request, Response
+
 try:
     from PIL import Image
 except ImportError:  # the extra is not installed: the magic numbers are all it can check
-    Image = None
+    Image = None  # type: ignore[assignment]
 
 # every recognized image format starts with one of these
 _IMAGE_MAGICS = (
@@ -28,7 +36,7 @@ _IMAGE_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp'}
 _THUMBNAIL_QUALITY = 90
 
 
-def _is_image(content) -> bool:
+def _is_image(content: bytes) -> bool:
     if content.startswith(_IMAGE_MAGICS):
         return True
     return len(content) >= 12 and content.startswith(b'RIFF') and content[8:12] == b'WEBP'
@@ -55,14 +63,14 @@ class ImagesPipeline(FilesPipeline):
     DEFAULT_URLS_FIELD = 'image_urls'
     DEFAULT_RESULT_FIELD = 'images'
 
-    def __init__(self, store, crawler=None, download_func=None):
+    def __init__(self, store: str | Path, crawler: Crawler | None = None, download_func: Any = None) -> None:
         super().__init__(store, crawler, download_func)
         self.logger = getattr(self, 'logger', None) or _module_logger
         self.thumbs = self.settings.getdict('IMAGES_THUMBS')
         self.min_width = self.settings.getint('IMAGES_MIN_WIDTH', 0)
         self.min_height = self.settings.getint('IMAGES_MIN_HEIGHT', 0)
 
-    def media_content(self, request, response, item=None):
+    def media_content(self, request: Request, response: Response, item: Any = None) -> bytes:
         content = response.body
         if not _is_image(content):
             raise ImageException('not an image')
@@ -78,17 +86,18 @@ class ImagesPipeline(FilesPipeline):
                 f'too small: {width}x{height}, at least {self.min_width}x{self.min_height} expected')
         return content
 
-    def file_path(self, request, response=None, item=None):
+    def file_path(self, request: Request, response: Response, item: Any = None) -> str:
         stem, extension = os.path.splitext(super().file_path(request, response=response, item=item))
         # an image whose type and URL both say nothing is stored as JPEG
         return f'{stem}{extension if extension in _IMAGE_EXTENSIONS else ".jpg"}'
 
-    def media_downloaded(self, result, request, response, item=None):
+    def media_downloaded(self, result: dict[str, Any], request: Request, response: Response,
+                         item: Any = None) -> dict[str, Any]:
         if self.thumbs and Image is not None:
             result['thumbnails'] = self.thumbnails(response.body, result['checksum'])
         return result
 
-    def thumbnails(self, content, checksum):
+    def thumbnails(self, content: bytes, checksum: str) -> dict[str, str]:
         """Write the thumbnail of the image for every ``IMAGES_THUMBS`` size: ``{name: path}``."""
         written = {}
         with Image.open(io.BytesIO(content)) as image:
@@ -102,7 +111,7 @@ class ImagesPipeline(FilesPipeline):
         return written
 
     @staticmethod
-    def _thumbnail(image, size):
+    def _thumbnail(image: Any, size: tuple[int, int]) -> Any:
         """The image shrunk into *size* (never enlarged), as RGB for the JPEG file."""
         source = image
         if image.mode == 'P' and 'transparency' in image.info:

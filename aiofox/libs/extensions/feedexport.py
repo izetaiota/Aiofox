@@ -10,14 +10,24 @@
 Supported URIs are local file paths and ``-`` (standard output). The CLI
 options ``-o`` / ``-O`` / ``-t`` write into the same setting.
 """
+from __future__ import annotations
+
 import os
 import sys
 from datetime import datetime
+
+from typing import TYPE_CHECKING, Any
 
 from aiofox import signals
 from aiofox.exceptions import NotConfigured, UsageError
 from aiofox.exporters import CsvItemExporter, JsonLinesItemExporter
 from aiofox.utils.log import logger as _module_logger
+
+if TYPE_CHECKING:
+    from typing import Self
+
+    from aiofox.crawler import Crawler
+    from aiofox.spider import Spider
 
 FEED_FORMAT_EXPORTERS = {
     'jsonlines': JsonLinesItemExporter,
@@ -40,16 +50,16 @@ FEED_EXTENSION_FORMATS = {
 }
 
 
-def feed_supports_uri(uri):
+def feed_supports_uri(uri: str) -> bool:
     return uri == '-' or not _split_scheme(uri)
 
 
-def feed_format_from_file_uri(uri):
+def feed_format_from_file_uri(uri: str) -> str | None:
     """Format inferred from a file extension, or ``None`` when unknown."""
     return FEED_EXTENSION_FORMATS.get(os.path.splitext(uri)[1].lower())
 
 
-def normalize_feed_format(feed_format):
+def normalize_feed_format(feed_format: str) -> str:
     """Map a format name (including aliases such as ``json``) to a canonical one."""
     feed_format = feed_format.lower()
     if feed_format not in FEED_FORMAT_ALIASES:
@@ -59,20 +69,20 @@ def normalize_feed_format(feed_format):
     return FEED_FORMAT_ALIASES[feed_format]
 
 
-def _split_scheme(uri):
+def _split_scheme(uri: str) -> str | None:
     return uri.split('://', 1)[0].lower() if '://' in uri else None
 
 
 class _Feed:
     __slots__ = ('uri', 'format', 'file', 'exporter', 'itemcount', 'path', 'remove_if_empty', 'stdout')
 
-    def __init__(self, uri, feed_format):
+    def __init__(self, uri: str, feed_format: str) -> None:
         self.uri = uri
         self.format = feed_format
-        self.file = None
-        self.exporter = None
+        self.file: Any = None
+        self.exporter: Any = None
         self.itemcount = 0
-        self.path = None
+        self.path: Any = None
         self.remove_if_empty = False
         self.stdout = False
 
@@ -84,14 +94,14 @@ class FeedExporter:
     never exported.
     """
 
-    def __init__(self, crawler):
+    def __init__(self, crawler: Crawler) -> None:
         self.settings = crawler.settings
         self.stats = crawler.stats
         self.logger = getattr(self, 'logger', None) or _module_logger
-        self.feeds = {}
+        self.feeds: dict[str, _Feed] = {}
 
     @classmethod
-    def from_crawler(cls, crawler):
+    def from_crawler(cls, crawler: Crawler) -> Self:
         if not crawler.settings.getbool('FEED_ENABLED'):
             raise NotConfigured
         o = cls(crawler)
@@ -102,7 +112,7 @@ class FeedExporter:
 
     # -- feeds ---------------------------------------------------------------
 
-    def _feed_format(self, uri, options):
+    def _feed_format(self, uri: str, options: dict[str, Any]) -> str:
         feed_format = options.get('format')
         if not feed_format:
             feed_format = feed_format_from_file_uri(uri)
@@ -113,18 +123,18 @@ class FeedExporter:
         return normalize_feed_format(feed_format)
 
     @staticmethod
-    def _apply_uri_params(uri, spider):
+    def _apply_uri_params(uri: str, spider: Spider) -> str:
         if '%(' in uri:
             uri = uri % {'name': spider.name, 'time': datetime.now().strftime('%Y-%m-%dT%H-%M-%S')}
         return uri
 
-    def _open_feed(self, uri, options, spider):
+    def _open_feed(self, uri: str, options: dict[str, Any], spider: Spider) -> _Feed:
         if uri in self.feeds:
             raise UsageError(f"Feed '{uri}' is configured more than once")
         feed_format = self._feed_format(uri, options)
         feed = _Feed(uri, feed_format)
         feed.stdout = uri == '-'
-        exporter_kwargs = {
+        exporter_kwargs: dict[str, Any] = {
             'encoding': options.get('encoding', 'utf-8'),
             'fields': options.get('fields'),
             'export_empty_fields': options.get('export_empty_fields', False),
@@ -151,7 +161,7 @@ class FeedExporter:
 
     # -- signal handlers -------------------------------------------------------
 
-    def open_spider(self, spider):
+    def open_spider(self, spider: Spider) -> None:
         for uri, options in self.settings.getdict('FEEDS').items():
             uri = self._apply_uri_params(uri, spider)
             if not feed_supports_uri(uri):
@@ -159,13 +169,13 @@ class FeedExporter:
                     f"Unsupported feed URI '{uri}': only local files and '-' (stdout) are supported")
             self._open_feed(uri, options if isinstance(options, dict) else {}, spider)
 
-    def item_scraped(self, item, spider):
+    def item_scraped(self, item: Any, spider: Spider) -> None:
         for feed in self.feeds.values():
             feed.exporter.export_item(item)
             feed.itemcount += 1
             self.stats.inc_value(f'feedexport/success_count/{feed.uri}', spider=spider)
 
-    def close_spider(self, spider, reason):
+    def close_spider(self, spider: Spider, reason: str) -> None:
         for uri, feed in self.feeds.items():
             feed.exporter.finish_exporting()
             if not feed.stdout:

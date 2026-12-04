@@ -3,11 +3,17 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+from typing import TYPE_CHECKING, Any, Self
 
 from aiofox.dupefilters import request_fingerprint
 from aiofox.exceptions import NotConfigured
 from aiofox.inject import load_object
 from aiofox.utils.log import logger as _module_logger
+
+if TYPE_CHECKING:
+    from aiofox.crawler import Crawler
+    from aiofox.http import Request, Response
+    from aiofox.settings import Settings
 
 
 class HttpCacheMiddleware:
@@ -24,7 +30,7 @@ class HttpCacheMiddleware:
     is decided by the policy and where by the storage (see ``aiofox.libs.httpcache``).
     """
 
-    def __init__(self, settings, stats=None):
+    def __init__(self, settings: Settings, stats: Any = None) -> None:
         if not settings.getbool('HTTPCACHE_ENABLED'):
             raise NotConfigured
         self.settings = settings
@@ -34,19 +40,19 @@ class HttpCacheMiddleware:
         self.logger = getattr(self, 'logger', None) or _module_logger
 
     @classmethod
-    def from_crawler(cls, crawler):
+    def from_crawler(cls, crawler: Crawler) -> Self:
         return cls(crawler.settings, getattr(crawler, 'stats', None))
 
-    async def process_request(self, request, spider):
+    async def process_request(self, request: Request, spider: Any) -> Response | None:
         if not self.policy.should_cache_request(request):
-            return
+            return None
         key = self._cache_key(request)
         cached = await asyncio.to_thread(self.storage.retrieve_response, spider, key)
         self._count('httpcache/retrieve')
         if cached is None:
             self._count('httpcache/miss')
             self.logger.debug("Cache miss for {request}", **{'request': request}, extra={'spider': spider})
-            return
+            return None
         cached.flags.append('cached')
         if self.policy.should_use_cached_response(cached, request) \
                 and self.policy.is_cached_response_fresh(cached, request):
@@ -57,8 +63,9 @@ class HttpCacheMiddleware:
         # too old to be used as it is: the page is downloaded and stored again
         self._count('httpcache/stale')
         self.logger.debug("Cache is stale for {request}", **{'request': request}, extra={'spider': spider})
+        return None
 
-    async def process_response(self, request, response, spider):
+    async def process_response(self, request: Request, response: Response, spider: Any) -> Response:
         if 'cached' in response.flags:
             return response
         if not self.policy.should_cache_request(request) \
@@ -70,7 +77,7 @@ class HttpCacheMiddleware:
         return response
 
     @staticmethod
-    def _cache_key(request) -> str:
+    def _cache_key(request: Request) -> str:
         key = request.meta.get('cache_key')
         if callable(key):
             key = key(request)
@@ -79,6 +86,6 @@ class HttpCacheMiddleware:
             key = f'{mode}:{request_fingerprint(request)}'
         return hashlib.sha1(str(key).encode('utf-8')).hexdigest()
 
-    def _count(self, key):
+    def _count(self, key: str) -> None:
         if self.stats:
             self.stats.inc_value(key)

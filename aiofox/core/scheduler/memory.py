@@ -1,10 +1,19 @@
+from __future__ import annotations
+
 import asyncio
 import threading
 import time
 
+from typing import TYPE_CHECKING, Any
+
 from aiofox.core.scheduler import Scheduler
 from aiofox.libs.job import JobDir
 from aiofox.queue.memory import memory_queue
+
+if TYPE_CHECKING:
+    from aiofox.crawler import Crawler
+    from aiofox.http import Request
+    from aiofox.spider import Spider
 
 
 class MemoryScheduler(Scheduler):
@@ -15,9 +24,10 @@ class MemoryScheduler(Scheduler):
     stopped instead of starting over.
     """
 
-    def __init__(self, _queue_df, spider, stats, dupefilter=None, jobdir=None, save_interval=30.0):
+    def __init__(self, _queue_df: Any, spider: Spider, stats: Any, dupefilter: Any | None = None,
+                 jobdir: str | None = None, save_interval: float = 30.0) -> None:
         super().__init__(_queue_df, spider, stats, dupefilter)
-        self.job = JobDir(jobdir) if jobdir else None
+        self.job: Any = JobDir(jobdir) if jobdir else None
         self.save_interval = float(save_interval)
         self._last_save = float('-inf')
         # set once the crawl ran to completion: nothing is written after that
@@ -26,13 +36,13 @@ class MemoryScheduler(Scheduler):
         self._write_lock = threading.Lock()
 
     @classmethod
-    def from_crawler(cls, crawler):
+    def from_crawler(cls, crawler: Crawler) -> MemoryScheduler:
         return cls(_queue_df=memory_queue(crawler.spider), stats=crawler.stats, spider=crawler.spider,
                    dupefilter=cls.dupefilter_from_crawler(crawler),
                    jobdir=crawler.settings.get('JOBDIR'),
                    save_interval=crawler.settings.getfloat('JOBDIR_SAVE_INTERVAL', 30))
 
-    async def restore(self):
+    async def restore(self) -> bool:
         if self.job is None:
             return False
         state = await asyncio.to_thread(self.job.load)
@@ -51,7 +61,7 @@ class MemoryScheduler(Scheduler):
             extra={'spider': self.spider})
         return True
 
-    def _is_decodable(self, item) -> bool:
+    def _is_decodable(self, item: bytes) -> bool:
         try:
             self.queue._decode_request(item)
         except Exception:
@@ -61,7 +71,7 @@ class MemoryScheduler(Scheduler):
             return False
         return True
 
-    def _encode(self, request):
+    def _encode(self, request: Request) -> bytes | None:
         """Encode *request* for the state file, or ``None`` when it cannot be."""
         try:
             return self.queue._encode_request(request)
@@ -73,14 +83,14 @@ class MemoryScheduler(Scheduler):
                 extra={'spider': self.spider})
             return None
 
-    def _write_state(self, state):
+    def _write_state(self, state: dict[str, Any]) -> None:
         """Write *state* to the job directory. Runs in a worker thread."""
         with self._write_lock:
             # a snapshot started before the crawl finished must not bring the state back
             if not self._finished:
                 self.job.save(state)
 
-    async def persist(self, slot, reason=None, force=False):
+    async def persist(self, slot: Any, reason: str | None = None, force: bool = False) -> None:
         if self.job is None or self._finished:
             return
         if reason == 'finished':

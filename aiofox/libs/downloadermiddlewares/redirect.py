@@ -8,6 +8,7 @@ goes through the whole downloader again.
 from __future__ import annotations
 
 from urllib.parse import urljoin, urlparse
+from typing import TYPE_CHECKING, Any, Self
 
 from w3lib.url import safe_url_string
 
@@ -15,6 +16,10 @@ from aiofox.exceptions import NotConfigured
 from aiofox.libs.downloadermiddlewares._utils import headers_of
 from aiofox.utils.headers import delete_header, get_header
 from aiofox.utils.log import logger as _module_logger
+
+if TYPE_CHECKING:
+    from aiofox.crawler import Crawler
+    from aiofox.http import Request, Response
 
 REDIRECT_STATUSES = (301, 302, 303, 307, 308)
 # statuses after which a request that is not a GET becomes one (RFC 9110, 15.4)
@@ -35,14 +40,14 @@ class RedirectMiddleware:
     follows their redirects itself.
     """
 
-    def __init__(self, max_times=20, statuses=REDIRECT_STATUSES, stats=None):
+    def __init__(self, max_times: int = 20, statuses: Any = REDIRECT_STATUSES, stats: Any = None) -> None:
         self.max_times = int(max_times)
         self.statuses = {int(status) for status in statuses}
         self.stats = stats
         self.logger = getattr(self, 'logger', None) or _module_logger
 
     @classmethod
-    def from_crawler(cls, crawler):
+    def from_crawler(cls, crawler: Crawler) -> Self:
         if not crawler.settings.getbool('REDIRECT_ENABLED'):
             raise NotConfigured
         return cls(
@@ -51,13 +56,13 @@ class RedirectMiddleware:
             stats=getattr(crawler, 'stats', None),
         )
 
-    async def process_request(self, request, spider):
+    async def process_request(self, request: Request, spider: Any) -> None:
         if request.meta.get('dont_redirect', False) or request.meta.get('playwright', False):
             return
         # let the engine see the redirect response instead of the library silently following it
         request.meta['allow_redirects'] = False
 
-    async def process_response(self, request, response, spider):
+    async def process_response(self, request: Request, response: Response, spider: Any) -> Response | Request:
         if request.meta.get('dont_redirect', False):
             return response
         if response.status not in self.statuses:
@@ -83,7 +88,7 @@ class RedirectMiddleware:
                           extra={'spider': spider})
         return redirected
 
-    def _redirected_request(self, request, response, location, spider):
+    def _redirected_request(self, request: Request, response: Response, location: str, spider: Any) -> Request | None:
         """The request that follows the redirect, or ``None`` when it must not be followed."""
         url = safe_url_string(urljoin(request.url, location.strip()))
         if urlparse(url).scheme not in ('http', 'https'):
@@ -102,7 +107,7 @@ class RedirectMiddleware:
             # a copy: the headers removed below belong to this request only
             headers=headers_of(request).copy(),
         )
-        dropped = _BODY_HEADERS if becomes_get else ()
+        dropped: tuple[str, ...] = _BODY_HEADERS if becomes_get else ()
         if urlparse(request.url).hostname != urlparse(url).hostname:
             dropped += _CREDENTIAL_HEADERS
         for name in dropped:
@@ -113,6 +118,6 @@ class RedirectMiddleware:
         redirected.flags.extend(['redirected', f'redirected_{response.status}'])
         return redirected
 
-    def _count(self, key):
+    def _count(self, key: str) -> None:
         if self.stats:
             self.stats.inc_value(key)

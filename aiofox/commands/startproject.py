@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import re
 import os
 import string
@@ -5,11 +7,15 @@ from importlib.util import find_spec
 from os.path import join, exists, abspath
 from shutil import ignore_patterns, move, copy2, copystat
 from stat import S_IWUSR as OWNER_WRITE_PERMISSION
+from typing import TYPE_CHECKING
 
 import aiofox
 from aiofox.commands import AiofoxCommand
 from aiofox.utils.template import render_templatefile, string_camelcase
 from aiofox.exceptions import UsageError
+
+if TYPE_CHECKING:
+    import argparse
 
 
 TEMPLATES_TO_RENDER = (
@@ -23,7 +29,7 @@ TEMPLATES_TO_RENDER = (
 IGNORE = ignore_patterns('*.pyc', '__pycache__', '.svn')
 
 
-def _make_writable(path):
+def _make_writable(path: str) -> None:
     current_permissions = os.stat(path).st_mode
     os.chmod(path, current_permissions | OWNER_WRITE_PERMISSION)
 
@@ -35,14 +41,14 @@ class Command(AiofoxCommand):
                         'SPIDER_LOADER_WARN_ONLY': True}
     requires_process = False
 
-    def syntax(self):
+    def syntax(self) -> str:
         return "<project_name> [project_dir]"
 
-    def short_desc(self):
+    def short_desc(self) -> str:
         return "Create new project"
 
-    def _is_valid_name(self, project_name):
-        def _module_exists(module_name):
+    def _is_valid_name(self, project_name: str) -> bool:
+        def _module_exists(module_name: str) -> bool:
             spec = find_spec(module_name)
             return spec is not None and spec.loader is not None
 
@@ -55,7 +61,7 @@ class Command(AiofoxCommand):
             return True
         return False
 
-    def _copytree(self, src, dst):
+    def _copytree(self, src: str, dst: str) -> None:
         """
         Since the original function always creates the directory, to resolve
         the issue a new function had to be created. It's a simple copy and
@@ -86,7 +92,7 @@ class Command(AiofoxCommand):
         copystat(src, dst)
         _make_writable(dst)
 
-    def run(self, args, opts):
+    def run(self, args: list[str], opts: argparse.Namespace) -> None:
         if len(args) not in (1, 2):
             raise UsageError()
 
@@ -119,7 +125,7 @@ class Command(AiofoxCommand):
         print("    aiofox genspider/onespider example")
 
     @property
-    def templates_dir(self):
+    def templates_dir(self) -> str:
         return join(
             self.settings['TEMPLATES_DIR'] or join(aiofox.__path__[0], 'templates'),
             'project'

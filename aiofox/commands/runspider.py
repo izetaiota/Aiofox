@@ -1,14 +1,23 @@
+from __future__ import annotations
+
 import sys
 import os
 import inspect
 
 from importlib import import_module
+from typing import TYPE_CHECKING
 
 from aiofox.exceptions import UsageError
 from aiofox.commands import BaseRunSpiderCommand
 
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from types import ModuleType
+    import argparse
+    from aiofox.spider import Spider
 
-def iter_spider_classes(module):
+
+def iter_spider_classes(module: ModuleType) -> Iterator[type[Spider]]:
     from aiofox.spider import Spider
 
     for obj in vars(module).values():
@@ -21,7 +30,7 @@ def iter_spider_classes(module):
             yield obj
 
 
-def _import_file(filepath):
+def _import_file(filepath: str) -> ModuleType:
     abspath = os.path.abspath(filepath)
     dirname, file = os.path.split(abspath)
     fname, fext = os.path.splitext(file)
@@ -42,16 +51,16 @@ class Command(BaseRunSpiderCommand):
     requires_project = False
     default_settings = {'SPIDER_LOADER_WARN_ONLY': True}
 
-    def syntax(self):
+    def syntax(self) -> str:
         return "[options] <spider_file>"
 
-    def short_desc(self):
+    def short_desc(self) -> str:
         return "Run a self-contained spider (without creating a project)"
 
-    def long_desc(self):
+    def long_desc(self) -> str:
         return "Run the spider defined in the given file"
 
-    def run(self, args, opts):
+    def run(self, args: list[str], opts: argparse.Namespace) -> None:
         if len(args) != 1:
             raise UsageError()
         filename = args[0]

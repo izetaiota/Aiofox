@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import inspect
 import random
+from typing import Any
 
 from anti_header import Headers
 
@@ -11,7 +12,7 @@ from aiofox.utils.othtypes import urlparse_cached
 DOWNLOAD_SLOT = 'download_slot'  # the meta key Downloader keys its slots on
 
 
-def headers_of(request):
+def headers_of(request: Any) -> Headers:
     """The headers of *request* as an ``anti_header.Headers``.
 
     A Request built without headers keeps a plain dict there. The HTTP handlers
@@ -24,7 +25,7 @@ def headers_of(request):
     return headers
 
 
-def slot_key(request) -> str:
+def slot_key(request: Any) -> str:
     """The download slot a request belongs to.
 
     Middlewares that rotate a header keep one value per slot, so a site keeps
@@ -33,7 +34,7 @@ def slot_key(request) -> str:
     return request.meta.get(DOWNLOAD_SLOT) or urlparse_cached(request).hostname or ''
 
 
-async def resolve_value(spec, request, spider, cache):
+async def resolve_value(spec: Any, request: Any, spider: Any, cache: dict[str, Any]) -> Any:
     """The value a rotating header setting gives to *request*.
 
     ``spec`` is a plain value, a ``callable(request, spider)`` (which may be a

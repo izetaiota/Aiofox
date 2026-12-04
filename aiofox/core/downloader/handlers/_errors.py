@@ -8,7 +8,12 @@ from __future__ import annotations
 
 import asyncio
 
+from typing import TYPE_CHECKING, Any, NoReturn
+
 from aiofox import exceptions as aiofox_exceptions
+
+if TYPE_CHECKING:
+    from aiofox.http import Request
 
 # by name: the HTTP libraries are optional dependencies, their classes are not imported here
 _TIMEOUT_NAMES = frozenset({
@@ -25,7 +30,7 @@ _CONNECTION_NAMES = frozenset({
 })
 
 
-def translate_exception(exc) -> Exception:
+def translate_exception(exc: BaseException) -> Exception:
     """Return the Aiofox download error matching *exc*.
 
     Timeouts give :class:`~aiofox.exceptions.TimeoutError`, network failures
@@ -45,7 +50,7 @@ def translate_exception(exc) -> Exception:
     return aiofox_exceptions.DownloadError(f"Unexpected error: {exc}")
 
 
-def raise_download_error(exc, request, logger) -> None:
+def raise_download_error(exc: BaseException, request: Request, logger: Any) -> NoReturn:
     """Log *exc* and raise it as an Aiofox download error (see ``translate_exception``).
 
     Timeouts and network failures are worth a warning, the rest an error.

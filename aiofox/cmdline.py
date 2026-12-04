@@ -1,9 +1,12 @@
+from __future__ import annotations
+
 import sys
 import os
 import argparse
 import cProfile
 import inspect
 from importlib.metadata import entry_points
+from typing import TYPE_CHECKING, Any, cast
 
 import aiofox
 from aiofox.inject import walk_modules
@@ -13,8 +16,13 @@ from aiofox.utils.tools import get_project_settings
 from aiofox.utils.common import inside_project
 from aiofox import call_grace_instance
 
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
+    from typing import NoReturn
+    from aiofox.settings import Settings
 
-def _iter_command_classes(module_name):
+
+def _iter_command_classes(module_name: str) -> Iterator[type[AiofoxCommand]]:
     # TODO: add `name` attribute to commands and and merge this function with
     for module in walk_modules(module_name):
         for obj in vars(module).values():
@@ -27,7 +35,7 @@ def _iter_command_classes(module_name):
                 yield obj
 
 
-def _get_commands_from_module(module, inproject):
+def _get_commands_from_module(module: str, inproject: bool) -> dict[str, AiofoxCommand]:
     d = {}
     for cmd in _iter_command_classes(module):
         if inproject or not cmd.requires_project:
@@ -36,18 +44,18 @@ def _get_commands_from_module(module, inproject):
     return d
 
 
-def _get_commands_from_entry_points(inproject, group='aiofox.commands'):
-    cmds = {}
+def _get_commands_from_entry_points(inproject: bool, group: str = 'aiofox.commands') -> dict[str, AiofoxCommand]:
+    cmds: dict[str, AiofoxCommand] = {}
     for entry_point in entry_points(group=group):
         obj = entry_point.load()
         if inspect.isclass(obj):
-            cmds[entry_point.name] = obj()
+            cmds[entry_point.name] = cast(AiofoxCommand, obj())
         else:
             raise Exception(f"Invalid entry point {entry_point.name}")
     return cmds
 
 
-def _get_commands_dict(settings, inproject):
+def _get_commands_dict(settings: Settings, inproject: bool) -> dict[str, AiofoxCommand]:
     cmds = _get_commands_from_module('aiofox.commands', inproject)
     cmds.update(_get_commands_from_entry_points(inproject))
     cmds_module = settings['COMMANDS_MODULE']
@@ -56,16 +64,17 @@ def _get_commands_dict(settings, inproject):
     return cmds
 
 
-def _pop_command_name(argv):
+def _pop_command_name(argv: list[str]) -> str | None:
     i = 0
     for arg in argv[1:]:
         if not arg.startswith('-'):
             del argv[i]
             return arg
         i += 1
+    return None
 
 
-def _print_header(settings, inproject):
+def _print_header(settings: Settings, inproject: bool) -> None:
     version = aiofox.__version__
     if inproject:
         print(f"aiofox {version} - project: {settings['BOT_NAME']}\n")
@@ -73,7 +82,7 @@ def _print_header(settings, inproject):
         print(f"aiofox {version} - no active project\n")
 
 
-def _print_commands(settings, inproject):
+def _print_commands(settings: Settings, inproject: bool) -> None:
     _print_header(settings, inproject)
     print("Usage:")
     print("  aiofox <command> [options] [args]\n")
@@ -88,13 +97,13 @@ def _print_commands(settings, inproject):
     print('Use "aiofox <command> -h" to see more info about a command')
 
 
-def _print_unknown_command(settings, cmdname, inproject):
+def _print_unknown_command(settings: Settings, cmdname: str, inproject: bool) -> None:
     _print_header(settings, inproject)
     print(f"Unknown command: {cmdname}\n")
     print('Use "aiofox" to see available commands')
 
 
-def _run_print_help(parser, func, *a, **kw):
+def _run_print_help(parser: argparse.ArgumentParser, func: Callable[..., Any], *a: Any, **kw: Any) -> None:
     try:
         func(*a, **kw)
     except UsageError as e:
@@ -105,7 +114,7 @@ def _run_print_help(parser, func, *a, **kw):
         sys.exit(2)
 
 
-def execute(argv=None, settings=None):
+def execute(argv: list[str] | None = None, settings: Settings | None = None) -> NoReturn:
     if argv is None:
         argv = sys.argv
 
@@ -147,14 +156,14 @@ def execute(argv=None, settings=None):
     sys.exit(cmd.exitcode)
 
 
-def _run_command(cmd, args, opts):
+def _run_command(cmd: AiofoxCommand, args: list[str], opts: argparse.Namespace) -> None:
     if opts.profile:
         _run_command_profiled(cmd, args, opts)
     else:
         cmd.run(args, opts)
 
 
-def _run_command_profiled(cmd, args, opts):
+def _run_command_profiled(cmd: AiofoxCommand, args: list[str], opts: argparse.Namespace) -> None:
     if opts.profile:
         sys.stderr.write(f"aiofox: writing cProfile stats to {opts.profile!r}\n")
     loc = locals()

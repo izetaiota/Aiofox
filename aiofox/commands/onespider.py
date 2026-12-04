@@ -1,13 +1,20 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 from aiofox.commands import AiofoxCommand
 from aiofox.commands.genspider import Command
+
+if TYPE_CHECKING:
+    import argparse
 
 
 class OCommand(Command):
 
-    def short_desc(self):
+    def short_desc(self) -> str:
         return "Generate new spider in xxx.py using pre-defined templates"
 
-    def add_options(self, parser):
+    def add_options(self, parser: argparse.ArgumentParser) -> None:
         AiofoxCommand.add_options(self, parser)
         parser.add_argument("-l", "--list", dest="list", action="store_true",
                             help="List available templates")

@@ -8,12 +8,19 @@ dedicated context that keeps its cookies and storage for the whole crawl.
 Playwright is imported lazily, so this module is safe to import (and the rest
 of Aiofox keeps working) when the optional dependency is not installed.
 """
+from __future__ import annotations
+
 import asyncio
 import inspect
 import time
 from collections import deque
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any
 
 from aiofox.exceptions import NotConfigured
+
+if TYPE_CHECKING:
+    from aiofox.settings import Settings
 
 INSTALL_HINT = (
     "Playwright is not installed. Install it with 'pip install aiofox[playwright]' "
@@ -25,7 +32,7 @@ BROWSER_HINT = (
 )
 
 
-def _launch_hint(exc):
+def _launch_hint(exc: BaseException) -> str | None:
     """The user-facing hint for a launch failure, or ``None`` if it is something else."""
     message = str(exc)
     if "Executable doesn't exist" in message or "executable doesn't exist" in message:
@@ -33,7 +40,7 @@ def _launch_hint(exc):
     return None
 
 
-async def _close_quietly(obj):
+async def _close_quietly(obj: Any) -> None:
     """Close *obj* ignoring the errors raised by an already dead browser."""
     if obj is None:
         return
@@ -51,7 +58,7 @@ async def _close_quietly(obj):
 class _ContextRecord:
     __slots__ = ('context', 'uses', 'last_used', 'in_use', 'one_off')
 
-    def __init__(self, context, one_off=False):
+    def __init__(self, context: Any, one_off: bool = False) -> None:
         self.context = context
         self.uses = 0
         self.last_used = time.monotonic()
@@ -59,7 +66,7 @@ class _ContextRecord:
         self.one_off = one_off
 
 
-def _context_kwargs(settings):
+def _context_kwargs(settings: Settings) -> dict[str, Any]:
     """The ``Browser.new_context()`` arguments assembled from the settings.
 
     ``PLAYWRIGHT_USER_AGENT``, ``PLAYWRIGHT_VIEWPORT``, ``PLAYWRIGHT_LOCALE``
@@ -90,9 +97,10 @@ class BrowserPool:
     the browser fingerprint (user agent, viewport, locale, time zone...).
     """
 
-    def __init__(self, *, browser_type='chromium', headless=True, launch_args=(),
-                 max_contexts=8, context_max_uses=50, context_idle_timeout=60.0,
-                 context_kwargs=None, logger=None):
+    def __init__(self, *, browser_type: str = 'chromium', headless: bool = True,
+                 launch_args: Sequence[str] = (), max_contexts: int = 8,
+                 context_max_uses: int = 50, context_idle_timeout: float = 60.0,
+                 context_kwargs: dict[str, Any] | None = None, logger: Any = None) -> None:
         self.browser_type = browser_type
         self.headless = headless
         self.launch_args = list(launch_args or [])
@@ -102,19 +110,19 @@ class BrowserPool:
         self.context_kwargs = dict(context_kwargs or {})
         self.logger = logger
 
-        self._playwright = None
-        self._browser = None
+        self._playwright: Any = None
+        self._browser: Any = None
         self._launch_lock = asyncio.Lock()
         self._cond = asyncio.Condition()
-        self._free = deque()     # idle pooled contexts, most recently used last
-        self._records = {}       # BrowserContext -> _ContextRecord, anonymous contexts
-        self._sessions = {}      # session_id -> BrowserContext
-        self._session_options = {}   # session_id -> the context arguments a session was created with
-        self._reaper = None
+        self._free: deque[_ContextRecord] = deque()     # idle pooled contexts, most recently used last
+        self._records: dict[Any, _ContextRecord] = {}       # BrowserContext -> _ContextRecord, anonymous contexts
+        self._sessions: dict[str, Any] = {}      # session_id -> BrowserContext
+        self._session_options: dict[str, dict[str, Any]] = {}   # session_id -> the context arguments a session was created with
+        self._reaper: asyncio.Task[None] | None = None
         self._closed = False
 
     @classmethod
-    def from_settings(cls, settings, logger=None):
+    def from_settings(cls, settings: Settings, logger: Any = None) -> BrowserPool:
         return cls(
             browser_type=settings.get('PLAYWRIGHT_BROWSER_TYPE'),
             headless=settings.getbool('PLAYWRIGHT_HEADLESS'),
@@ -129,15 +137,15 @@ class BrowserPool:
     # -- browser lifecycle ---------------------------------------------------
 
     @property
-    def connected(self):
+    def connected(self) -> bool:
         return self._browser is not None and self._is_connected(self._browser)
 
     @staticmethod
-    def _is_connected(browser):
+    def _is_connected(browser: Any) -> bool:
         is_connected = getattr(browser, 'is_connected', None)
         return bool(is_connected()) if callable(is_connected) else True
 
-    async def start(self):
+    async def start(self) -> Any:
         """Return the running browser, launching it (again) if necessary."""
         if self._closed:
             raise RuntimeError('BrowserPool is closed')
@@ -172,7 +180,7 @@ class BrowserPool:
                 self._reaper = asyncio.create_task(self._reap_loop())
             return browser
 
-    def _forget_browser(self):
+    def _forget_browser(self) -> None:
         """Called when the browser disconnected: every context is gone with it."""
         self._browser = None
         self._records.clear()
@@ -187,22 +195,22 @@ class BrowserPool:
             return
         loop.create_task(self._wakeup())
 
-    async def _wakeup(self):
+    async def _wakeup(self) -> None:
         async with self._cond:
             self._cond.notify_all()
 
-    async def restart(self):
+    async def restart(self) -> None:
         """Tear the browser down; the next :meth:`acquire` launches a fresh one."""
         async with self._launch_lock:
             await self._teardown()
 
-    async def close(self):
+    async def close(self) -> None:
         self._closed = True
         async with self._launch_lock:
             await self._teardown()
             await self._stop_driver()
 
-    async def _teardown(self):
+    async def _teardown(self) -> None:
         if self._reaper is not None:
             self._reaper.cancel()
             self._reaper = None
@@ -219,7 +227,7 @@ class BrowserPool:
         if browser is not None and self._is_connected(browser):
             await _close_quietly(browser)
 
-    async def _stop_driver(self):
+    async def _stop_driver(self) -> None:
         playwright, self._playwright = self._playwright, None
         if playwright is not None:
             # stop() shuts the driver process down; failing to call it leaks that process
@@ -230,7 +238,8 @@ class BrowserPool:
 
     # -- contexts -------------------------------------------------------------
 
-    async def acquire(self, session_id=None, context_kwargs=None, one_off=False):
+    async def acquire(self, session_id: str | None = None, context_kwargs: dict[str, Any] | None = None,
+                      one_off: bool = False) -> Any:
         """Return a context for the next page.
 
         With a ``session_id`` the context is dedicated to that session and
@@ -276,11 +285,11 @@ class BrowserPool:
                     return context
                 await self._cond.wait()
 
-    def context_options(self, session_id):
+    def context_options(self, session_id: str) -> dict[str, Any] | None:
         """The ``context_kwargs`` a session context was created with, or ``None``."""
         return self._session_options.get(session_id)
 
-    async def release(self, context, session_id=None):
+    async def release(self, context: Any, session_id: str | None = None) -> None:
         """Give *context* back after a page was served successfully."""
         if session_id is not None:
             return
@@ -302,7 +311,7 @@ class BrowserPool:
         if worn_out:
             await _close_quietly(context)
 
-    async def discard(self, context, session_id=None):
+    async def discard(self, context: Any, session_id: str | None = None) -> None:
         """Close *context* and stop handing it out (used after a page failure)."""
         async with self._cond:
             record = self._records.pop(context, None)
@@ -313,7 +322,7 @@ class BrowserPool:
             self._cond.notify()
         await _close_quietly(context)
 
-    async def reap_idle(self):
+    async def reap_idle(self) -> int:
         """Recycle pooled contexts that stayed unused for ``context_idle_timeout``."""
         now = time.monotonic()
         async with self._cond:
@@ -326,17 +335,17 @@ class BrowserPool:
             await _close_quietly(record.context)
         return len(stale)
 
-    async def _reap_loop(self):
+    async def _reap_loop(self) -> None:
         interval = max(1.0, min(self.context_idle_timeout / 2.0, 15.0))
         while True:
             await asyncio.sleep(interval)
             await self.reap_idle()
 
-    async def _new_context(self, context_kwargs=None):
+    async def _new_context(self, context_kwargs: dict[str, Any] | None = None) -> Any:
         browser = await self.start()
         return await browser.new_context(**{**self.context_kwargs, **(context_kwargs or {})})
 
-    def stats(self):
+    def stats(self) -> dict[str, bool | int]:
         """Snapshot of the pool state, for logging and tests."""
         return {
             'connected': self.connected,

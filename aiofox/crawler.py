@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import pprint
 import asyncio
 import anyio
@@ -16,8 +18,11 @@ from aiofox.spider import Spider
 
 
 class Crawler:
+    # injected on the class by the aiofox.inject.object_ref metaclass
+    logger: Any
+    di: Any
 
-    def __init__(self, spidercls: Type[Spider], settings: Union[Settings, dict, None] = None, * args, ** kwargs):
+    def __init__(self, spidercls: Type[Spider], settings: Union[Settings, dict, None] = None, * args: Any, ** kwargs: Any) -> None:
 
         if isinstance(settings, dict) or settings is None:
             settings = Settings(settings)
@@ -34,11 +39,11 @@ class Crawler:
         self.settings.freeze()
         self.crawling = False
         self.spider = self._create_spider(*args, **kwargs)
-        self.engine = None
+        self.engine: Any = None
         self.stats = call_grace_instance('stats', self)
         self.DI = self._create_dependency()
         self.extensions = self.load('extension')
-        self._close_wait = None
+        self._close_wait: bool | None = None
 
     async def crawl(self) -> None:
         if self.crawling:
@@ -63,16 +68,16 @@ class Crawler:
     def load(self, key: str) -> Any:
         return self.DI.load(key)
 
-    def _create_spider(self, *args, **kwargs):
+    def _create_spider(self, *args: Any, **kwargs: Any) -> Spider:
         return self.spidercls.from_crawler(self, *args, **kwargs)
 
-    def _create_engine(self):
+    def _create_engine(self) -> Any:
         return call_grace_instance('engine', self, self.stop)
 
-    def _create_dependency(self):
+    def _create_dependency(self) -> DependencyInjection:
         return DependencyInjection(self.settings, self)
 
-    async def stop(self):
+    async def stop(self) -> None:
         if self.crawling:
             self.crawling = False
             await self.engine.stop()
@@ -80,46 +85,47 @@ class Crawler:
 
 
 class CrawlerProcess:
+    # injected on the class by the aiofox.inject.object_ref metaclass
+    logger: Any
+    di: Any
+
     crawlers = property(
         lambda self: self._crawlers,
         doc="Set of :class:`crawlers <aiofox.crawler.Crawler>`"
     )
 
-    def __init__(self, settings: Union[Settings, dict, None] = None):
+    def __init__(self, settings: Union[Settings, dict, None] = None) -> None:
         if isinstance(settings, dict) or settings is None:
             settings = Settings(settings)
         self.settings = settings
-        self._crawlers = set()
-        self._active = set()
+        self._crawlers: set[Crawler] = set()
+        self._active: set[asyncio.Task[None]] = set()
         self.bootstrap_failed = False
-        self._group = []
+        # what run() waits for in every batch of crawlers: the shutdown cancels them
+        self._group: list[asyncio.Future[list[Any]]] = []
         install_shutdown_handlers(self._signal_shutdown)
         self._configure_logging(settings)
         self.di.get("log").std_log_aiofox_info(settings)
 
-    def _configure_logging(self, settings):
+    def _configure_logging(self, settings: Settings) -> None:
         """Apply the final LOG_* settings to the logger.
 
         The logger is first configured when ``aiofox.utils.log`` is imported,
         from the project settings alone; command line options such as
         ``--loglevel``, ``--logfile`` and ``--nolog`` are only known here.
         """
-        log = self.di.get("log")
-        if not settings.getbool('LOG_ENABLED', True):
-            log.logger.remove()
-        else:
-            log.LogFormatter.get_logger(log.logger, settings=settings)
+        self.di.get("log").apply_log_settings(settings)
 
-    def crawl(self, crawler_or_spidercls: Union[Type[Spider], Crawler], *args, **kwargs) -> Crawler:
+    def crawl(self, crawler_or_spidercls: Union[Type[Spider], Crawler], *args: Any, **kwargs: Any) -> Crawler:
         crawler = self.create_crawler(crawler_or_spidercls, *args, **kwargs)
         self.crawlers.add(crawler)
         return crawler
 
-    def crawl_soon(self, crawler_or_spidercls: Union[Type[Spider], Crawler], *args, **kwargs):
+    def crawl_soon(self, crawler_or_spidercls: Union[Type[Spider], Crawler], *args: Any, **kwargs: Any) -> None:
         crawler = self.crawl(crawler_or_spidercls, *args, **kwargs)
         self.active_crawler(crawler)
 
-    def create_crawler(self, crawler_or_spidercls: Union[Type[Spider], Crawler], *args, **kwargs) -> Crawler:
+    def create_crawler(self, crawler_or_spidercls: Union[Type[Spider], Crawler], *args: Any, **kwargs: Any) -> Crawler:
         if isinstance(crawler_or_spidercls, Crawler):
             return crawler_or_spidercls
         if isinstance(crawler_or_spidercls, str):
@@ -127,11 +133,11 @@ class CrawlerProcess:
         settings = kwargs.pop('settings', self.settings)
         return call_grace_instance("crawler", crawler_or_spidercls, *args, settings=settings, **kwargs)
 
-    def active_crawler(self, crawler: Crawler):
+    def active_crawler(self, crawler: Crawler) -> None:
         task = asyncio.create_task(crawler.crawl())
         self._active.add(task)
 
-        def _done(result):
+        def _done(result: Any) -> Any:
             self.crawlers.discard(crawler)
             self._active.discard(task)
             self.bootstrap_failed |= not getattr(crawler, 'spider', None)
@@ -139,7 +145,7 @@ class CrawlerProcess:
 
         task.add_done_callback(_done)
 
-    def load_spider(self, path: str = None, spider_key: str = None, spider_like: str = ""):
+    def load_spider(self, path: str | None = None, spider_key: str | None = None, spider_like: str = "") -> Any:
         if path is None:
             path = ''.join(['./', self.settings.get("NEWSPIDER_MODULE", "spiders")])
         spiders_cls = DependencyInjection.load_all_spider(path)
@@ -156,16 +162,20 @@ class CrawlerProcess:
             self.logger.debug(
                 "Loading spider({name}) from {path}", **{"name": name, "path": path})
 
-    async def stop(self):
+    async def stop(self) -> list[Any]:
         return await asyncio.gather(*[c.stop() for c in list(self.crawlers)])
 
-    async def run(self):
+    async def run(self) -> None:
         for crawler in self.crawlers:
             self.active_crawler(crawler)
         while self._active:
-            self._group.append(await asyncio.gather(*self._active, return_exceptions=True))
+            # the gather itself is kept, not its result: a later batch may still be
+            # running when the shutdown cancels what was started so far
+            batch = asyncio.gather(*self._active, return_exceptions=True)
+            self._group.append(batch)
+            await batch
 
-    async def _graceful_stop_reactor(self):
+    async def _graceful_stop_reactor(self) -> None:
         """Shut down after SIGINT / SIGTERM.
 
         Every open spider is closed the way a finished one is first (see
@@ -183,7 +193,7 @@ class CrawlerProcess:
         await asyncio.sleep(1)
         await self.stop()
 
-    async def _close_open_spiders(self):
+    async def _close_open_spiders(self) -> None:
         """Close every open spider the normal way.
 
         Its in-flight requests go back to the scheduler, persistent crawl
@@ -201,7 +211,7 @@ class CrawlerProcess:
             await asyncio.wait(closers, timeout=self.settings.getfloat('SHUTDOWN_TIMEOUT', 10))
 
     @staticmethod
-    async def _close_spider(engine):
+    async def _close_spider(engine: Any) -> None:
         try:
             await engine.close_spider(engine.spider, reason='shutdown')
         except (Exception, BaseException):
@@ -210,24 +220,24 @@ class CrawlerProcess:
                                 **{'name': engine.spider.name}, exc_info=True,
                                 extra={'spider': engine.spider})
 
-    async def _force_stop_reactor(self):
+    async def _force_stop_reactor(self) -> None:
         asyncio.get_running_loop().stop()
 
-    def _signal_shutdown(self, signum, _):
+    def _signal_shutdown(self, signum: int, _: Any) -> None:
         install_shutdown_handlers(self._signal_kill)
         signame = signal_names[signum]
         self.logger.info("Received {signame}, shutting down gracefully. Send again to force ",
                     **{'signame': signame})
         asyncio.create_task(self._graceful_stop_reactor())
 
-    def _signal_kill(self, signum, _):
+    def _signal_kill(self, signum: int, _: Any) -> None:
         install_shutdown_handlers(signal.SIG_IGN)
         signame = signal_names[signum]
         self.logger.info('Received {signame} twice, forcing unclean shutdown',
                     **{'signame': signame})
         asyncio.create_task(self._force_stop_reactor())
 
-    def start(self):
+    def start(self) -> None:
         self.di.get("tools").install_event_loop_tips()
         self.di.get("tools").install_patch_method()
         try:

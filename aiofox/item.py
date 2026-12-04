@@ -7,7 +7,10 @@ Plain ``dict`` items keep working everywhere an item is expected.
 Fields are read and written with the item syntax (``item['url']``): the class
 attribute of the same name stays the :class:`Field` declaration.
 """
+from __future__ import annotations
+
 import copy
+from typing import Any
 
 from aiofox.exceptions import ItemValidationError
 
@@ -23,17 +26,18 @@ class Field:
 
     __slots__ = ('py_type', 'default', 'required')
 
-    def __init__(self, py_type=None, default=None, required=False):
+    def __init__(self, py_type: type | None = None, default: Any = None,
+                 required: bool = False) -> None:
         self.py_type = py_type
         self.default = default
         self.required = required
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return (f'{self.__class__.__name__}(py_type={self.py_type!r}, '
                 f'default={self.default!r}, required={self.required!r})')
 
 
-class Item(dict):
+class Item(dict[str, Any]):
     """Base class for declarative items.
 
     Declare fields as class attributes::
@@ -47,18 +51,18 @@ class Item(dict):
     the wrong type raises ``TypeError``.
     """
 
-    fields = {}
+    fields: dict[str, Field] = {}
 
-    def __init_subclass__(cls, **kwargs):
+    def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
-        fields = {}
+        fields: dict[str, Field] = {}
         for klass in reversed(cls.__mro__):
             for name, value in vars(klass).items():
                 if isinstance(value, Field):
                     fields[name] = value
         cls.fields = fields
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__()
         for name, field in self.fields.items():
             if field.default is not None:
@@ -68,16 +72,16 @@ class Item(dict):
             self.update(*args, **kwargs)
 
     @staticmethod
-    def _default(field):
+    def _default(field: Field) -> Any:
         if callable(field.default):
             return field.default()
         return copy.deepcopy(field.default)
 
     @classmethod
-    def from_dict(cls, values):
+    def from_dict(cls, values: dict[str, Any]) -> Item:
         return cls(values)
 
-    def _field(self, key):
+    def _field(self, key: str) -> Field:
         field = self.fields.get(key)
         if field is None:
             raise KeyError(
@@ -85,7 +89,7 @@ class Item(dict):
                 f'(declared fields: {sorted(self.fields)})')
         return field
 
-    def __setitem__(self, key, value):
+    def __setitem__(self, key: str, value: Any) -> None:
         field = self._field(key)
         if value is not None and field.py_type is not None \
                 and not isinstance(value, field.py_type):
@@ -94,16 +98,16 @@ class Item(dict):
                 f'{field.py_type.__name__}, got {type(value).__name__}')
         dict.__setitem__(self, key, value)
 
-    def update(self, *args, **kwargs):
+    def update(self, *args: Any, **kwargs: Any) -> None:
         for key, value in dict(*args, **kwargs).items():
             self[key] = value
 
-    def setdefault(self, key, default=None):
+    def setdefault(self, key: str, default: Any = None) -> Any:
         if key not in self:
             self[key] = default
         return self[key]
 
-    def validate(self):
+    def validate(self) -> None:
         """Raise :class:`~aiofox.exceptions.ItemValidationError` when a required
         field is missing, a value has the wrong type or an undeclared field is
         present.

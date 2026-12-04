@@ -1,7 +1,9 @@
+from __future__ import annotations
+
 from ._queue import spider_queue, memory_queue
 
 
 __all__ = [
-    spider_queue,
-    memory_queue
+    "spider_queue",
+    "memory_queue",
 ]

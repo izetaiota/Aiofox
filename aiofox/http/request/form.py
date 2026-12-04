@@ -1,10 +1,14 @@
+from __future__ import annotations
+
+from typing import Any
+
 from aiofox.http.request import Request
 
 
 class FormRequest(Request):
     valid_form_methods = ['POST']
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         formdata = kwargs.pop('formdata', None)
         if formdata and kwargs.get('method') is None:
             kwargs['method'] = 'POST'

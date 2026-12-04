@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import asyncio
 import inspect
 import traceback
@@ -6,7 +8,16 @@ import os
 
 from time import time
 
+from typing import TYPE_CHECKING, Any
+
 from aiofox import signals, call_grace_instance
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator, Awaitable, Callable
+
+    from aiofox.crawler import Crawler
+    from aiofox.http import Request
+    from aiofox.spider import Spider
 
 
 class Slot:
@@ -16,10 +27,11 @@ class Slot:
     (or download failure) is not fully processed yet.
     """
 
-    def __init__(self, start_requests, close_if_idle, scheduler, crawler):
-        self.closing = None
-        self.close_reason = None
-        self.inprogress = set()
+    def __init__(self, start_requests: AsyncIterator[Request] | None, close_if_idle: bool,
+                 scheduler: Any, crawler: Crawler) -> None:
+        self.closing: bool | None = None
+        self.close_reason: str | None = None
+        self.inprogress: set[Request] = set()
 
         self.start_requests = start_requests
         self.close_if_idle = close_if_idle
@@ -28,29 +40,32 @@ class Slot:
         self.heartbeat = None
         self.closing_wait = None
 
-    def add_request(self, request):
+    def add_request(self, request: Request) -> None:
         self.inprogress.add(request)
 
-    def remove_request(self, request):
+    def remove_request(self, request: Request) -> None:
         self.inprogress.discard(request)
 
-    async def close(self, reason=None):
+    async def close(self, reason: str | None = None) -> None:
         self.closing = True
         self.close_reason = reason
 
 
 class ExecutionEngine:
+    # injected by the object_ref metaclass (aiofox.inject)
+    di: Any
+    logger: Any
 
-    def __init__(self, crawler, spider_closed_callback):
+    def __init__(self, crawler: Crawler, spider_closed_callback: Callable[[], Awaitable[None]]) -> None:
         self.start_time = time()
         self.crawler = crawler
         self.settings = crawler.settings
-        self.slot = None
-        self.spider = None
-        self.scheduler = None
+        self.slot: Any = None
+        self.spider: Spider | None = None
+        self.scheduler: Any = None
         self.running = False
-        self._heart_beat = None
-        self._task_beat = None
+        self._heart_beat: asyncio.Task[None] | None = None
+        self._task_beat: asyncio.Task[None] | None = None
         self.signals = crawler.signals
         self.logformatter = crawler.load("log_formatter")
         self.scheduler = crawler.load("scheduler")
@@ -59,21 +74,21 @@ class ExecutionEngine:
         self.call_helper = self.di.get("tools").call_helper
         self.lock = asyncio.Lock()
         # the requests sent by download(): each maps to the future its caller awaits
-        self._pending_downloads = {}
+        self._pending_downloads: dict[Request, asyncio.Future[Any]] = {}
         self._spider_closed_callback = spider_closed_callback
 
-    async def start(self, spider, start_requests=None):
+    async def start(self, spider: Spider, start_requests: AsyncIterator[Request] | None = None) -> None:
         self.start_time = time()
         await self.signals.send_catch_log_coroutine(signal=signals.engine_started)
         self.running = True
         await self.open_spider(spider, start_requests, close_if_idle=True)
 
-    async def stop(self):
+    async def stop(self) -> None:
         self.running = False
         # await self._close_all_spiders()
         await self.signals.send_catch_log_coroutine(signal=signals.engine_stopped)
 
-    async def start_spider_request(self, spider):
+    async def start_spider_request(self, spider: Spider) -> None:
         if self.slot.start_requests and not self._needs_backout():
             try:
                 request = await self.slot.start_requests.__anext__()
@@ -94,7 +109,8 @@ class ExecutionEngine:
             or self.scraper.slot.needs_backout()
         )
 
-    async def _handle_downloader_output(self, result, request, spider, original=None):
+    async def _handle_downloader_output(self, result: Any, request: Request, spider: Spider,
+                                        original: Request | None = None) -> None:
         """Handle what the downloader produced for *request*.
 
         ``original`` is the request as the engine handed it to the downloader;
@@ -140,7 +156,7 @@ class ExecutionEngine:
             self.logger.error(f"enqueue_scrape: {traceback.format_exc()}")
             await self.request_finished(original)
 
-    async def download(self, request, spider):
+    async def download(self, request: Request, spider: Spider) -> Any:
         """Download *request* and return its response.
 
         The request does not go through the scheduler: it is handed to the
@@ -156,7 +172,7 @@ class ExecutionEngine:
             raise result
         return result
 
-    async def _fetch_direct(self, request, spider, future):
+    async def _fetch_direct(self, request: Request, spider: Spider, future: asyncio.Future[Any]) -> None:
         """Send *request* through the downloader for a caller of :meth:`download`."""
         if self.slot is None or self.slot.closing:
             if not future.done():
@@ -171,7 +187,7 @@ class ExecutionEngine:
             if not future.done():
                 future.set_exception(exc)
 
-    async def request_finished(self, request):
+    async def request_finished(self, request: Request) -> None:
         """*request* was taken from the scheduler and its result is processed:
         stop tracking it and release it in the scheduler."""
         slot = self.slot
@@ -188,7 +204,7 @@ class ExecutionEngine:
                                   **{'request': request}, exc_info=True,
                                   extra={'spider': self.spider})
 
-    async def spider_is_idle(self, spider):
+    async def spider_is_idle(self, spider: Spider) -> bool:
         if self.scraper.slot.is_idle():
             # scraper is not idle
             return False
@@ -216,13 +232,13 @@ class ExecutionEngine:
         return True
 
     @property
-    def open_spiders(self):
+    def open_spiders(self) -> set[Spider] | tuple[Spider, ...]:
         return (self.spider,) if self.spider else set()
 
-    def has_capacity(self):
+    def has_capacity(self) -> bool:
         return not bool(self.slot)
 
-    async def crawl(self, request, spider):  # 将网址 请求加入队列
+    async def crawl(self, request: Request, spider: Spider) -> None:  # 将网址 请求加入队列
         if spider not in self.open_spiders:
             raise RuntimeError("Spider %r not opened when crawling: %s" % (spider.name, request))
 
@@ -230,7 +246,8 @@ class ExecutionEngine:
         if not await self.call_helper(self.slot.scheduler.enqueue_request, request):
             await self.signals.send_catch_log(signals.request_dropped, request=request, spider=spider)
 
-    async def open_spider(self, spider, start_requests=None, close_if_idle=True):
+    async def open_spider(self, spider: Spider, start_requests: AsyncIterator[Request] | None = None,
+                          close_if_idle: bool = True) -> None:
         if not self.has_capacity():
             raise RuntimeError("No free spider slot when opening %r" % spider.name)
         self.logger.info("Spider opened({name})", **{"name": spider.name}, extra={'spider': spider})
@@ -254,7 +271,7 @@ class ExecutionEngine:
         self._heart_beat = asyncio.create_task(self.heart_beat(5, spider, self.slot))
         self._task_beat = asyncio.create_task(self.task_beat())
 
-    async def _discard_start_requests(self, start_requests):
+    async def _discard_start_requests(self, start_requests: AsyncIterator[Request] | None) -> None:
         self.slot.start_requests = None
         aclose = getattr(start_requests, 'aclose', None)
         if callable(aclose):
@@ -263,11 +280,11 @@ class ExecutionEngine:
             except Exception:
                 pass
 
-    async def _close_all_spiders(self):
+    async def _close_all_spiders(self) -> None:
         dfds = [self.close_spider(s, reason='shutdown') for s in self.open_spiders]
         await asyncio.gather(*dfds)
 
-    async def close_spider(self, spider, reason='cancelled'):
+    async def close_spider(self, spider: Spider, reason: str = 'cancelled') -> Any:
         """Close (cancel) spider and clear all its outstanding requests"""
         slot = self.slot
         if slot.closing:
@@ -279,7 +296,7 @@ class ExecutionEngine:
 
         await slot.close(reason)
 
-        async def close_handler(callback, *args, errmsg='', **kwargs):
+        async def close_handler(callback: Callable[..., Any], *args: Any, errmsg: str = '', **kwargs: Any) -> None:
             try:
                 if inspect.iscoroutinefunction(callback):
                     await callback(*args, **kwargs)
@@ -321,14 +338,14 @@ class ExecutionEngine:
         if self._task_beat:
             self._task_beat.cancel()
 
-    async def _spider_idle(self, spider):
+    async def _spider_idle(self, spider: Spider) -> None:
         res = await self.signals.send_catch_log(signals.spider_idle, spider=spider, dont_log=self.di.get("exceptions").DontCloseSpider)
         if any(isinstance(x, self.di.get("exceptions").DontCloseSpider) for _, x in res):
             return
         if await self.spider_is_idle(spider):
             await self.close_spider(spider, reason='finished')
 
-    async def heart_beat(self, delay, spider, slot):
+    async def heart_beat(self, delay: float, spider: Spider, slot: Slot) -> None:
         # Initialize GC counter and frequency from settings
         gc_counter = 0
         gc_frequency = self.settings.getint('GC_FREQUENCY', 10)  # Default: every 10 heartbeats
@@ -382,7 +399,7 @@ class ExecutionEngine:
                         self.logger.warning(f'Garbage collection failed: {str(e)}')
 
 
-    async def task_beat(self):
+    async def task_beat(self) -> None:
         # Get task beat settings
         active_sleep = self.settings.getfloat('TASK_BEAT_ACTIVE_SLEEP', 0.2)  # Sleep when active
         idle_sleep = self.settings.getfloat('TASK_BEAT_IDLE_SLEEP', 1.0)      # Sleep when idle

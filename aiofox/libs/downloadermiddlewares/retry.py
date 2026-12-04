@@ -1,17 +1,24 @@
+from __future__ import annotations
+
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 
 import asyncio
+from typing import TYPE_CHECKING, Any, Self
 
 from aiofox import exceptions as aiofox_exceptions
 from aiofox.exceptions import NotConfigured
 from aiofox.utils.log import logger as _module_logger
 
+if TYPE_CHECKING:
+    from aiofox.crawler import Crawler
+    from aiofox.http import Request, Response
+
 # kept as a module attribute so tests can replace the backoff sleep
 _sleep = asyncio.sleep
 
 
-def _retryable_exceptions():
+def _retryable_exceptions() -> tuple[type[BaseException], ...]:
     """Download failures that are worth retrying.
 
     Besides Aiofox's own timeout / connection errors this covers the errors
@@ -45,7 +52,7 @@ class RetryMiddleware:
 
     EXCEPTIONS_TO_RETRY = _retryable_exceptions()
 
-    def __init__(self, crawler):
+    def __init__(self, crawler: Crawler) -> None:
         self.crawler = crawler
         self.settings = crawler.settings
         self.stats = crawler.stats
@@ -62,10 +69,10 @@ class RetryMiddleware:
         self.max_after = self.settings.getfloat('RETRY_MAX_AFTER')
 
     @classmethod
-    def from_crawler(cls, crawler):
+    def from_crawler(cls, crawler: Crawler) -> Self:
         return cls(crawler)
 
-    async def process_response(self, request, response, spider):
+    async def process_response(self, request: Request, response: Response, spider: Any) -> Response | Request:
         if request.meta.get('dont_retry', False):
             return response
         if response.status in self.retry_http_codes:
@@ -79,7 +86,7 @@ class RetryMiddleware:
             ) or response
         return response
 
-    async def process_exception(self, request, exception, spider):
+    async def process_exception(self, request: Request, exception: Exception, spider: Any) -> Request | None:
         if isinstance(exception, self.EXCEPTIONS_TO_RETRY) \
                 and not request.meta.get('dont_retry', False):
             exc_type = type(exception)
@@ -90,14 +97,15 @@ class RetryMiddleware:
             )
         return None
 
-    def _backoff_delay(self, retries, retry_after=None):
+    def _backoff_delay(self, retries: int, retry_after: float | None = None) -> float:
         delay = min(self.backoff_base * (2 ** (retries - 1)), self.backoff_max)
         if retry_after is not None:
             # never longer than RETRY_MAX_AFTER: a larger value is not retried at all
             delay = max(delay, retry_after)
         return delay
 
-    async def _retry(self, request, reason, spider, retry_after=None, stats_key=None):
+    async def _retry(self, request: Request, reason: str, spider: Any,
+                     retry_after: float | None = None, stats_key: str | None = None) -> Request | None:
         retries = request.meta.get('retry_times', 0) + 1
 
         if retries <= self.max_retry_times:
@@ -150,7 +158,7 @@ class RetryMiddleware:
         return None
 
     @staticmethod
-    def _get_retry_after(response):
+    def _get_retry_after(response: Response) -> float | None:
         """Seconds to wait as requested by a ``Retry-After`` header, or ``None``."""
         headers = response.headers
         get = getattr(headers, 'get', None)

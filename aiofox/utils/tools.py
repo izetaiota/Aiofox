@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import ujson
 import json
 import asyncio
@@ -8,17 +10,21 @@ import pickle
 import warnings
 
 from configparser import ConfigParser
-from typing import Dict, Iterable, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Dict, Iterable, Optional, Tuple, Union
 from functools import wraps
 from types import CoroutineType, GeneratorType, AsyncGeneratorType
+from collections.abc import AsyncGenerator, Callable
 import inspect
 
 from aiofox.settings import Settings
 from aiofox.exceptions import AiofoxDeprecationWarning
 from aiofox.utils.common import closest_aiofox_cfg
 
+if TYPE_CHECKING:
+    from aiofox.http import Request
 
-async def call_create_task(f, *args, **kwargs):
+
+async def call_create_task(f: Callable[..., Any], *args: Any, **kwargs: Any) -> None:
     try:
         if asyncio.get_running_loop():
             await call_helper(asyncio.create_task, f(*args, **kwargs))
@@ -26,12 +32,12 @@ async def call_create_task(f, *args, **kwargs):
         pass
 
 
-async def task_await(cls, *args):
+async def task_await(cls: Any, *args: str) -> None:
     while not all([getattr(cls, arg, None) for arg in args]):
         await asyncio.sleep(0.5)
 
 
-def install_event_loop_tips():
+def install_event_loop_tips() -> None:
     if not sys.platform.startswith('win'):
         try:
             import uvloop
@@ -40,7 +46,7 @@ def install_event_loop_tips():
             pass
 
 
-def referer_str(request) -> Optional[str]:
+def referer_str(request: Request) -> Optional[str]:
     """ Return Referer HTTP header suitable for logging. """
     referrer = request.headers.get('Referer')
     if referrer is None:
@@ -48,7 +54,7 @@ def referer_str(request) -> Optional[str]:
     return to_unicode(referrer, errors='replace')
 
 
-def method_is_overridden(subclass, base_class, method_name):
+def method_is_overridden(subclass: type[Any], base_class: type[Any], method_name: str) -> bool:
     """
     Return True if a method named ``method_name`` of a ``base_class``
     is overridden in a ``subclass``.
@@ -80,21 +86,21 @@ def method_is_overridden(subclass, base_class, method_name):
     return base_method.__code__ is not sub_method.__code__
 
 
-def memoizemethod_noargs(method):
+def memoizemethod_noargs(method: Callable[..., Any]) -> Callable[..., Any]:
     """Decorator to cache the result of a method (without arguments) using a
     weak reference to its object
     """
-    cache = weakref.WeakKeyDictionary()
+    cache: weakref.WeakKeyDictionary[Any, Any] = weakref.WeakKeyDictionary()
 
     @wraps(method)
-    def new_method(self, *args, **kwargs):
+    def new_method(self, *args: Any, **kwargs: Any) -> Any:
         if self not in cache:
             cache[self] = method(self, *args, **kwargs)
         return cache[self]
     return new_method
 
 
-def is_listlike(x):
+def is_listlike(x: Any) -> bool:
     """
     >>> is_listlike("foo")
     False
@@ -118,7 +124,7 @@ def is_listlike(x):
     return hasattr(x, "__iter__") and not isinstance(x, (str, bytes))
 
 
-def unique(list_, key=lambda x: x):
+def unique(list_: Iterable[Any], key: Callable[[Any], Any] = lambda x: x) -> list[Any]:
     """efficient function to uniquify a list preserving item order"""
     seen = set()
     result = []
@@ -131,7 +137,7 @@ def unique(list_, key=lambda x: x):
     return result
 
 
-def to_unicode(text, encoding=None, errors='strict'):
+def to_unicode(text: str | bytes, encoding: str | None = None, errors: str = 'strict') -> str:
     """Return the unicode representation of a bytes object ``text``. If
     ``text`` is already an unicode object, return it as-is."""
     if isinstance(text, str):
@@ -144,7 +150,7 @@ def to_unicode(text, encoding=None, errors='strict'):
     return text.decode(encoding, errors)
 
 
-def to_bytes(text, encoding=None, errors='strict'):
+def to_bytes(text: str | bytes, encoding: str | None = None, errors: str = 'strict') -> bytes:
     """Return the binary representation of ``text``. If ``text``
     is already a bytes object, return it as-is."""
     if isinstance(text, bytes):
@@ -157,35 +163,35 @@ def to_bytes(text, encoding=None, errors='strict'):
     return text.encode(encoding, errors)
 
 
-async def call_helper(f, *args, **kwargs):
+async def call_helper(f: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
     if inspect.iscoroutinefunction(f):
         return await f(*args, **kwargs)
     return f(*args, **kwargs)
 
 
-async def async_generator_wrapper(wrapped):
+async def async_generator_wrapper(wrapped: Any) -> Any:
     """将传入的对象变成AsyncGeneratorType类型"""
     if isinstance(wrapped, AsyncGeneratorType):
         return wrapped
 
     elif isinstance(wrapped, CoroutineType):
-        async def anonymous(c):
+        async def anonymous(c: Any) -> AsyncGenerator[Any, None]:
             yield await c
         return anonymous(wrapped)
 
     elif isinstance(wrapped, GeneratorType):
-        async def anonymous(c):
+        async def anonymous(c: Any) -> AsyncGenerator[Any, None]:
             for r in c:
                 yield r
         return anonymous(wrapped)
 
     else:
-        async def anonymous(c):
+        async def anonymous(c: Any) -> AsyncGenerator[Any, None]:
             yield c
         return anonymous(wrapped)
 
 
-def get_sources(use_closest=True):
+def get_sources(use_closest: bool = True) -> list[str]:
     xdg_config_home = os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config')
     sources = [
         '/etc/aiofox.cfg',
@@ -198,7 +204,7 @@ def get_sources(use_closest=True):
     return sources
 
 
-def get_config(use_closest=True):
+def get_config(use_closest: bool = True) -> ConfigParser:
     """Get Aiofox config file as a ConfigParser"""
     sources = get_sources(use_closest)
     cfg = ConfigParser()
@@ -206,7 +212,7 @@ def get_config(use_closest=True):
     return cfg
 
 
-def init_env(project='default', set_syspath=True):
+def init_env(project: str = 'default', set_syspath: bool = True) -> None:
     """Initialize environment to use command-line tool from inside a project
     dir. This sets the Aiofox settings module and modifies the Python path to
     be able to locate the project module.
@@ -224,7 +230,7 @@ def init_env(project='default', set_syspath=True):
             sys.path.append(projdir)
 
 
-def get_project_settings():
+def get_project_settings() -> Settings:
 
     ENVVAR = 'SETTINGS_MODULE'
 
@@ -260,10 +266,10 @@ def get_project_settings():
     return settings
 
 
-def singleton(cls):
+def singleton(cls: type[Any]) -> Callable[..., Any]:
     _instance = {}
 
-    def _singleton(*args, **kwargs):
+    def _singleton(*args: Any, **kwargs: Any) -> Any:
         if cls not in _instance:
             _instance[cls] = cls(*args, **kwargs)
         return _instance[cls]
@@ -271,7 +277,8 @@ def singleton(cls):
     return _singleton
 
 
-def exec_js_func(js_file_path, func_name, func_params=None, cwd_path=None, cmd_path='node'):
+def exec_js_func(js_file_path: str, func_name: str, func_params: list[Any] | None = None,
+                 cwd_path: str | None = None, cmd_path: str = 'node') -> Any:
     """
     调用node执行js文件
     :param js_file_path: js文件路径
@@ -299,19 +306,20 @@ def exec_js_func(js_file_path, func_name, func_params=None, cwd_path=None, cmd_p
     return js_context.call(func_name, *func_params)
 
 
-def obsolete_setter(setter, attrname):
-    def newsetter(self, value):
+def obsolete_setter(setter: Callable[..., Any], attrname: str) -> Callable[[Any, Any], None]:
+    def newsetter(self, value: Any) -> None:
         c = self.__class__.__name__
         msg = "%s.%s is not modifiable, use %s.replace() instead" % (c, attrname, c)
         raise AttributeError(msg)
     return newsetter
 
 
-def monkey_patch_json():
+def monkey_patch_json() -> None:
     json.__name__ = 'ujson'
-    json.dumps = ujson.dumps
-    json.loads = ujson.loads
+    # deliberate: ujson's functions in place of the standard library's
+    json.dumps = ujson.dumps  # type: ignore[assignment]
+    json.loads = ujson.loads  # type: ignore[assignment]
 
 
-def install_patch_method():
+def install_patch_method() -> None:
     monkey_patch_json()

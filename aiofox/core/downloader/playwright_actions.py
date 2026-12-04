@@ -18,19 +18,24 @@ budget of the request with the navigation (``PLAYWRIGHT_PAGE_TIMEOUT`` or
 ``meta["playwright_timeout"]``): what is left of it when a step starts is all
 the step may take.
 """
+from __future__ import annotations
+
 import asyncio
 import inspect
 import time
 
+from collections.abc import Awaitable, Callable
+from typing import Any
+
 from aiofox import exceptions as aiofox_exceptions
 
 
-def remaining_ms(deadline):
+def remaining_ms(deadline: float) -> int:
     """The time left before *deadline*, in milliseconds and never less than one."""
     return max(1, int((deadline - time.monotonic()) * 1000))
 
 
-async def within_budget(awaitable, deadline):
+async def within_budget(awaitable: Any, deadline: float) -> Any:
     """Await *awaitable*, giving up once the time budget is spent."""
     seconds = deadline - time.monotonic()
     if seconds <= 0:
@@ -46,11 +51,11 @@ async def within_budget(awaitable, deadline):
             'the page did not react within the time budget of the request') from None
 
 
-async def _click(page, selector, deadline):
+async def _click(page: Any, selector: str, deadline: float) -> None:
     await page.click(selector, timeout=remaining_ms(deadline))
 
 
-async def _fill(page, arg, deadline):
+async def _fill(page: Any, arg: Any, deadline: float) -> None:
     try:
         selector, value = arg
     except (TypeError, ValueError):
@@ -58,7 +63,7 @@ async def _fill(page, arg, deadline):
     await page.fill(selector, value, timeout=remaining_ms(deadline))
 
 
-async def _press(page, key, deadline):
+async def _press(page: Any, key: str, deadline: float) -> None:
     await page.keyboard.press(key)
 
 
@@ -78,7 +83,7 @@ _SCROLL_SETTLED = '''new Promise(resolve => {
 })'''
 
 
-async def _scroll(page, pixels, deadline):
+async def _scroll(page: Any, pixels: int | float, deadline: float) -> None:
     # a real wheel event: lazy-loading pages react to it as they do to a user.
     # The browser applies it a few frames after the call returned, so the step
     # waits for the scroll to settle before the next one (or the screenshot) runs
@@ -86,15 +91,15 @@ async def _scroll(page, pixels, deadline):
     await within_budget(page.evaluate(_SCROLL_SETTLED), deadline)
 
 
-async def _wait_for(page, selector, deadline):
+async def _wait_for(page: Any, selector: str, deadline: float) -> None:
     await page.wait_for_selector(selector, timeout=remaining_ms(deadline))
 
 
-async def _wait(page, milliseconds, deadline):
+async def _wait(page: Any, milliseconds: int | float, deadline: float) -> None:
     await page.wait_for_timeout(min(int(milliseconds), remaining_ms(deadline)))
 
 
-_STEPS = {
+_STEPS: dict[str, Callable[[Any, Any, float], Awaitable[None]]] = {
     'click': _click,
     'fill': _fill,
     'press': _press,
@@ -104,7 +109,8 @@ _STEPS = {
 }
 
 
-async def run_page_actions(page, actions, deadline):
+async def run_page_actions(page: Any, actions: Callable[[Any], Any] | dict[str, Any] | list[dict[str, Any]],
+                           deadline: float) -> None:
     """Run *actions* in *page*; see the module docstring for what they may be."""
     if callable(actions):
         result = actions(page)

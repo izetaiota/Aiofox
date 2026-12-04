@@ -1,6 +1,13 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
 from aiofox.queue.compat import COMPAT_TYPE
 
 from aiofox.queue.convert import request_from_dict, request_to_dict
+
+if TYPE_CHECKING:
+    from aiofox.spider import Spider
 
 
 class BaseQueue:
@@ -8,7 +15,7 @@ class BaseQueue:
     __slots__ = ["server", "key", "serializer", "spider"]
     __compat__ = COMPAT_TYPE
 
-    def __init__(self, server, spider=None, key=None, serializer=None):
+    def __init__(self, server: Any, spider: Spider | None = None, key: str | None = None, serializer: Any = None) -> None:
         if serializer is None:
             serializer = self.__compat__[serializer or "json"]
 
@@ -24,7 +31,7 @@ class BaseQueue:
         self.serializer = serializer
         self.spider = spider
 
-    def _encode_request(self, request) -> bytes:
+    def _encode_request(self, request: Any) -> bytes:
         obj = request_to_dict(request, self.spider)
         return self.serializer.dumps(obj)
 
@@ -33,22 +40,24 @@ class BaseQueue:
         return request_from_dict(obj, self.spider)
         # return obj
 
-    def __len__(self):
+    def __len__(self) -> int:
         raise Exception('please use function len()')
 
-    async def qsize(self):
+    # not awaited here: the memory and the asyncio Redis queues override these
+    # with coroutine functions, the RabbitMQ and the plain Redis ones with plain ones
+    def qsize(self) -> Any:
         raise NotImplementedError
 
-    async def push(self, request):
+    def push(self, request: Any) -> Any:
         raise NotImplementedError
 
-    async def pop(self, timeout=0):
+    def pop(self, timeout: Any = 0) -> Any:
         raise NotImplementedError
 
-    async def clear(self):
+    async def clear(self) -> None:
         await self.server.delete(self.key)
 
-    async def close(self):
+    async def close(self) -> None:
         # redis.asyncio deprecates close() in favour of aclose()
         close = getattr(self.server, "aclose", None) or getattr(self.server, "close", None)
         if close is not None:

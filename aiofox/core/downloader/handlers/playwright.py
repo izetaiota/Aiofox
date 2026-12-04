@@ -5,16 +5,27 @@ request keeps going through the HTTP handler named by ``DOWNLOAD_HANDLER``.
 See :mod:`aiofox.core.downloader.browser_pool` for how contexts are reused
 and :mod:`aiofox.core.downloader.playwright_actions` for the page actions.
 """
+from __future__ import annotations
+
 import asyncio
 import hashlib
 import os
 import time
+
+from collections.abc import Awaitable, Callable
+from typing import TYPE_CHECKING, Any
 
 from aiofox import exceptions as aiofox_exceptions
 from aiofox.core.downloader.browser_pool import BrowserPool
 from aiofox.core.downloader.playwright_actions import remaining_ms, run_page_actions, within_budget
 from aiofox.utils.log import logger as _module_logger
 from aiofox.utils.tools import to_bytes
+
+if TYPE_CHECKING:
+    from aiofox.crawler import Crawler
+    from aiofox.http import Request, TextResponse
+    from aiofox.settings import Settings
+    from aiofox.spider import Spider
 
 # Chromium network error codes that describe a (possibly transient) network
 # failure rather than a problem with the request itself
@@ -37,13 +48,13 @@ _RETRYABLE_NET_ERRORS = (
 _IMAGE_SUFFIXES = ('.png', '.jpg', '.jpeg', '.webp')
 
 
-def _target_closed(exc):
+def _target_closed(exc: BaseException) -> bool:
     """Whether Playwright reported the target (page, context or browser) as closed."""
     message = str(exc)
     return 'has been closed' in message or 'Target closed' in message
 
 
-def _page_timeout(request, default):
+def _page_timeout(request: Request, default: float) -> float:
     """The time budget of *request*, in seconds: ``meta["playwright_timeout"]`` or the setting."""
     value = request.meta.get('playwright_timeout')
     if value is None:
@@ -58,14 +69,14 @@ def _page_timeout(request, default):
     return seconds
 
 
-def _proxy_options(spec):
+def _proxy_options(spec: Any) -> dict[str, Any] | None:
     """``meta["playwright_proxy"]`` as ``Browser.new_context(proxy=...)`` takes it."""
     if not spec:
         return None
     return {'server': spec} if isinstance(spec, str) else dict(spec)
 
 
-def _cookie_list(spec, url):
+def _cookie_list(spec: Any, url: str) -> list[dict[str, Any]]:
     """``meta["playwright_cookies"]`` as ``BrowserContext.add_cookies()`` takes it.
 
     A plain mapping holds cookies for *url*; a list is passed on as it is,
@@ -78,7 +89,7 @@ def _cookie_list(spec, url):
     return [dict(cookie) for cookie in spec]
 
 
-def _screenshot_file(path, url):
+def _screenshot_file(path: str | os.PathLike[str], url: str) -> str:
     """The file a screenshot is written to.
 
     A *path* ending with an image extension is the file itself; any other is a
@@ -93,7 +104,9 @@ def _screenshot_file(path, url):
 
 class PlaywrightDownloadHandler:
 
-    def __init__(self, settings, crawler, pool=None):
+    di: Any
+
+    def __init__(self, settings: Settings, crawler: Crawler, pool: BrowserPool | None = None) -> None:
         self.settings = settings
         self.crawler = crawler
         self.logger = getattr(self, 'logger', None) or _module_logger
@@ -103,17 +116,17 @@ class PlaywrightDownloadHandler:
         self.max_restarts = settings.getint('PLAYWRIGHT_MAX_RESTARTS')
         self.pool = pool if pool is not None else BrowserPool.from_settings(settings, logger=self.logger)
         # the sessions already told that a proxy they asked for was ignored
-        self._ignored_proxies = set()
+        self._ignored_proxies: set[str] = set()
 
     @classmethod
-    def from_settings(cls, settings, crawler):
+    def from_settings(cls, settings: Settings, crawler: Crawler) -> PlaywrightDownloadHandler:
         return cls(settings, crawler)
 
     @classmethod
-    def from_crawler(cls, crawler):
+    def from_crawler(cls, crawler: Crawler) -> PlaywrightDownloadHandler:
         return cls.from_settings(crawler.settings, crawler)
 
-    def blocked_resources(self, request):
+    def blocked_resources(self, request: Request) -> frozenset[str]:
         """Resource types to block for *request*.
 
         ``meta["playwright_block_resources"]`` overrides the
@@ -130,7 +143,7 @@ class PlaywrightDownloadHandler:
             return frozenset()
         return frozenset(override)
 
-    async def download_request(self, request, spider):
+    async def download_request(self, request: Request, spider: Spider) -> TextResponse:
         if request.method != 'GET':
             raise aiofox_exceptions.NotSupported(
                 f"Playwright requests only support GET, got {request.method}")
@@ -191,7 +204,8 @@ class PlaywrightDownloadHandler:
             await self.pool.release(context, session_id)
             return response
 
-    def _warn_ignored_proxy(self, session_id, proxy, request, spider):
+    def _warn_ignored_proxy(self, session_id: str | None, proxy: dict[str, Any] | None,
+                            request: Request, spider: Spider) -> None:
         """Say it once when a session asks for another proxy than the one it started with."""
         if session_id is None:
             return
@@ -206,7 +220,7 @@ class PlaywrightDownloadHandler:
             extra={'spider': spider},
         )
 
-    async def _render(self, context, request, blocked):
+    async def _render(self, context: Any, request: Request, blocked: frozenset[str]) -> TextResponse:
         """Load *request* in a new page of *context* and build the response."""
         page = await context.new_page()
         try:
@@ -247,7 +261,7 @@ class PlaywrightDownloadHandler:
             flags=['playwright'],
         )
 
-    async def _screenshot(self, page, request, deadline):
+    async def _screenshot(self, page: Any, request: Request, deadline: float) -> None:
         """Take the screenshot the request asked for, if any.
 
         ``meta["playwright_screenshot"]`` (``True``, or options of
@@ -273,11 +287,11 @@ class PlaywrightDownloadHandler:
             request.meta['playwright_screenshot_file'] = target
 
     @staticmethod
-    async def _response_headers(response):
+    async def _response_headers(response: Any) -> dict[bytes, bytes]:
         if response is None:
             return {}
         get_headers = getattr(response, 'headers_array', None)
-        values = {}
+        values: dict[str, str] = {}
         if callable(get_headers):
             for header in await get_headers() or []:
                 name, value = header.get('name'), header.get('value', '')
@@ -289,7 +303,7 @@ class PlaywrightDownloadHandler:
             values = dict(getattr(response, 'headers', None) or {})
         return {to_bytes(name): to_bytes(value) for name, value in values.items()}
 
-    def _translate_error(self, exc, request):
+    def _translate_error(self, exc: Exception, request: Request) -> aiofox_exceptions.DownloadError:
         """Map a Playwright error to the matching Aiofox download exception."""
         if isinstance(exc, aiofox_exceptions.TimeoutError):
             # the budget ran out during an action or a screenshot: name the page
@@ -307,11 +321,11 @@ class PlaywrightDownloadHandler:
         return aiofox_exceptions.DownloadError(
             f"Playwright failed to load {request.url}: {message}")
 
-    async def close(self):
+    async def close(self) -> None:
         await self.pool.close()
 
 
-async def _close_page(page):
+async def _close_page(page: Any) -> None:
     close = getattr(page, 'close', None)
     if not callable(close):
         return
@@ -321,8 +335,8 @@ async def _close_page(page):
         pass
 
 
-def _route_handler(blocked):
-    async def handler(route):
+def _route_handler(blocked: frozenset[str]) -> Callable[[Any], Awaitable[None]]:
+    async def handler(route: Any) -> None:
         if route.request.resource_type in blocked:
             await route.abort()
         else:

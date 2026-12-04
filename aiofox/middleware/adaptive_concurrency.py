@@ -1,5 +1,12 @@
+from __future__ import annotations
+
 import time
 from collections import deque
+from typing import TYPE_CHECKING, Any, Self
+
+if TYPE_CHECKING:
+    from aiofox.crawler import Crawler
+    from aiofox.http import Request, Response
 
 
 class AdaptiveConcurrencyMiddleware:
@@ -15,7 +22,9 @@ class AdaptiveConcurrencyMiddleware:
     ``TypeError`` and leave the downloader unchanged either way.
     """
 
-    def __init__(self, crawler):
+    logger: Any
+
+    def __init__(self, crawler: Crawler) -> None:
         self.crawler = crawler
         self.settings = crawler.settings
         self.enabled = self.settings.getbool('ADAPTIVE_CONCURRENCY_ENABLED', False)
@@ -31,22 +40,22 @@ class AdaptiveConcurrencyMiddleware:
         self.adjustment_interval = self.settings.getint('ADAPTIVE_CONCURRENCY_ADJUSTMENT_INTERVAL', 10)
 
         # State
-        self.response_times = deque(maxlen=self.window_size)
+        self.response_times: deque[float] = deque(maxlen=self.window_size)
         self.last_adjustment_time = time.time()
         self.current_concurrency = self.settings.getint('CONCURRENT_REQUESTS', 16)
         # The downloader does not exist while middlewares are being created. It
         # already read CONCURRENT_REQUESTS itself, so there is nothing to push yet.
 
     @classmethod
-    def from_crawler(cls, crawler):
+    def from_crawler(cls, crawler: Crawler) -> Self:
         return cls(crawler)
 
     @property
-    def downloader(self):
+    def downloader(self) -> Any:
         """The live downloader, or ``None`` before the engine is created."""
         return getattr(getattr(self.crawler, 'engine', None), 'downloader', None)
 
-    async def process_request(self, request, spider):
+    async def process_request(self, request: Request, spider: Any) -> None:
         if not self.enabled:
             return None
 
@@ -54,7 +63,7 @@ class AdaptiveConcurrencyMiddleware:
         request.meta['request_start_time'] = time.time()
         return None
 
-    async def process_response(self, request, response, spider):
+    async def process_response(self, request: Request, response: Response, spider: Any) -> Response:
         if not self.enabled or 'request_start_time' not in request.meta:
             return response
 
@@ -70,7 +79,7 @@ class AdaptiveConcurrencyMiddleware:
 
         return response
 
-    def _adjust_concurrency(self):
+    def _adjust_concurrency(self) -> None:
         """Adjust concurrency based on average response time"""
         avg_response_time = sum(self.response_times) / len(self.response_times)
         if avg_response_time <= 0:
@@ -87,7 +96,7 @@ class AdaptiveConcurrencyMiddleware:
         if new_concurrency != self.current_concurrency:
             self._set_concurrency(new_concurrency, avg_response_time)
 
-    def _set_concurrency(self, new_concurrency, avg_response_time):
+    def _set_concurrency(self, new_concurrency: int, avg_response_time: float) -> None:
         self.current_concurrency = new_concurrency
         downloader = self.downloader
         if downloader is not None:

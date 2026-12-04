@@ -1,62 +1,75 @@
+from __future__ import annotations
+
 import asyncio
+import os
 
 from importlib import import_module
 from importlib.util import module_from_spec
 from pkgutil import iter_modules
+from typing import TYPE_CHECKING, Any
 
 from aiofox.settings import Settings
 from aiofox.utils.tools import singleton, get_project_settings
+
+if TYPE_CHECKING:
+    from types import ModuleType
+    from aiofox.crawler import Crawler
 
 
 @singleton
 class CSlot:
 
-    def __init__(self):
-        self._object_slot_cls = {}
+    def __init__(self) -> None:
+        self._object_slot_cls: dict[str, Any] = {}
 
-    def get(self, sets: str, default=None) -> object:
+    def get(self, sets: str, default: Any = None) -> object:
         return self._object_slot_cls.get(sets, default)
 
-    def set(self, sets: str, obj: object):
+    def set(self, sets: str, obj: object) -> None:
         self._object_slot_cls.__setitem__(sets, obj)
 
-    def empty(self):
+    def empty(self) -> bool:
         return not bool(len(self._object_slot_cls))
 
 
 class Slot:
 
-    def __init__(self, settings, crawler):
-        self._objects_slot = {
+    def __init__(self, settings: Settings | None, crawler: Crawler | None) -> None:
+        self._objects_slot: dict[str, Any] = {
             'settings': settings,
             'crawler': crawler
         }
-        self._modules_slot = []
-        self._close = None
-        self.live_beat = None
+        self._modules_slot: list[ModuleType] = []
+        self._close: bool | None = None
+        self.live_beat: asyncio.Task[None] | None = None
 
     @property
-    def is_live(self):
+    def is_live(self) -> bool:
         return bool(self._close)
 
-    def get(self, sets: str, default=None) -> object:
+    def get(self, sets: str, default: Any = None) -> object:
         return self._objects_slot.get(sets, default)
 
-    def set(self, sets: str, obj: object):
+    def set(self, sets: str, obj: object) -> None:
         self._objects_slot.__setitem__(sets, obj)
 
-    def clear(self):
+    def clear(self) -> None:
         del self._objects_slot
         self._modules_slot = []
         self._close = True
 
-    def close(self):
+    def close(self) -> None:
         if self.live_beat:
             self.live_beat.cancel()
 
 
 class DependencyInjection:
-    def __init__(self, settings: Settings = None, crawler=None):
+    # set by the DependencyInjectionCls subclass; the base class only touches
+    # it through load_object_slot(cls=True), which subclass instances always
+    # provide
+    c_slot: Any
+
+    def __init__(self, settings: Settings | None = None, crawler: Crawler | None = None) -> None:
         if not settings:
             settings = Settings()
         self.settings = settings
@@ -64,21 +77,25 @@ class DependencyInjection:
         self.slot = Slot(settings, crawler)
 
     @classmethod
-    def from_settings(cls, settings, crawler):
+    def from_settings(cls, settings: Settings, crawler: Crawler | None) -> DependencyInjection:
         return cls(settings, crawler)
 
     @classmethod
-    def from_crawler(cls, crawler):
+    def from_crawler(cls, crawler: Crawler) -> DependencyInjection:
         return cls.from_settings(crawler.settings, crawler)
 
-    def load(self, key: str):
+    def load(self, key: str) -> Any:
         return self.slot.get(key)
 
     @staticmethod
-    def load_all_spider(dirname):
-        _class_objects = {}
-    
-        def load_all_spider_inner(dirname):
+    def load_all_spider(dirname: str) -> dict[str, Any]:
+        _class_objects: dict[str, Any] = {}
+        # an absolute path: Python keeps one file finder per path string, and a
+        # relative one went on pointing at the directory of an earlier call
+        dirname = os.path.abspath(dirname)
+
+        def load_all_spider_inner(dirname: str) -> None:
+            importer: Any
             for importer, package_name, ispkg in iter_modules([dirname]):
                 if ispkg:
                     load_all_spider_inner(dirname + '/' + package_name)
@@ -103,7 +120,7 @@ class DependencyInjection:
         return _class_objects
 
     @staticmethod
-    def load_object(path: str):
+    def load_object(path: str) -> Any:
         try:
             dot = path.rindex('.')
         except ValueError:
@@ -119,7 +136,7 @@ class DependencyInjection:
         else:
             return obj
 
-    def load_object_slot(self, key: str, path: str, cls=None):
+    def load_object_slot(self, key: str, path: str, cls: bool | None = None) -> Any:
         obj = self.load_object(path)
         if cls is None:
             obj = self.create_instance(obj, self.settings, self.crawler)
@@ -128,8 +145,8 @@ class DependencyInjection:
             self.c_slot.set(key, obj)
         return obj
 
-    def walk_modules(self, path: str):
-        mods = []
+    def walk_modules(self, path: str) -> list[ModuleType]:
+        mods: list[ModuleType] = []
         if hasattr(self, "slot"):
             mods = self.slot._modules_slot
         mod = import_module(path)
@@ -144,7 +161,8 @@ class DependencyInjection:
                     mods.append(submod)
         return mods
 
-    def create_instance(self, objcls, settings, crawler, *args, **kwargs):
+    def create_instance(self, objcls: Any, settings: Settings | None,
+                        crawler: Crawler | None, *args: Any, **kwargs: Any) -> Any:
         if settings is None:
             if crawler is None:
                 raise ValueError("Specify at least one of settings and crawler.")
@@ -158,7 +176,7 @@ class DependencyInjection:
         else:
             return objcls(*args, **kwargs)
 
-    async def inject_runner(self):
+    async def inject_runner(self) -> None:
         if any([not self.settings.get('DI_CONFIG'), not self.settings.get('DI_CONFIG_CLS')]):
             raise KeyError('Settings DI_CONFIG/DI_CONFIG_CLS not be None')
         for key, value in self.settings['DI_CONFIG'].items():
@@ -169,7 +187,7 @@ class DependencyInjection:
             self.load_object_slot(key, value)
         # self.slot.live_beat = asyncio.create_task(self.live_beat())
 
-    async def live_beat(self):
+    async def live_beat(self) -> None:
         while 1:
             if not self.slot.is_live:
                 await asyncio.sleep(20)
@@ -179,11 +197,11 @@ class DependencyInjection:
 
 class DependencyInjectionCls(DependencyInjection):
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.c_slot = CSlot()
         self.settings = get_project_settings()
 
-    def inject(self):
+    def inject(self) -> CSlot:
         if self.c_slot.empty():
             for key, value in self.settings['DI_CONFIG_CLS'].items():
                 self.load_object_slot(key, value, cls=True)
@@ -197,13 +215,13 @@ settings_ins = _create_dependency.settings
 
 
 class object_ref(type):
-    def __init__(msc, *args, **kwargs):
+    def __init__(msc: Any, *args: Any, **kwargs: Any) -> None:
         msc.di = _create_dependency.inject()
         msc.logger = msc.di.get("log").logger
         super().__init__(*args, **kwargs)
 
 
-def call_grace_instance(obj, *args, only_instance=None, **kwargs):
+def call_grace_instance(obj: Any, *args: Any, only_instance: bool | None = None, **kwargs: Any) -> Any:
 
     if isinstance(obj, str):
         obj = load_object(settings_ins['DI_CREATE_CLS'].get(obj))

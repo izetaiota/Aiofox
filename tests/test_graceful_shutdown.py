@@ -11,6 +11,7 @@ import tempfile
 import threading
 import time
 import unittest
+from functools import partial
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -77,6 +78,44 @@ class TestCloseOpenSpiders(unittest.IsolatedAsyncioTestCase):
         for task in asyncio.all_tasks():
             if task is not asyncio.current_task():
                 task.cancel()
+
+    async def test_the_shutdown_cancels_the_batches_of_a_run_in_progress(self):
+        # run() waits on one gather() per batch of crawlers and keeps them, so that
+        # the shutdown can cancel a batch that is still running
+        async def crawl(seconds):
+            await asyncio.sleep(seconds)
+
+        class FakeCrawler:  # a plain object: CrawlerProcess keeps its crawlers in a set
+            def __init__(self, seconds):
+                self.crawl = partial(crawl, seconds)
+
+        process = CrawlerProcess.__new__(CrawlerProcess)
+        process.settings = Settings({'SHUTDOWN_TIMEOUT': 0.2})
+        process._crawlers = set()
+        process._active = set()
+        process._group = []
+        process.bootstrap_failed = False
+        process.active_crawler(FakeCrawler(0.01))
+        running = asyncio.create_task(process.run())
+        await asyncio.sleep(0.005)
+        process.active_crawler(FakeCrawler(5))
+        await asyncio.sleep(0.1)  # the first batch is done and kept, the second one is running
+        self.assertTrue(process._group)
+
+        # the shutdown cancels every task of the loop, this test's own included
+        this_test = asyncio.current_task()
+        all_tasks = asyncio.all_tasks
+
+        def tasks_of_the_process():
+            return {task for task in all_tasks() if task is not this_test}
+
+        with patch.object(asyncio, 'all_tasks', tasks_of_the_process):
+            stopping = asyncio.create_task(process._graceful_stop_reactor())
+            await asyncio.sleep(0.1)
+        # it got past the batches (a list of results has no .cancel()): it is waiting now
+        if stopping.done() and not stopping.cancelled():
+            self.fail(f'the shutdown ended with {stopping.exception()!r}')
+        self.assertTrue(running.done())
 
 
 # -- end to end --------------------------------------------------------------

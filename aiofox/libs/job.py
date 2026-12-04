@@ -26,7 +26,7 @@ class JobDir:
     a save leaves the previous snapshot intact.
     """
 
-    def __init__(self, path: str):
+    def __init__(self, path: str) -> None:
         self.path = Path(path)
         self.state_file = self.path / STATE_FILENAME
 

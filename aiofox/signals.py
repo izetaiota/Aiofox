@@ -4,6 +4,7 @@ aiofox like for Aiofox signals
 These signals are documented in docs/topics/signals.rst. Please don't add new
 signals here without documenting them there.
 """
+from __future__ import annotations
 
 engine_started = object()
 engine_stopped = object()

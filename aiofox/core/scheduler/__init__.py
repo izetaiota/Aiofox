@@ -1,11 +1,22 @@
+from __future__ import annotations
+
 import asyncio
 import inspect
 import pickle
 
+from typing import TYPE_CHECKING, Any
+
 from aiofox.utils.log import logger as _module_logger
 
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
 
-async def _resolve(value):
+    from aiofox.crawler import Crawler
+    from aiofox.http import Request
+    from aiofox.spider import Spider
+
+
+async def _resolve(value: Any) -> Any:
     """Return *value*, awaiting it when a hook gave an awaitable instead.
 
     Dupefilter hooks may be plain methods or coroutines (``RedisDupeFilter``).
@@ -24,7 +35,7 @@ class Scheduler:
     back into the queue, so that a persistent queue can serve them again.
     """
 
-    def __init__(self, _queue_df, spider, stats, dupefilter=None):
+    def __init__(self, _queue_df: Any, spider: Spider, stats: Any, dupefilter: Any | None = None) -> None:
         self.queue = _queue_df
         self.stats = stats
         self.spider = spider
@@ -35,12 +46,12 @@ class Scheduler:
         self.resumed = False
 
     @classmethod
-    def from_crawler(cls, crawler):
+    def from_crawler(cls, crawler: Crawler) -> Scheduler:
         raise NotImplementedError(
             '{} from_crawler method must define'.format(cls.__class__.__name__))
 
     @staticmethod
-    def dupefilter_from_crawler(crawler):
+    def dupefilter_from_crawler(crawler: Crawler) -> Any | None:
         """Build the duplicate filter named by ``DUPEFILTER_CLASS``.
 
         Setting ``DUPEFILTER_CLASS = None`` disables duplicate filtering.
@@ -51,7 +62,7 @@ class Scheduler:
         dupefilter_cls = crawler.DI.load_object(path)
         return crawler.DI.create_instance(dupefilter_cls, crawler.settings, crawler)
 
-    async def enqueue_request(self, request):
+    async def enqueue_request(self, request: Request) -> bool:
         if not request.dont_filter and self.dupefilter is not None \
                 and await _resolve(self.dupefilter.request_seen(request)):
             if self.stats:
@@ -73,7 +84,7 @@ class Scheduler:
             return False
         return True
 
-    async def async_next_request(self, count=None):
+    async def async_next_request(self, count: int | None = None) -> list[Request]:
         # Use the provided count or get from settings
         if count is None:
             count = getattr(self.spider, 'settings', {}).get('TASK_BEAT_BATCH_SIZE', 100)
@@ -86,7 +97,7 @@ class Scheduler:
             await self.recover()
         return _results
 
-    async def open(self, start_requests):
+    async def open(self, start_requests: AsyncIterator[Request]) -> None:
         if asyncio.iscoroutine(self.queue):
             self.queue = await self.queue
         if self.dupefilter is not None:
@@ -99,30 +110,30 @@ class Scheduler:
         async for request in start_requests:
             await self.enqueue_request(request)
 
-    async def restore(self):
+    async def restore(self) -> bool:
         """Load a saved crawl state into the queue.
 
         Return ``True`` when the crawl resumes from a saved state.
         """
         return False
 
-    async def release(self, request):
+    async def release(self, request: Request) -> None:
         """Tell the queue that *request*, taken by :meth:`async_next_request`, is done."""
         finish = getattr(self.queue, 'finish', None)
         if finish is not None:
             await finish(request)
 
-    async def recover(self):
+    async def recover(self) -> None:
         """Give the requests a dead worker never released back to the queue."""
 
-    async def heartbeat(self):
+    async def heartbeat(self) -> None:
         """Called by the engine on every heartbeat while the spider is open."""
 
-    async def persist(self, slot, reason=None, force=False):
+    async def persist(self, slot: Any, reason: str | None = None, force: bool = False) -> None:
         """Write the crawl state to its storage. Only called with a reason (and
         ``force``) when the spider closes."""
 
-    async def close(self, slot):
+    async def close(self, slot: Any) -> None:
         reason = getattr(slot, 'close_reason', None) or 'finished'
         for request in list(getattr(slot, 'inprogress', None) or ()):
             # Requests still in flight go straight back into the queue, bypassing
@@ -140,8 +151,8 @@ class Scheduler:
         if self.dupefilter is not None:
             await _resolve(self.dupefilter.close(reason))
 
-    def __len__(self):
+    def __len__(self) -> int:
         return self.queue.qsize()
 
-    async def has_pending_requests(self):
+    async def has_pending_requests(self) -> bool:
         return len(self) > 0

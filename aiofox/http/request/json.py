@@ -1,10 +1,14 @@
+from __future__ import annotations
+
+from typing import Any
+
 from aiofox.http.request import Request
 
 
 class JsonRequest(Request):
     valid_form_methods = ['POST']
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         jsondata = kwargs.pop('jsondata', None)
         if jsondata and kwargs.get('method') is None:
             kwargs['method'] = 'POST'

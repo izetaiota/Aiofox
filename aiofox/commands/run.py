@@ -1,9 +1,16 @@
+from __future__ import annotations
+
 import os
+
+from typing import TYPE_CHECKING
 
 from aiofox.commands import BaseRunSpiderCommand
 from aiofox.commands.runspider import _import_file, iter_spider_classes
 from aiofox.exceptions import UsageError
 from aiofox.inject import DependencyInjection
+
+if TYPE_CHECKING:
+    import argparse
 
 
 class Command(BaseRunSpiderCommand):
@@ -16,18 +23,18 @@ class Command(BaseRunSpiderCommand):
 
     requires_project = False
 
-    def syntax(self):
+    def syntax(self) -> str:
         return "[options] [ <spider_file> | <spider> ]"
 
-    def short_desc(self):
+    def short_desc(self) -> str:
         return "Run a standalone spider file, or a project spider"
 
-    def long_desc(self):
+    def long_desc(self) -> str:
         return ("Run the spider defined in the given file (like runspider), or the named "
                 "project spider (like crawl). Inside a project and without arguments, run "
                 "the project's spider when it defines exactly one.")
 
-    def run(self, args, opts):
+    def run(self, args: list[str], opts: argparse.Namespace) -> None:
         if len(args) > 1:
             raise UsageError()
         target = args[0] if args else None
@@ -42,7 +49,7 @@ class Command(BaseRunSpiderCommand):
         if self.crawler_process.bootstrap_failed:
             self.exitcode = 1
 
-    def _run_file(self, filename, opts):
+    def _run_file(self, filename: str, opts: argparse.Namespace) -> None:
         if not os.path.exists(filename):
             raise UsageError(f"File not found: {filename}\n")
         try:
@@ -54,7 +61,7 @@ class Command(BaseRunSpiderCommand):
             raise UsageError(f"No spider found in file: {filename}\n")
         self.crawler_process.crawl(spclasses.pop(), **opts.spargs)
 
-    def _run_project_spider(self, name, opts):
+    def _run_project_spider(self, name: str | None, opts: argparse.Namespace) -> None:
         module = self.settings.get('NEWSPIDER_MODULE')
         if not module:
             raise UsageError(

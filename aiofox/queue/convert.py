@@ -1,8 +1,12 @@
 """
 Helper functions for serializing (and deserializing) requests.
 """
+from __future__ import annotations
+
 import inspect
 import json
+
+from typing import TYPE_CHECKING, Any, Callable
 
 from aiofox import call_grace_instance
 from aiofox.http import Request
@@ -10,17 +14,20 @@ from aiofox.utils.tools import to_unicode
 from aiofox.inject import load_object
 from anti_header import Headers
 
+if TYPE_CHECKING:
+    from aiofox.spider import Spider
 
-def request_to_dict(request, spider=None):
+
+def request_to_dict(request: Request, spider: Spider | None = None) -> dict[str, Any]:
     """Convert Request object to a dict.
 
     If a spider is given, it will try to find out the name of the spider method
     used in the callback and store that as the callback.
     """
-    cb = request.callback
+    cb: Any = request.callback
     if callable(cb):
         cb = _find_method(spider, cb)
-    eb = request.errback
+    eb: Any = request.errback
     if callable(eb):
         eb = _find_method(spider, eb)
     d = {
@@ -47,7 +54,7 @@ def request_to_dict(request, spider=None):
     return d
 
 
-def request_from_dict(d, spider=None):
+def request_from_dict(d: dict[str, Any], spider: Spider | None = None) -> Any:
     """Create Request object from a dict.
 
     If a spider is given, it will try to resolve the callbacks looking at the
@@ -91,7 +98,7 @@ def request_from_dict(d, spider=None):
     )
 
 
-def _find_method(obj, func):
+def _find_method(obj: Any, func: Callable[..., Any]) -> str:
     # Only instance methods contain ``__func__``
     if obj and hasattr(func, '__func__'):
         members = inspect.getmembers(obj, predicate=inspect.ismethod)
@@ -108,7 +115,7 @@ def _find_method(obj, func):
     raise ValueError(f"Function {func} is not an instance method in: {obj}")
 
 
-def _get_method(obj, name):
+def _get_method(obj: Any, name: str) -> Any:
     name = str(name)
     try:
         return getattr(obj, name)

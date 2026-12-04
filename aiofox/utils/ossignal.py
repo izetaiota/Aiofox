@@ -1,4 +1,9 @@
+from __future__ import annotations
+
 import signal
+
+from collections.abc import Callable
+from typing import Any
 
 
 signal_names = {}
@@ -9,7 +14,7 @@ for signame in dir(signal):
             signal_names[signum] = signame
 
 
-def install_shutdown_handlers(function, override_sigint=True):
+def install_shutdown_handlers(function: Callable[..., Any] | int, override_sigint: bool = True) -> None:
     """Install the given function as a signal handler for all common shutdown
     signals (such as SIGINT, SIGTERM, etc). If override_sigint is ``False`` the
     SIGINT handler won't be install if there is already a handler in place
