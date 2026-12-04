@@ -570,3 +570,101 @@ aiofox runspider resumable_quotes.py   # 日志出现 Resuming crawl from crawl-
 - 续爬会跳过 `start_requests()`：队列与指纹被恢复，种子要么在队列里要么已抓过；Item 不去重，下游按业务主键处理。
 
 Redis 多 worker 模式的确认与在途回收（worker 被强杀不丢单）见[§5 Redis 分布式多机采集](#5-redis-分布式多机采集与外部任务投递)与[断点续爬与 Redis](./persistence.md)。
+
+---
+
+## 14. 登录：带 CSRF 令牌的表单
+
+完整示例：[`example/login_quotes.py`](../example/login_quotes.py)，对 quotes.toscrape.com 的演示登录实跑通过。
+
+登录页的表单里有一个隐藏的 `csrf_token`，每次都不一样：先请求登录页取出令牌，再用 `FormRequest` 把表单提交回去。登录成功后站点回一个 302 并设置会话 Cookie，之后的请求都要带着它，所以要打开 `COOKIES_ENABLED`（默认关闭）：
+
+```python
+from aiofox.http import FormRequest
+from aiofox.spider import Spider
+
+LOGIN = "https://quotes.toscrape.com/login"
+
+
+class LoginQuotesSpider(Spider):
+    name = "login_quotes"
+    start_urls = [LOGIN]
+    custom_settings = {"COOKIES_ENABLED": True}
+
+    async def parse(self, response):
+        """登录页：填好表单提交回去。"""
+        yield FormRequest(
+            LOGIN,
+            formdata={
+                "csrf_token": response.css('input[name="csrf_token"]::attr(value)').get(),
+                "username": "aiofox",
+                "password": "anything: the demo site takes every password",
+            },
+            callback=self.after_login,
+        )
+
+    async def after_login(self, response):
+        """登录后站点把用户送到的第一页名言。"""
+        if not response.css('a[href="/logout"]'):
+            # 回来的是表单而不是页面：站点拒绝了这次登录
+            self.logger.warning("The login did not take: {url}", url=response.url)
+            return
+        async for output in self.parse_quotes(response):
+            yield output
+```
+
+`parse_quotes` 解析名言并跟随翻页，写法与 [`example/single_quotes.py`](../example/single_quotes.py) 相同。
+
+- 302 上设置的会话 Cookie 会进 Cookie 罐，不管重定向由 HTTP 库自己跟随（默认）还是由 `RedirectMiddleware` 跟随，见[内置中间件与缓存 §5](./middlewares.md#5-cookie)。
+- 同一个爬虫里既有登录态的请求又有匿名请求时，用 `meta["cookiejar"]` 分罐。
+
+---
+
+## 15. 抓取 JSON 接口（AJAX 翻页）
+
+完整示例：[`example/ajax_quotes.py`](../example/ajax_quotes.py)。
+
+页面的数据往往来自一个 JSON 接口。直接请求接口、用 `await response.json` 读结果，解析就不依赖页面标记，翻页信息也在返回的 JSON 里：
+
+```python
+from aiofox.http import Request
+from aiofox.spider import Spider
+
+API = "https://quotes.toscrape.com/api/quotes"
+
+
+class AjaxQuotesSpider(Spider):
+    name = "ajax_quotes"
+    # 内存调度器要求 start_urls 非空，即使下面的 start_requests() 自己构造请求（见 FAQ 第 3 题）
+    start_urls = [f"{API}?page=1"]
+
+    async def start_requests(self):
+        for url in self.start_urls:
+            yield Request(url, headers={"Accept": "application/json"}, callback=self.parse)
+
+    async def parse(self, response):
+        data = await response.json
+        for quote in data["quotes"]:
+            yield {"text": quote["text"], "author": quote["author"]["name"], "tags": quote["tags"]}
+        if data.get("has_next"):
+            yield Request(f"{API}?page={data['page'] + 1}", callback=self.parse)
+```
+
+---
+
+## 16. 多进程共享一个 Redis 队列：`example/redis_workers/`
+
+完整示例：[`example/redis_workers/`](../example/redis_workers)，两个脚本：`quotes_worker.py` 是爬虫，每个 worker 进程跑一份；`feeder.py` 往队列里投递种子请求，不依赖任何爬虫进程。
+
+```shell
+# 每个终端一个 worker
+REDIS_URI=redis://127.0.0.1:6379/0 aiofox runspider example/redis_workers/quotes_worker.py -L INFO
+
+# 投递 10 页种子
+REDIS_URI=redis://127.0.0.1:6379/0 python example/redis_workers/feeder.py 10
+```
+
+- 爬虫的 `start_urls` 是空的，请求全部来自队列；`custom_settings` 里指定 `RedisScheduler`、`REDIS_URI`、`QUEUE_KEY`，以及 `RedisDupeFilter`：去重指纹也共享，同一个作者页只抓一次，不管是哪个 worker 先排到它。
+- `SPIDER_IDLE = False`（默认）时，队列空了、别的 worker 也没有在途请求之后 worker 自己退出；设为 `True` 则常驻等待新任务。
+- `DUPEFILTER_TIMEOUT` 让指纹一小时后过期，示例可以反复运行。
+- `deploy/docker-compose.yml` 起一个 Redis 和常驻的 worker（`SPIDER_IDLE=True`），在宿主机上运行 `feeder.py` 投递即可；加 `--scale worker=3` 多起几个，共用同一个队列。

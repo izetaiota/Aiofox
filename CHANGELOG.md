@@ -26,7 +26,8 @@
 - **指纹配置**：
   - `PLAYWRIGHT_INIT_SCRIPTS`：每个浏览器上下文先于页面脚本运行的 JS（`.js` 结尾的条目是文件路径）。
   - `CURL_IMPERSONATE` 与单请求 `meta["impersonate"]`：指定 curl_cffi 处理器模仿的浏览器（一个名字，或每个请求随机选一个的列表）。不设置时仍是原行为（`TLS_CIPHERS = True` 才随机模仿）。
-- **文档**：新增 `doc/metrics.md`、`doc/anti-block.md`（代理池、反爬检测、指纹配置）。
+- **示例与部署**：新增 `example/login_quotes.py`（带 CSRF 令牌的登录表单）、`example/ajax_quotes.py`（JSON 接口翻页）、`example/proxy_pool_quotes.py`（代理池 + 反爬检测）与 `example/redis_workers/`（多个 worker 进程共享 Redis 队列，`feeder.py` 从外部投递）；新增 `deploy/docker-compose.yml`（Redis 与共享队列的 worker）。
+- **文档**：新增 `doc/metrics.md`、`doc/anti-block.md`（代理池、反爬检测、指纹配置）；`doc/examples.md` 新增登录、JSON 接口、Redis 多进程三节，代理一节改为内置代理池。
 - **运行指标**（`aiofox.libs.metrics`，不引入运行时依赖）：
   - 下载器中间件 `MetricsMiddleware`（权重 845，`METRICS_ENABLED`，默认开启）按爬虫和域名记录：请求尝试数、按状态码的响应数、按异常的失败数、每次尝试的耗时直方图，以及 Item 的去向（`scraped` / `dropped` / `error`）；下载器的在途、排队、传输中与并发上限作为 gauge 在采集时实时读取。域名标签上限 `METRICS_MAX_DOMAINS`（默认 1000），超出部分记为 `other`。
   - 指标挂在 `crawler.metrics` 上（进程级注册表），可读取，也可加自定义的 counter / gauge / histogram。

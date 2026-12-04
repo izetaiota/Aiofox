@@ -1,0 +1,46 @@
+# A crawl shared by several workers, through a Redis queue: the example in
+# example/redis_workers.
+#
+#   docker compose -f deploy/docker-compose.yml up --build
+#
+# The worker waits on the queue for good (SPIDER_IDLE=True). Feed it from the
+# host, as often as you like:
+#
+#   REDIS_URI=redis://127.0.0.1:6379/0 python example/redis_workers/feeder.py 10
+#
+# More workers on the same queue: add --scale worker=3 to the command above.
+#
+# Redis is published on 127.0.0.1 only. Another Redis already on 6379? Pick
+# another port for both sides:
+#
+#   REDIS_PORT=6380 docker compose -f deploy/docker-compose.yml up --build
+#   REDIS_URI=redis://127.0.0.1:6380/0 python example/redis_workers/feeder.py
+
+services:
+  redis:
+    image: redis:7-alpine
+    # the queue needs no persistence: a restart begins an empty crawl
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  worker:
+    build:
+      context: ..
+      target: http
+    environment:
+      REDIS_URI: redis://redis:6379/0
+    # the image holds the package alone: the example is mounted from the checkout
+    volumes:
+      - ../example:/project/example:ro
+    working_dir: /project
+    command: ["runspider", "example/redis_workers/quotes_worker.py", "-L", "INFO", "-s", "SPIDER_IDLE=True"]
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: "no"
