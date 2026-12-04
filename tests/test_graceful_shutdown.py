@@ -170,7 +170,11 @@ class TestGracefulShutdownEndToEnd(_CrawlCase):
             while not self.hits('/slow?secs=3'):
                 self.assertLess(time.monotonic() - started, 10, 'the crawl did not start')
                 await asyncio.sleep(0.02)
-            await asyncio.sleep(0.2)  # the slow request is in flight, the fast one is done
+            # the fast request is done and the slow one (3 seconds) still in flight; on a busy
+            # machine the fast one takes longer than any fixed wait, so it is waited for
+            while not crawler.spider.visited:
+                self.assertLess(time.monotonic() - started, 2.5, 'the fast request was not crawled in time')
+                await asyncio.sleep(0.02)
             crawler.spider.loop.call_soon_threadsafe(
                 process._signal_shutdown, signal.SIGTERM, None)
             while thread.is_alive():
