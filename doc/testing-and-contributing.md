@@ -137,6 +137,18 @@ python -m mypy
 - `dev` extra 要求 `mypy >= 2.4`，代码按这个版本校验，其它版本的结果可能不同。它对「返回类型含 `None` 的函数在末尾隐式返回」会报错，所以包内这类函数一律写显式的 `return None`。确实无法用注解表达的动态部分才用 `# type: ignore[错误码]`，并且必须带错误码（`warn_unused_ignores` 开着，多余的 ignore 本身会报错）。
 - `tests/test_type_annotations.py` 守住这一点：它检查包内每个函数的参数与返回值都有注解（只依赖标准库），并在装了 mypy 时实际运行 `python -m mypy`（未安装时自动跳过）。新增或修改包内代码时请保持注解完整，否则该测试会失败。
 
+### 2.5 持续集成（GitHub Actions）
+
+`.github/workflows/ci.yml` 在每次推送到 `main`、`feat/**`、`fix/**` 以及每个 Pull Request 上运行，同一分支上的新推送会取消尚未结束的旧运行：
+
+| 任务 | 内容 |
+|---|---|
+| `lint` | Python 3.12：`ruff check .`、`compileall`（告警视为错误）、`python -m mypy` |
+| `test` | Python 3.12 与 3.13 各一遍：安装 `.[dev,playwright]` 与 chromium 后运行 `python -W default -m tests.run_tests`；失败时保留测试日志产物 |
+| `build` | `python -m build` + `twine check dist/*`，并上传构建出的分发包 |
+
+Pull Request 模板（`.github/pull_request_template.md`）里的清单就是这四项：测试全绿、`ruff` 与 `mypy` 无报告、文档与实际行为一致。Issue 模板在 `.github/ISSUE_TEMPLATE/`。
+
 ---
 
 ## 3. 性能剖析与调试
