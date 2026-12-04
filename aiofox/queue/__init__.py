@@ -49,5 +49,7 @@ class BaseQueue:
         await self.server.delete(self.key)
 
     async def close(self):
-        if hasattr(self.server, "close"):
-            await self.server.close()
+        # redis.asyncio deprecates close() in favour of aclose()
+        close = getattr(self.server, "aclose", None) or getattr(self.server, "close", None)
+        if close is not None:
+            await close()

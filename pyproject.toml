@@ -62,6 +62,12 @@ requests = ["requests"]
 curl_cffi = ["curl_cffi"]
 rabbitmq = ["pika"]
 playwright = ["playwright"]
+images = ["Pillow>=10"]
+dev = [
+    "mypy>=1.11",
+    "fakeredis[lua]>=2.24",
+    "Pillow>=10",
+]
 
 [project.urls]
 Homepage = "https://github.com/izetaiota/Aiofox"

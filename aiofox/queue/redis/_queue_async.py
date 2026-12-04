@@ -1,40 +1,240 @@
-from redis.asyncio import Redis, BlockingConnectionPool
+"""Asynchronous priority queue on a Redis sorted set.
+
+The queue is one ZSET (higher ``Request.priority`` first). A request is not
+lost when a worker dies after taking it: :meth:`PriorityQueue.pop` moves the
+requests it returns to that worker's own *in-flight* set, and they leave it
+only when the worker acknowledges them (:meth:`PriorityQueue.finish`).
+
+Every worker refreshes a heartbeat (:meth:`PriorityQueue.heartbeat`). A worker
+whose heartbeat expired is dead, and nothing will acknowledge its requests any
+more: :meth:`PriorityQueue.recover` puts all of them back into the queue. The
+requests of a living worker are only given back when they stayed in flight
+longer than the in-flight timeout (that worker is probably stuck).
+
+Keys, for a queue named ``key``::
+
+    key                     the queue:            request -> -priority
+    key:workers             the workers:          worker id -> last heartbeat
+    key:inflight:<id>       in flight per worker: request -> time taken
+"""
+from __future__ import annotations
+
+import os
+import socket
+import time
+import uuid
+import weakref
+
+from redis.asyncio import BlockingConnectionPool, Redis
 
 from aiofox.queue import BaseQueue
+from aiofox.utils.log import logger as _module_logger
+
+INFLIGHT_PREFIX = ':inflight:'
+WORKERS_SUFFIX = ':workers'
+
+# Take the first ARGV[1]+1 requests out of the queue, register them as in flight
+# for ARGV[3] and refresh that worker's heartbeat. One script, so that no crash
+# can happen between the steps.
+_POP_SCRIPT = """
+local items = redis.call('ZRANGE', KEYS[1], 0, tonumber(ARGV[1]))
+if #items > 0 then
+    redis.call('ZREMRANGEBYRANK', KEYS[1], 0, tonumber(ARGV[1]))
+    for _, item in ipairs(items) do
+        redis.call('ZADD', KEYS[2], ARGV[2], item)
+    end
+end
+redis.call('ZADD', KEYS[3], ARGV[2], ARGV[3])
+return items
+"""
+
+# Give the in-flight requests back to the queue: all those of the workers whose
+# heartbeat is older than ARGV[2] seconds (they are dead), and those of the
+# living workers taken more than ARGV[3] seconds ago (they are probably stuck).
+_RECOVER_SCRIPT = """
+local function put_back(inflight, newest)
+    local items = redis.call('ZRANGEBYSCORE', inflight, '-inf', newest)
+    for _, item in ipairs(items) do
+        local score = 0
+        local ok, data = pcall(cjson.decode, item)
+        if ok then
+            local priority = tonumber(data['priority'])
+            if priority then score = -priority end
+        end
+        redis.call('ZADD', KEYS[1], score, item)
+    end
+    if #items > 0 then
+        redis.call('ZREMRANGEBYSCORE', inflight, '-inf', newest)
+    end
+    return #items
+end
+
+local moved = 0
+for _, worker in ipairs(redis.call('ZRANGEBYSCORE', KEYS[2], '-inf', ARGV[1] - ARGV[2])) do
+    moved = moved + put_back(ARGV[4] .. worker, '+inf')
+    redis.call('DEL', ARGV[4] .. worker)
+    redis.call('ZREM', KEYS[2], worker)
+end
+local timeout = tonumber(ARGV[3])
+if timeout > 0 then
+    for _, worker in ipairs(redis.call('ZRANGE', KEYS[2], 0, -1)) do
+        moved = moved + put_back(ARGV[4] .. worker, ARGV[1] - timeout)
+    end
+end
+return moved
+"""
+
+
+def default_worker_id() -> str:
+    """Tell this worker apart from the others sharing the queue."""
+    return f'{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:8]}'
+
+
+def create_redis_client(redis_tcp) -> Redis:
+    """Build an async Redis client for the connection described by *redis_tcp*.
+
+    *redis_tcp* is a connection URL (``REDIS_URI``) or a dict of keyword
+    arguments for the client (``REDIS_TCP``). Nothing is sent to the server
+    here: the connection is established by the first command.
+    """
+    if isinstance(redis_tcp, str):
+        redis_tcp = {'url': redis_tcp}
+    kwargs = dict(redis_tcp) if redis_tcp else {}
+    url = kwargs.pop('url', None)
+    if url:
+        pool = BlockingConnectionPool.from_url(url, **kwargs)
+    else:
+        pool = BlockingConnectionPool(**kwargs)
+    return Redis(connection_pool=pool)
 
 
 class PriorityQueue(BaseQueue):
-    def __init__(self, server, spider, key=None, serializer="pickle"):
+    def __init__(self, server, spider, key=None, serializer="pickle", worker_id=None, worker_ttl=30.0):
         super().__init__(server, spider, key)
         self.serializer = self.__compat__[serializer]
+        self.logger = _module_logger
+        self.worker_id = worker_id or default_worker_id()
+        # a worker whose last heartbeat is older than this is dead
+        self.worker_ttl = float(worker_ttl)
+        self.workers_key = f'{self.key}{WORKERS_SUFFIX}'
+        self.inflight_key = f'{self.key}{INFLIGHT_PREFIX}{self.worker_id}'
+        # Request -> the encoded member kept in the in-flight set, until the
+        # request is acknowledged. Weak keys: a request dropped without being
+        # acknowledged must not be kept alive here.
+        self._payloads = weakref.WeakKeyDictionary()
+        self._pop_script = server.register_script(_POP_SCRIPT)
+        self._recover_script = server.register_script(_RECOVER_SCRIPT)
+
+    def inflight_key_of(self, worker_id) -> str:
+        return f'{self.key}{INFLIGHT_PREFIX}{worker_id}'
 
     async def qsize(self) -> int:
         return await self.server.zcard(self.key)
 
+    @staticmethod
+    def _score(request) -> float:
+        """Sorted-set score of *request*: higher priority comes first."""
+        priority = getattr(request, 'priority', None)
+        if priority is None:
+            # plain mappings, as accepted by the synchronous producer queue
+            priority = request.get('priority', 0)
+        return -float(priority or 0)
+
     async def push(self, request):
         data = self._encode_request(request)
-        score = -request.get('priority', 1)
-        await self.server.zadd(self.key, {data: score})
+        await self.server.zadd(self.key, {data: self._score(request)})
 
     async def mpush(self, requests: list):
         async with self.server.pipeline() as pipe:
             for request in requests:
                 data = self._encode_request(request)
-                score = -request.get('priority', 1)
-                pipe.zadd(self.key, {data: score})
+                pipe.zadd(self.key, {data: self._score(request)})
             await pipe.execute()
 
-    async def pop(self, timeout: int = 0, count: int = 0):
-        async with self.server.pipeline(transaction=True) as pipe:
-            results, _ = await (
-                pipe.zrange(self.key, 0, count)
-                    .zremrangebyrank(self.key, 0, count)
-                    .execute()
-            )
+    async def pop(self, timeout: int = 0, count: int = 0) -> list:
+        """Take up to *count* requests out of the queue.
+
+        ``count`` 0 means one request. The requests returned are registered in
+        this worker's in-flight set; call :meth:`finish` once each of them is
+        done. The call also refreshes the worker's heartbeat.
+        """
+        count = max(int(count or 1), 1)
+        items = await self._pop_script(keys=[self.key, self.inflight_key, self.workers_key],
+                                       args=[count - 1, time.time(), self.worker_id])
         _results = []
-        for result in results:
-            _results.append(self._decode_request(result))
+        for item in items or []:
+            try:
+                request = self._decode_request(item)
+            except Exception:
+                # it can never be decoded: do not let a recover pass serve it again
+                self.logger.error("Dropping a queue item of {key} that cannot be decoded: {item!r}",
+                                  **{'key': self.key, 'item': item})
+                await self.server.zrem(self.inflight_key, item)
+                continue
+            self._payloads[request] = item
+            _results.append(request)
         return _results
+
+    async def finish(self, request) -> None:
+        """Acknowledge *request*: it was taken by :meth:`pop` and its work is done."""
+        item = self._payloads.pop(request, None)
+        if item is not None:
+            await self.server.zrem(self.inflight_key, item)
+
+    async def heartbeat(self) -> None:
+        """Tell the other workers that this one is alive."""
+        await self.server.zadd(self.workers_key, {self.worker_id: time.time()})
+
+    async def unregister(self) -> None:
+        """Leave the worker set (on a normal shutdown)."""
+        await self.server.zrem(self.workers_key, self.worker_id)
+
+    async def inflight_size(self) -> int:
+        """Requests in flight, for every worker."""
+        workers = await self.server.zrange(self.workers_key, 0, -1)
+        if not workers:
+            return 0
+        async with self.server.pipeline() as pipe:
+            for worker in workers:
+                pipe.zcard(self.inflight_key_of(worker.decode()))
+            return int(sum(await pipe.execute()))
+
+    async def others_inflight_size(self) -> int:
+        """Requests in flight for the other workers that are alive.
+
+        While there are some, new requests may still come: the other workers
+        are going to schedule what their callbacks produce.
+        """
+        live_since = time.time() - self.worker_ttl
+        workers = await self.server.zrangebyscore(self.workers_key, live_since, '+inf')
+        others = [worker for worker in workers if worker != self.worker_id.encode()]
+        if not others:
+            return 0
+        async with self.server.pipeline() as pipe:
+            for worker in others:
+                pipe.zcard(self.inflight_key_of(worker.decode()))
+            return int(sum(await pipe.execute()))
+
+    async def recover(self, timeout: float) -> int:
+        """Put the in-flight requests of dead workers, and the ones taken more
+        than *timeout* seconds ago by living workers, back into the queue.
+
+        Return how many requests were moved.
+        """
+        now = time.time()
+        moved = await self._recover_script(
+            keys=[self.key, self.workers_key],
+            args=[now, self.worker_ttl, timeout, f'{self.key}{INFLIGHT_PREFIX}'])
+        return int(moved or 0)
+
+    async def clear(self):
+        workers = [worker.decode() for worker in await self.server.zrange(self.workers_key, 0, -1)]
+        async with self.server.pipeline() as pipe:
+            pipe.delete(self.key)
+            pipe.delete(self.workers_key)
+            for worker in workers:
+                pipe.delete(self.inflight_key_of(worker))
+            await pipe.execute()
 
 
 class AsyncRedis:
@@ -42,9 +242,7 @@ class AsyncRedis:
 
     def __init__(self, *args, **kwargs):
         self.args = args
-        if not kwargs:
-            self.kwargs = self.validator(kwargs)
-        self.kwargs = kwargs
+        self.kwargs = kwargs or self.validator(kwargs)
 
     @staticmethod
     def validator(params: dict) -> dict:
@@ -57,12 +255,7 @@ class AsyncRedis:
     @property
     async def get_redis_pool(self) -> Redis:
         if not self.__redis_instance:
-            url = self.kwargs.pop('url', None)
-            if url:
-                connection_pool = BlockingConnectionPool.from_url(url, **self.kwargs)
-            else:
-                connection_pool = BlockingConnectionPool(**self.kwargs)
-            self.__redis_instance = Redis(connection_pool=connection_pool)
+            self.__redis_instance = create_redis_client(self.kwargs)
         return self.__redis_instance
 
     async def close(self):
@@ -70,7 +263,7 @@ class AsyncRedis:
             await self.__redis_instance.aclose()
 
 
-async def aio_priority_queue(key: str, redis_tcp, spider) -> PriorityQueue:
+async def aio_priority_queue(key: str, redis_tcp, spider, **kwargs) -> PriorityQueue:
     """
     # unit test example
     async def run():
@@ -81,8 +274,7 @@ async def aio_priority_queue(key: str, redis_tcp, spider) -> PriorityQueue:
                     "db": 15
                 }
         queue = await aio_priority_queue('message:queue', REDIS_TCP)
-        # await queue.push({"url": "https://www.baidu.com/?kw=1", "task_id": '123'})
-        print(await queue.pop())
+        print(await queue.pop(count=10))
 
 
     if __name__ == "__main__":
@@ -92,8 +284,8 @@ async def aio_priority_queue(key: str, redis_tcp, spider) -> PriorityQueue:
 
     if isinstance(redis_tcp, str):
         redis_tcp = {'url': redis_tcp}
-    server = await AsyncRedis(**redis_tcp).get_redis_pool
-    return PriorityQueue(server=server, spider=spider, key=key, serializer='json')
+    server = create_redis_client(redis_tcp)
+    return PriorityQueue(server=server, spider=spider, key=key, serializer='json', **kwargs)
 
 
 spider_aio_priority_queue = aio_priority_queue

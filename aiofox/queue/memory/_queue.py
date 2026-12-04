@@ -21,6 +21,15 @@ class PriorityQueue(BaseQueue):
         _item = await self.server.get()
         return [self._decode_request(_item)]
 
+    def peek_all(self) -> list:
+        """Every queued item, encoded, in the order ``pop`` returns them."""
+        return list(self.server._queue)
+
+    def extend(self, items) -> None:
+        """Add encoded items (as returned by :meth:`peek_all`) to the end of the queue."""
+        for item in items:
+            self.server.put_nowait(item)
+
 
 def memory_queue(spider) -> PriorityQueue:
     """

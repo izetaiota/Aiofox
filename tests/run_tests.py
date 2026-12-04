@@ -17,7 +17,11 @@ from test_adaptive_concurrency import (
     TestAdaptiveConcurrencyWithRealDownloader,
 )
 from test_py312_upgrade import TestPy312Upgrade
-from test_downloader_slots import TestDownloaderRoutingAndConcurrency, TestDownloaderSlots
+from test_downloader_slots import (
+    TestDownloaderHandlerSetting,
+    TestDownloaderRoutingAndConcurrency,
+    TestDownloaderSlots,
+)
 from test_dupefilter import (
     TestDupefilterFromCrawler,
     TestMemoryDupeFilter,
@@ -39,10 +43,19 @@ from test_cli_commands import (
     TestNewCommand,
     TestRunCommand,
 )
+from test_engine_request_tracking import TestDownloaderOutputTracking, TestScraper
+from test_redis_scheduler import (
+    TestRedisConfiguration,
+    TestRedisDupeFilter,
+    TestRedisQueue,
+    TestRedisScheduler,
+)
 
 # End-to-end crawls come last: every one of them waits for the engine's 5s idle heartbeat.
 # The browser ones skip themselves when Playwright or its browser is not installed.
 from test_crawl_e2e import TestCrawlEndToEnd, TestHybridCrawlWithBrowser, TestLateMarkupWithBrowser
+from test_jobdir import TestJobDir, TestMemorySchedulerJobDir, TestJobDirResumeEndToEnd
+from test_graceful_shutdown import TestCloseOpenSpiders, TestGracefulShutdownEndToEnd
 
 
 TEST_CASES = (
@@ -54,6 +67,7 @@ TEST_CASES = (
     TestPy312Upgrade,
     TestDownloaderSlots,
     TestDownloaderRoutingAndConcurrency,
+    TestDownloaderHandlerSetting,
     TestRequestFingerprint,
     TestMemoryDupeFilter,
     TestSchedulerDupeFiltering,
@@ -70,7 +84,18 @@ TEST_CASES = (
     TestRunCommand,
     TestCliLoggingOptions,
     TestCommandsAreRegistered,
+    TestDownloaderOutputTracking,
+    TestScraper,
+    TestRedisQueue,
+    TestRedisScheduler,
+    TestRedisDupeFilter,
+    TestRedisConfiguration,
+    TestJobDir,
+    TestMemorySchedulerJobDir,
+    TestCloseOpenSpiders,
     TestCrawlEndToEnd,
+    TestJobDirResumeEndToEnd,
+    TestGracefulShutdownEndToEnd,
     TestHybridCrawlWithBrowser,
     TestLateMarkupWithBrowser,
 )

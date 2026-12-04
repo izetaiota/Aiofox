@@ -1,13 +1,37 @@
 import asyncio
+import inspect
+
+from aiofox.utils.log import logger as _module_logger
+
+
+async def _resolve(value):
+    """Return *value*, awaiting it when a hook gave an awaitable instead.
+
+    Dupefilter hooks may be plain methods or coroutines (``RedisDupeFilter``).
+    """
+    if inspect.isawaitable(value):
+        return await value
+    return value
 
 
 class Scheduler:
+    """Base scheduler: a queue of requests and the dupefilter guarding it.
+
+    A request leaves the queue through :meth:`async_next_request` and is
+    ``release``d by the engine once its response (or its download failure) is
+    processed. When the spider closes, the requests that were not finished go
+    back into the queue, so that a persistent queue can serve them again.
+    """
 
     def __init__(self, _queue_df, spider, stats, dupefilter=None):
         self.queue = _queue_df
         self.stats = stats
         self.spider = spider
         self.dupefilter = dupefilter
+        self.logger = getattr(self, 'logger', None) or _module_logger
+        # set by open() when a saved crawl state was restored: the start
+        # requests are then skipped, the restored queue replaces them
+        self.resumed = False
 
     @classmethod
     def from_crawler(cls, crawler):
@@ -28,10 +52,10 @@ class Scheduler:
 
     async def enqueue_request(self, request):
         if not request.dont_filter and self.dupefilter is not None \
-                and self.dupefilter.request_seen(request):
+                and await _resolve(self.dupefilter.request_seen(request)):
             if self.stats:
                 self.stats.inc_value('dupefilter/filtered', spider=self.spider)
-            self.dupefilter.log(request, self.spider)
+            await _resolve(self.dupefilter.log(request, self.spider))
             return False
         if self.stats:
             self.stats.inc_value('scheduler/enqueued/redis', spider=self.spider)
@@ -46,28 +70,64 @@ class Scheduler:
         _results = await self.queue.pop(count=count)
         if self.stats and _results:
             self.stats.inc_value('scheduler/dequeued/redis', count=len(_results), spider=self.spider)
+        elif not _results:
+            # an idle worker is the right moment to take back what a dead worker never finished
+            await self.recover()
         return _results
 
     async def open(self, start_requests):
         if asyncio.iscoroutine(self.queue):
             self.queue = await self.queue
         if self.dupefilter is not None:
-            self.dupefilter.open()
+            await _resolve(self.dupefilter.open())
+        self.resumed = await self.restore()
+        if self.resumed:
+            # the saved queue already holds the start requests that were not crawled
+            return
+        await self.recover()
         async for request in start_requests:
             await self.enqueue_request(request)
 
+    async def restore(self):
+        """Load a saved crawl state into the queue.
+
+        Return ``True`` when the crawl resumes from a saved state.
+        """
+        return False
+
+    async def release(self, request):
+        """Tell the queue that *request*, taken by :meth:`async_next_request`, is done."""
+        finish = getattr(self.queue, 'finish', None)
+        if finish is not None:
+            await finish(request)
+
+    async def recover(self):
+        """Give the requests a dead worker never released back to the queue."""
+
+    async def heartbeat(self):
+        """Called by the engine on every heartbeat while the spider is open."""
+
+    async def persist(self, slot, reason=None, force=False):
+        """Write the crawl state to its storage. Only called with a reason (and
+        ``force``) when the spider closes."""
+
     async def close(self, slot):
-        if slot.inprogress:
+        reason = getattr(slot, 'close_reason', None) or 'finished'
+        for request in list(getattr(slot, 'inprogress', None) or ()):
             # Requests still in flight go straight back into the queue, bypassing
             # the dupefilter that has already seen them, so that a persistent
             # queue can resume them in a later run.
-            for request in slot.inprogress:
-                if self.stats:
-                    self.stats.inc_value('scheduler/enqueued/redis', spider=self.spider)
-                await self.queue.push(request)
+            if self.stats:
+                self.stats.inc_value('scheduler/enqueued/redis', spider=self.spider)
+            await self.queue.push(request)
+            await self.release(request)
+            remove_request = getattr(slot, 'remove_request', None)
+            if remove_request is not None:
+                remove_request(request)
+        await self.persist(slot, reason=reason, force=True)
         await self.queue.close()
         if self.dupefilter is not None:
-            self.dupefilter.close('finished')
+            await _resolve(self.dupefilter.close(reason))
 
     def __len__(self):
         return self.queue.qsize()

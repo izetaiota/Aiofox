@@ -162,6 +162,10 @@ class DependencyInjection:
         if any([not self.settings.get('DI_CONFIG'), not self.settings.get('DI_CONFIG_CLS')]):
             raise KeyError('Settings DI_CONFIG/DI_CONFIG_CLS not be None')
         for key, value in self.settings['DI_CONFIG'].items():
+            if key == 'scheduler' and self.settings.get('SCHEDULER'):
+                # follow SCHEDULER as this crawler ended up with it (custom_settings,
+                # -s, code), not the value the settings were first loaded with
+                value = self.settings['SCHEDULER']
             self.load_object_slot(key, value)
         # self.slot.live_beat = asyncio.create_task(self.live_beat())
 

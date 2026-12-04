@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from aiofox import call_grace_instance
 from aiofox.core.downloader import Downloader
+from aiofox.core.downloader.handlers.aiohttp import AioHttpDownloadHandler
 from aiofox.core.downloader.handlers.playwright import PlaywrightDownloadHandler
 from aiofox.crawler import Crawler
 from aiofox.exceptions import NotConfigured
@@ -289,3 +290,28 @@ class TestDownloaderRoutingAndConcurrency(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TestDownloaderHandlerSetting(unittest.IsolatedAsyncioTestCase):
+    """The handler is the one DOWNLOAD_HANDLER names once the crawler settings are final."""
+
+    async def test_handler_setting_is_honoured_without_a_project(self):
+        # no settings module here: DOWNLOAD_HANDLER is only set in code
+        crawler = call_grace_instance(
+            Crawler, _SlotsSpider,
+            settings=Settings({'DOWNLOAD_HANDLER':
+                               'aiofox.core.downloader.handlers.aiohttp.AioHttpDownloadHandler'}))
+        downloader = call_grace_instance(Downloader, crawler)
+        self.assertIsInstance(downloader.handlers, AioHttpDownloadHandler)
+        await downloader.handlers.close()
+
+    async def test_spider_custom_settings_select_the_handler(self):
+        class _AioHttpSpider(_SlotsSpider):
+            name = 'aiohttp_handler'
+            custom_settings = {'DOWNLOAD_HANDLER':
+                               'aiofox.core.downloader.handlers.aiohttp.AioHttpDownloadHandler'}
+
+        crawler = call_grace_instance(Crawler, _AioHttpSpider, settings=Settings())
+        downloader = call_grace_instance(Downloader, crawler)
+        self.assertIsInstance(downloader.handlers, AioHttpDownloadHandler)
+        await downloader.handlers.close()

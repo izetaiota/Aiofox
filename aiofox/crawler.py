@@ -166,6 +166,13 @@ class CrawlerProcess:
             self._group.append(await asyncio.gather(*self._active, return_exceptions=True))
 
     async def _graceful_stop_reactor(self):
+        """Shut down after SIGINT / SIGTERM.
+
+        Every open spider is closed the way a finished one is first (see
+        :meth:`_close_open_spiders`); whatever is still running afterwards is
+        cancelled.
+        """
+        await self._close_open_spiders()
         for task in self._active:
             task.cancel()
         for group in self._group:
@@ -175,6 +182,33 @@ class CrawlerProcess:
             ct.cancel()
         await asyncio.sleep(1)
         await self.stop()
+
+    async def _close_open_spiders(self):
+        """Close every open spider the normal way.
+
+        Its in-flight requests go back to the scheduler, persistent crawl
+        state is written and ``spider_closed`` is sent. The call waits for at
+        most ``SHUTDOWN_TIMEOUT`` seconds; the closers still running then are
+        left to the task cancellation that follows.
+        """
+        engines = []
+        for crawler in list(self.crawlers):
+            engine = getattr(crawler, 'engine', None)
+            if engine is not None and getattr(engine, 'spider', None) is not None:
+                engines.append(engine)
+        closers = [asyncio.ensure_future(self._close_spider(engine)) for engine in engines]
+        if closers:
+            await asyncio.wait(closers, timeout=self.settings.getfloat('SHUTDOWN_TIMEOUT', 10))
+
+    @staticmethod
+    async def _close_spider(engine):
+        try:
+            await engine.close_spider(engine.spider, reason='shutdown')
+        except (Exception, BaseException):
+            # logged and not re-raised: the task is only awaited with asyncio.wait
+            engine.logger.error('Could not close spider {name} during shutdown',
+                                **{'name': engine.spider.name}, exc_info=True,
+                                extra={'spider': engine.spider})
 
     async def _force_stop_reactor(self):
         asyncio.get_running_loop().stop()

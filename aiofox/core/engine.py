@@ -10,9 +10,15 @@ from aiofox import signals, call_grace_instance
 
 
 class Slot:
+    """State of the one spider an engine runs.
+
+    ``inprogress`` holds every request taken from the scheduler whose response
+    (or download failure) is not fully processed yet.
+    """
 
     def __init__(self, start_requests, close_if_idle, scheduler, crawler):
         self.closing = None
+        self.close_reason = None
         self.inprogress = set()
 
         self.start_requests = start_requests
@@ -28,8 +34,9 @@ class Slot:
     def remove_request(self, request):
         self.inprogress.discard(request)
 
-    async def close(self):
+    async def close(self, reason=None):
         self.closing = True
+        self.close_reason = reason
 
 
 class ExecutionEngine:
@@ -85,11 +92,23 @@ class ExecutionEngine:
             or self.scraper.slot.needs_backout()
         )
 
-    async def _handle_downloader_output(self, result, request, spider):
-        try:
-            if isinstance(result, self.di.get('request')):
+    async def _handle_downloader_output(self, result, request, spider, original=None):
+        """Handle what the downloader produced for *request*.
+
+        ``original`` is the request as the engine handed it to the downloader;
+        a ``process_request`` middleware may have replaced it by *request*.
+        """
+        original = request if original is None else original
+        if isinstance(result, self.di.get('request')):
+            # a middleware replaced the request: the replacement is tracked from
+            # now on, the original one is finished
+            try:
                 await self.crawl(result, spider)
-                return
+            except Exception as e:
+                self.logger.error(f"crawl replaced request: {traceback.format_exc()}")
+            await self.request_finished(original)
+            return
+        try:
             if isinstance(result, self.di.get('response')):
                 result.request = request
                 logkws = self.logformatter.crawled(request, result, spider)
@@ -100,9 +119,29 @@ class ExecutionEngine:
                                                   response=result, request=request, spider=spider)
         except Exception as e:
             self.logger.error(f"enqueue_scrape: {traceback.format_exc()}")
-        finally:
-            self.slot.remove_request(request)
-        await self.scraper.enqueue_scrape(result, request)
+        try:
+            # the request stays in progress until the scraper is done with the result
+            await self.scraper.enqueue_scrape(result, request, spider, original)
+        except Exception as e:
+            self.logger.error(f"enqueue_scrape: {traceback.format_exc()}")
+            await self.request_finished(original)
+
+    async def request_finished(self, request):
+        """*request* was taken from the scheduler and its result is processed:
+        stop tracking it and release it in the scheduler."""
+        slot = self.slot
+        if slot is None:
+            return
+        slot.remove_request(request)
+        release = getattr(getattr(slot, 'scheduler', None), 'release', None)
+        if release is not None:
+            try:
+                await release(request)
+            except Exception:
+                # the request is done; a queue that cannot record it must not break the crawl
+                self.logger.error('Could not release request {request} in the scheduler',
+                                  **{'request': request}, exc_info=True,
+                                  extra={'spider': self.spider})
 
     async def spider_is_idle(self, spider):
         if self.scraper.slot.is_idle():
@@ -150,6 +189,10 @@ class ExecutionEngine:
         self.slot = Slot(start_requests, close_if_idle, self.scheduler, self.crawler)
         self.spider = spider
         await self.call_helper(self.scheduler.open, start_requests)
+        if getattr(self.scheduler, 'resumed', False):
+            # the crawl resumes a saved state: the start requests are either in
+            # the saved queue or were already crawled
+            await self._discard_start_requests(start_requests)
         await self.call_helper(self.downloader.open, spider, self)
         await self.call_helper(self.scraper.open_spider, spider)
         await self.call_helper(self.crawler.stats.open_spider, spider)
@@ -161,6 +204,15 @@ class ExecutionEngine:
             return
         self._heart_beat = asyncio.create_task(self.heart_beat(5, spider, self.slot))
         self._task_beat = asyncio.create_task(self.task_beat())
+
+    async def _discard_start_requests(self, start_requests):
+        self.slot.start_requests = None
+        aclose = getattr(start_requests, 'aclose', None)
+        if callable(aclose):
+            try:
+                await aclose()
+            except Exception:
+                pass
 
     async def _close_all_spiders(self):
         dfds = [self.close_spider(s, reason='shutdown') for s in self.open_spiders]
@@ -176,7 +228,7 @@ class ExecutionEngine:
                          **{'reason': reason, 'name': spider.name},
                          extra={'spider': spider})
 
-        await slot.close()
+        await slot.close(reason)
 
         async def close_handler(callback, *args, errmsg='', **kwargs):
             try:
@@ -194,6 +246,10 @@ class ExecutionEngine:
 
         await close_handler(self.scraper.close_spider, spider, errmsg='Scraper close failure')
 
+        # responses the scraper did not get to process belong to unfinished
+        # requests: the scheduler gets them back with the in-flight ones
+        for request in self.scraper.pending_requests():
+            slot.add_request(request)
         await close_handler(slot.scheduler.close, slot, errmsg='Scheduler close failure')
 
         await close_handler(self.signals.send_catch_log_coroutine, signal=signals.spider_closed, spider=spider,
@@ -227,6 +283,23 @@ class ExecutionEngine:
             await asyncio.sleep(delay)
             if self.running and await self.spider_is_idle(spider) and slot.close_if_idle:
                 await self._spider_idle(spider)
+
+            # schedulers with a persistent crawl state snapshot it from time to time;
+            # distributed ones refresh their worker heartbeat
+            persist = getattr(slot.scheduler, 'persist', None)
+            if not slot.closing and inspect.iscoroutinefunction(persist):
+                try:
+                    await self.call_helper(persist, slot)
+                except Exception:
+                    self.logger.error('Could not save the crawl state', exc_info=True,
+                                      extra={'spider': spider})
+            heartbeat = getattr(slot.scheduler, 'heartbeat', None)
+            if not slot.closing and inspect.iscoroutinefunction(heartbeat):
+                try:
+                    await self.call_helper(heartbeat)
+                except Exception:
+                    self.logger.error('Scheduler heartbeat failed', exc_info=True,
+                                      extra={'spider': spider})
 
             # Log statistics
             co = '<logstats: %(spname)s> pid: %(pid)s, transferring: %(transfer)s, queue: %(queue)s, active: %(active)s, ingress: %(ingress)s, scraper-active: %(sactive)s, scraper-queue: %(squeue)s, scraper-size: %(size)s' % {

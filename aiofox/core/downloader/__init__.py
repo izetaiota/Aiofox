@@ -80,7 +80,11 @@ class Downloader:
         self.slots = {}
         self.active = set()
         self.call_helper = self.di.get("tools").call_helper
-        self.handlers = call_grace_instance('downloader_handler', self.settings, crawler)
+        # the handler follows DOWNLOAD_HANDLER as this crawler ended up with it
+        # (custom_settings, -s, code), not the value the settings were loaded with
+        handler_path = self.settings.get('DOWNLOAD_HANDLER')
+        handler_cls = load_object(handler_path) if handler_path else 'downloader_handler'
+        self.handlers = call_grace_instance(handler_cls, self.settings, crawler)
         # browser handler is created lazily, on the first meta["playwright"] request
         self.browser_handler = None
         self.initial_total_concurrency = self.settings.getint('CONCURRENT_REQUESTS')
@@ -250,7 +254,7 @@ class Downloader:
             self.browser_active.discard(queued_request)
             if isinstance(response, self.di.get('response')):
                 response.request = request
-            await self.engine._handle_downloader_output(response, request, spider)
+            await self.engine._handle_downloader_output(response, request, spider, queued_request)
 
     async def close(self):
         for slot in self.slots.values():

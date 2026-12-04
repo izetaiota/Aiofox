@@ -18,23 +18,31 @@ class Slot:
         self.itemproc_size = 0
         self.closing_future = None
         self.closing_lock = True
+        # set whenever a result is queued: wakes up the loop that starts the scrapes
+        self.wakeup = asyncio.Event()
 
-    def add_response_request(self, response, request):
-        self.queue.append((response, request))
-        self.active.add(request)
+    def add_response_request(self, response, request, original=None):
+        """Queue *response* (or the download failure) received for *request*.
+
+        ``original`` is the request as the engine scheduled it, the one the
+        engine keeps track of; it is ``request`` unless a middleware replaced it.
+        """
+        original = request if original is None else original
+        self.queue.append((response, request, original))
+        self.active.add(original)
         if hasattr(response, 'body') and response.body is not None:
             self.active_size += max(len(response.body), self.MIN_RESPONSE_SIZE)
+        self.wakeup.set()
 
     def next_response_request_deferred(self):
-        response, request = self.queue.popleft()
-        return response, request
+        return self.queue.popleft()
 
     def finish_response(self, request, response):
         self.active.discard(request)
         # self.logger.warning(f'start finish response active del: {self.active_size}, active: {len(self.active)}, response: {len(response.body)}')
         if hasattr(response, 'body') and response.body is not None:
             self.active_size -= max(len(response.body), self.MIN_RESPONSE_SIZE)
-        request, response = None, None        
+        request, response = None, None
 
     def is_idle(self):
         return self.queue or self.active
@@ -70,39 +78,57 @@ class Scraper:
     def is_idle(self):
         return not self.slot
 
+    def pending_requests(self):
+        """The engine's requests whose result is queued here or being processed.
+
+        Each request is listed once: a queued result is both in the queue and
+        counted as active until it is processed.
+        """
+        slot = self.slot
+        if slot is None:
+            return []
+        pending = [original for _, _, original in slot.queue]
+        pending += [request for request in slot.active if request not in set(pending)]
+        return pending
+
     def _check_if_closing(self, spider, slot):
         if not slot.closing_future and slot.is_idle() and slot.closing_lock:
             slot.closing_lock = False
 
-    async def enqueue_scrape(self, response, request):
+    async def enqueue_scrape(self, response, request, spider, original=None):
         slot = self.slot
-        slot.add_response_request(response, request)
+        slot.add_response_request(response, request, original)
 
     async def _scrape_next(self, spider, slot):
-        local_lock = True
+        # Start a task per queued result as soon as it arrives; the event is
+        # only needed to wait, the queue itself is the source of truth.
         while True:
-            while local_lock and slot.queue:
-                local_lock = False
-                response, request = slot.next_response_request_deferred()
-                asyncio.create_task(self._scrape(response, request, spider))
-                local_lock = True
-            await asyncio.sleep(2)
+            while slot.queue:
+                response, request, original = slot.next_response_request_deferred()
+                asyncio.create_task(self._scrape(response, request, spider, original))
+            slot.wakeup.clear()
+            if not slot.queue:
+                await slot.wakeup.wait()
 
-    async def _scrape(self, result, request, spider):
-        if result is None:
-            # nothing reached the scraper (e.g. the download task was cancelled
-            # before any middleware, hook or handler produced an output)
-            self.slot.finish_response(request, result)
-            return request, result
-        if not isinstance(result, (self.di.get('response'), Exception, BaseException)):
-            raise TypeError(f"Incorrect type: expected Response or Failure, got {type(result)}: {result!r}")
+    async def _scrape(self, result, request, spider, original=None):
+        original = request if original is None else original
         try:
-            response = await self._scrape2(result, request, spider)  # returns spider's processed output
-            await self.handle_spider_output(response, request, result, spider)
-        except (Exception, BaseException) as e:
-            await self.handle_spider_error(e, request, result, spider)
-        self.slot.finish_response(request, result)
-        return request, result
+            if result is None:
+                # nothing reached the scraper (e.g. the download task was cancelled
+                # before any middleware, hook or handler produced an output)
+                return request, result
+            if not isinstance(result, (self.di.get('response'), Exception, BaseException)):
+                raise TypeError(f"Incorrect type: expected Response or Failure, got {type(result)}: {result!r}")
+            try:
+                response = await self._scrape2(result, request, spider)  # returns spider's processed output
+                await self.handle_spider_output(response, request, result, spider)
+            except (Exception, BaseException) as e:
+                await self.handle_spider_error(e, request, result, spider)
+            return request, result
+        finally:
+            # whatever happened, the engine's request is done
+            self.slot.finish_response(original, result)
+            await self.crawler.engine.request_finished(original)
 
     async def _scrape2(self, result, request, spider):
         try:

@@ -32,6 +32,8 @@ RETRY_MAX_AFTER = 60.0  # a Retry-After above this many seconds is not honored
 DUPEFILTER_CLASS = 'aiofox.dupefilters.MemoryDupeFilter'  # None disables duplicate filtering
 DUPEFILTER_DEBUG = False
 DUPEFILTER_LOGCOUNT = 60  # duplicates logged per crawl when DUPEFILTER_DEBUG is False
+DUPEFILTER_KEY = '%(spider)s:dupefilter'  # Redis key of aiofox.dupefilters.RedisDupeFilter
+DUPEFILTER_TIMEOUT = None  # seconds a fingerprint survives in RedisDupeFilter; None never expires
 
 # Playwright (browser) settings; only used by requests with meta["playwright"] = True
 PLAYWRIGHT_HANDLER = "aiofox.core.downloader.handlers.playwright.PlaywrightDownloadHandler"
@@ -114,6 +116,15 @@ DI_CREATE_CLS = {
 #     # "max_priority": 100
 # }
 QUEUE_KEY = '%(spider)s:requests'
+REDIS_WORKER_TTL = 30  # seconds without a heartbeat before a RedisScheduler worker counts as dead
+REDIS_INFLIGHT_TIMEOUT = 600  # seconds a live worker may keep a request in flight before it is given back; 0 disables
+
+# Crawl state of the in-memory scheduler (see doc/persistence.md)
+JOBDIR = None  # directory the crawl state is written to; set it to resume an interrupted crawl
+JOBDIR_SAVE_INTERVAL = 30  # seconds between two state snapshots
+
+# Shutdown
+SHUTDOWN_TIMEOUT = 10  # seconds open spiders get to close on SIGINT / SIGTERM before they are cancelled
 
 # REDIS_TCP = {
 #     "host": "172.16.7.172",

@@ -3,10 +3,14 @@
 A dupefilter decides whether a request was already scheduled. The scheduler
 calls :meth:`BaseDupeFilter.request_seen` for every request whose
 ``dont_filter`` attribute is false, and drops the request when it returns
-``True``.
+``True``. ``request_seen`` may be a coroutine (:class:`RedisDupeFilter`): the
+scheduler awaits it when it is.
 """
+from __future__ import annotations
+
 import hashlib
 import json
+import time
 
 from w3lib.url import canonicalize_url
 
@@ -68,7 +72,34 @@ class BaseDupeFilter:
         """Log that *request* was filtered out as a duplicate."""
 
 
-class MemoryDupeFilter(BaseDupeFilter):
+class _DuplicateLogger:
+    """``log`` shared by the built-in dupefilters.
+
+    Duplicates are logged at DEBUG level: all of them when ``debug`` is on,
+    otherwise only the first ``logcount`` of them.
+    """
+
+    debug = False
+    logcount = 60
+    logged = 0
+
+    def log(self, request, spider):
+        if self.debug:
+            logger.debug("Filtered duplicate request: {request}",
+                         **{'request': request}, extra={'spider': spider})
+            return
+        if self.logged < self.logcount:
+            self.logged += 1
+            if self.logged == self.logcount:
+                logger.debug("Filtered duplicate request: {request}"
+                             " - no more duplicates will be shown (see DUPEFILTER_DEBUG)",
+                             **{'request': request}, extra={'spider': spider})
+            else:
+                logger.debug("Filtered duplicate request: {request}",
+                             **{'request': request}, extra={'spider': spider})
+
+
+class MemoryDupeFilter(BaseDupeFilter, _DuplicateLogger):
     """Dupefilter that keeps request fingerprints in an in-process set."""
 
     def __init__(self, debug=False, logcount=60):
@@ -91,23 +122,83 @@ class MemoryDupeFilter(BaseDupeFilter):
         self.fingerprints.add(fp)
         return False
 
+    def load_fingerprints(self, fingerprints) -> None:
+        """Remember *fingerprints* as already seen (used to resume a saved crawl)."""
+        self.fingerprints.update(fingerprints)
+
     def open(self):
         pass
 
     def close(self, reason):
         self.fingerprints.clear()
 
-    def log(self, request, spider):
-        if self.debug:
-            logger.debug("Filtered duplicate request: {request}",
-                         **{'request': request}, extra={'spider': spider})
-            return
-        if self.logged < self.logcount:
-            self.logged += 1
-            if self.logged == self.logcount:
-                logger.debug("Filtered duplicate request: {request}"
-                             " - no more duplicates will be shown (see DUPEFILTER_DEBUG)",
-                             **{'request': request}, extra={'spider': spider})
-            else:
-                logger.debug("Filtered duplicate request: {request}",
-                             **{'request': request}, extra={'spider': spider})
+
+class RedisDupeFilter(BaseDupeFilter, _DuplicateLogger):
+    """Dupefilter that keeps the request fingerprints in a Redis sorted set.
+
+    Every worker configured with the same ``DUPEFILTER_KEY`` shares the set,
+    so a request scheduled by one worker is filtered out by the others too.
+    With ``DUPEFILTER_TIMEOUT`` set, a fingerprint is forgotten that many
+    seconds after it was first seen.
+
+    ``request_seen``, ``open`` and ``close`` are coroutines.
+    """
+
+    # expired fingerprints are removed every that many new fingerprints
+    EXPIRE_EVERY = 1000
+
+    def __init__(self, server, key, debug=False, logcount=60, timeout=None):
+        self.server = server
+        self.key = key
+        self.debug = debug
+        self.logcount = logcount
+        self.timeout = timeout
+        self.logged = 0
+        self._added = 0
+
+    @classmethod
+    def from_crawler(cls, crawler):
+        from aiofox.queue.redis import create_redis_client
+
+        settings = crawler.settings
+        redis_tcp = settings.get('REDIS_URI') or settings.get('REDIS_TCP')
+        key = settings.get('DUPEFILTER_KEY') % {'spider': crawler.spider.name}
+        timeout = settings.get('DUPEFILTER_TIMEOUT')
+        return cls(
+            create_redis_client(redis_tcp),
+            key,
+            debug=settings.getbool('DUPEFILTER_DEBUG'),
+            logcount=settings.getint('DUPEFILTER_LOGCOUNT'),
+            timeout=float(timeout) if timeout else None,
+        )
+
+    async def request_seen(self, request) -> bool:
+        now = time.time()
+        fp = request_fingerprint(request)
+        added = await self.server.zadd(self.key, {fp: now}, nx=True)
+        if added:
+            self._added += 1
+            if self.timeout and self._added % self.EXPIRE_EVERY == 0:
+                await self.expire()
+            return False
+        if not self.timeout:
+            return True
+        # known fingerprint, but possibly for longer than the timeout
+        first_seen = await self.server.zscore(self.key, fp)
+        if first_seen is None or now - first_seen > self.timeout:
+            await self.server.zadd(self.key, {fp: now})
+            return False
+        return True
+
+    async def expire(self) -> int:
+        """Forget the fingerprints seen more than ``timeout`` seconds ago."""
+        if not self.timeout:
+            return 0
+        removed = await self.server.zremrangebyscore(self.key, '-inf', time.time() - self.timeout)
+        return int(removed or 0)
+
+    async def open(self):
+        await self.expire()
+
+    async def close(self, reason):
+        await self.server.aclose()

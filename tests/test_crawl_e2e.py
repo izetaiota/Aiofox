@@ -16,6 +16,7 @@ import unittest
 from collections import defaultdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
+from urllib.parse import parse_qs
 
 from aiofox import call_grace_instance
 from aiofox.exceptions import DropItem, NotConfigured
@@ -62,6 +63,13 @@ class _Server(ThreadingHTTPServer):
         self.hits = defaultdict(int)
         self.lock = threading.Lock()
 
+    def handle_error(self, request, client_address):
+        # a client giving up on a slow route (or being shut down) is not a test failure
+        exc = sys.exc_info()[1]
+        if isinstance(exc, (ConnectionAbortedError, ConnectionResetError, BrokenPipeError)):
+            return
+        super().handle_error(request, client_address)
+
 
 class _Handler(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
@@ -82,6 +90,15 @@ class _Handler(BaseHTTPRequestHandler):
         path, _, query = self.path.partition('?')
         if path == '/list':
             body = LIST_PAGE
+        elif path == '/slow':
+            # answers after `secs` seconds (2 by default): only an interrupted crawl leaves it in flight
+            time.sleep(float((parse_qs(query).get('secs') or ['2'])[0]))
+            body = PAGE % b'slow'
+        elif path == '/job':
+            body = b'<html><body>%s</body></html>' % b''.join(
+                b'<a href="/job/%d">%d</a>' % (n, n) for n in range(1, 13))
+        elif path.startswith('/job/'):
+            body = PAGE % path[len('/job/'):].encode()
         elif path == '/spa':
             body = SPA_PAGE
         elif path == '/spa-late':
