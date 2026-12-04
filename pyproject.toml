@@ -121,8 +121,10 @@ module = [
     "curl_cffi.*",
     "pyhttpx.*",
     "pika.*",
+    "playwright.*",
     "pydispatch.*",
     "requests.packages.*",
+    "uvloop.*",
     "execjs.*",
     "IPython.*",
 ]

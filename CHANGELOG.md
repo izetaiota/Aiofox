@@ -51,6 +51,7 @@
 - 修复默认的 httpx 处理器下，429 / 503 响应不带 `Retry-After` 头时 `RetryMiddleware` 抛 `AttributeError` 的问题（0.2.0 里这样的请求既不重试也不进回调，只记一条 ERROR）。
 - 修复 `COOKIES_ENABLED` 开启后登录这类「提交后被重定向」的流程留不住会话的问题（0.2.0 同样存在，两种重定向方式各有一处）：HTTP 库自己跟随重定向时（默认），`CookiesMiddleware` 只看得到重定向终点的响应，302 上的 `Set-Cookie` 没有进 Cookie 罐；由引擎跟随时（`REDIRECT_ENABLED = True`），重定向出来的请求带着上一次写进去的旧 `Cookie` 头，同名旧值盖住了站点新设的值。现在重定向途中的每个响应都按各自的地址读入 Cookie 罐（httpx / aiohttp / requests / curl_cffi 处理器），重定向或重试出来的请求只沿用其中手写的部分，Cookie 罐里的新值优先。
 - 修复文档里的外部生产者写法（`priority_queue(...).push({...})`）无法使用的问题：同步队列把映射当 `Request` 对象编码，抛 `AttributeError`，JSON 序列化还要求 `body` 与 `headers` 键必须存在（0.2.0 里这条路径不可用）。现在生产者可以直接给 `{"url": ..., "callback": "parse", ...}` 这样的映射，缺的键按默认值处理。
+- 修复没装 `uvloop` / `playwright`（都是可选依赖）时 `python -m mypy` 报这两个包找不到的问题：它们已加入 `[tool.mypy]` 的可选依赖列表。
 
 ## [0.2.0] - 2026-12-04
 
