@@ -14,7 +14,7 @@
 |---|---|---|
 | `v0.1.0` | Released baseline | Package rebrand (`aioscpy` → `aiofox`), Python 3.12+ upgrade, modern HTTP/Redis/logging foundations & documentation |
 | `v0.1.x` | MVP (implemented, unreleased) | End-to-end **hybrid HTTP + Playwright** loop, duplicate filter, domain concurrency slots, retry, Item/export & streamlined CLI |
-| `v0.2.x` | Stable Beta (implemented on `feat/v0.2.x`, unreleased) | Reliability for small-to-medium production: crawl resume, Redis dupe filter, built-in opt-in middlewares & HTTP cache, Playwright interaction helpers, media pipelines, `aiofox shell`, full typing |
+| `v0.2.x` | Stable Beta (implemented on `main`, unreleased) | Reliability for small-to-medium production: crawl resume, Redis dupe filter, built-in opt-in middlewares & HTTP cache, Playwright interaction helpers, media pipelines, `aiofox shell`, full typing |
 | `v0.3.x ~ v1.0.0` | Production & Ecosystem | Proxy pool health checks, observability (Prometheus / optional Web UI plugin), distributed sharding, Docker & community templates |
 
 ---
@@ -67,7 +67,7 @@ Already shipped in the current codebase:
 
 **Goal:** Production-ready reliability and developer ergonomics for small-to-medium workloads.
 
-> **Status (2026-12-04):** everything below is implemented on `feat/v0.2.x` (not merged into `main`, not released), except the MongoDB / MySQL reference pipelines, which stay open. What shipped is listed in the [Changelog](./CHANGELOG.md); the guides are [doc/persistence.md](./doc/persistence.md), [doc/middlewares.md](./doc/middlewares.md), [doc/pipelines.md](./doc/pipelines.md) and [doc/debugging.md](./doc/debugging.md).
+> **Status (2026-12-04):** everything below is implemented on `main` (fast-forwarded from `feat/v0.2.x`), not released, except the MongoDB / MySQL reference pipelines, which stay open. What shipped is listed in the [Changelog](./CHANGELOG.md); the guides are [doc/persistence.md](./doc/persistence.md), [doc/middlewares.md](./doc/middlewares.md), [doc/pipelines.md](./doc/pipelines.md) and [doc/debugging.md](./doc/debugging.md).
 
 ### Persistence & Resume
 - [x] `RedisDupeFilter` (pairing with existing `RedisScheduler`) — shared fingerprints across workers, `DUPEFILTER_KEY` / `DUPEFILTER_TIMEOUT`
