@@ -60,7 +60,7 @@ jobs:
         run: python .github/scripts/ci_report.py test-output.log
       - name: Keep the test log when the run fails
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-output-python-${{ matrix.python-version }}
           path: test-output.log
@@ -79,7 +79,7 @@ jobs:
         run: python -m build
       - name: Check the metadata
         run: twine check dist/*
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
