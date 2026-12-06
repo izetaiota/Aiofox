@@ -11,7 +11,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from aiofox import exceptions
 from aiofox.core.downloader.browser_pool import BrowserPool
-from aiofox.core.downloader.handlers.curl_cffi import CurlCffiDownloadHandler
 from aiofox.http import Request
 from aiofox.settings import Settings
 from aiofox.spider import Spider
@@ -22,6 +21,14 @@ from test_handler_connections import library_answer, make_handler
 from test_playwright_pool import FakeContext, FakePlaywrightFactory, fake_playwright_module
 
 SPIDER = SimpleNamespace(name='quotes')
+
+
+def curl_handler():
+    """The curl_cffi handler. An optional extra, so it is imported here and not at the top of
+    the module: without the library the tests that need it skip themselves instead of the
+    whole suite failing to import."""
+    from aiofox.core.downloader.handlers.curl_cffi import CurlCffiDownloadHandler
+    return CurlCffiDownloadHandler
 HIDES_WEBDRIVER = 'Object.defineProperty(navigator, "webdriver", {get: () => undefined});'
 MARKS_THE_PAGE = """document.addEventListener('DOMContentLoaded', () => {
     const mark = document.createElement('div');
@@ -124,27 +131,27 @@ class TestImpersonate(unittest.IsolatedAsyncioTestCase):
         return self.session.request.call_args.kwargs
 
     async def test_nothing_is_imitated_unless_asked(self):
-        self.assertNotIn('impersonate', await self.download(make_handler(CurlCffiDownloadHandler)))
+        self.assertNotIn('impersonate', await self.download(make_handler(curl_handler())))
 
     async def test_the_setting_names_the_browser(self):
-        handler = make_handler(CurlCffiDownloadHandler, CURL_IMPERSONATE='chrome124')
+        handler = make_handler(curl_handler(), CURL_IMPERSONATE='chrome124')
         self.assertEqual((await self.download(handler))['impersonate'], 'chrome124')
 
     async def test_a_list_of_browsers_one_is_picked_from(self):
-        handler = make_handler(CurlCffiDownloadHandler, CURL_IMPERSONATE=['chrome124', 'chrome131'])
+        handler = make_handler(curl_handler(), CURL_IMPERSONATE=['chrome124', 'chrome131'])
         picked = {(await self.download(handler))['impersonate'] for _ in range(20)}
         self.assertEqual(picked, {'chrome124', 'chrome131'})
 
     async def test_a_request_chooses_its_own(self):
-        handler = make_handler(CurlCffiDownloadHandler, CURL_IMPERSONATE='chrome124')
+        handler = make_handler(curl_handler(), CURL_IMPERSONATE='chrome124')
         self.assertEqual((await self.download(handler, impersonate='safari15_5'))['impersonate'], 'safari15_5')
         self.assertNotIn('impersonate', await self.download(handler, impersonate=False))
 
     async def test_tls_ciphers_pick_one_at_random_as_before(self):
-        handler = make_handler(CurlCffiDownloadHandler)
+        handler = make_handler(curl_handler())
         for meta, settings in (({'TLS_CIPHERS': True}, {}), ({}, {'TLS_CIPHERS': True})):
             with self.subTest(meta=meta, settings=settings):
-                handler = make_handler(CurlCffiDownloadHandler, **settings)
+                handler = make_handler(curl_handler(), **settings)
                 self.assertIn((await self.download(handler, **meta))['impersonate'], handler.browsers)
 
 
