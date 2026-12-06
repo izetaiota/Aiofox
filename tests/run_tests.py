@@ -31,6 +31,7 @@ from test_proxy_pool import (
     TestSocksWithAiohttp,
 )
 from test_fingerprints import TestImpersonate, TestImpersonateEndToEnd, TestInitScripts, TestInitScriptsWithBrowser
+from test_ci_report import TestCiReport, TestCiReportOnTheCommandLine
 from test_adaptive_concurrency import (
     TestAdaptiveConcurrencyMiddleware,
     TestAdaptiveConcurrencyWithRealDownloader,
@@ -204,6 +205,8 @@ TEST_CASES = (
     TestShellCommand,
     TestShellWithAProjectSpider,
     TestTypeAnnotations,
+    TestCiReport,
+    TestCiReportOnTheCommandLine,
     TestMypy,
     TestJobDir,
     TestMemorySchedulerJobDir,

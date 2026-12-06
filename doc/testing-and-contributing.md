@@ -61,6 +61,7 @@ aiofox version     # AIOFOX 0.2.0
 | `tests/test_error_logs.py` | 引擎从错误中恢复时的 ERROR 日志带 traceback（起始请求失败、向调度器确认失败、爬取状态保存与心跳失败、关闭爬虫失败） |
 | `tests/test_stats.py` | `STATS_CLASS` 选择统计收集器：默认、`DummyStatsCollector`、自定义类 |
 | `tests/test_type_annotations.py` | 检查包内每个函数的参数与返回值都有注解；装了 mypy 时实际运行 `mypy`（未安装时自动跳过） |
+| `tests/test_ci_report.py` | `.github/scripts/ci_report.py`：从 `unittest` 日志里读出失败与错误的用例，写成注解（测试名、抛出位置、异常）与运行页汇总；日志没有结论时给出日志末尾 |
 | `tests/test_crawl_e2e.py` | 通过真实 `CrawlerProcess` 对本地 HTTP 服务做端到端抓取（去重、重试、导出、自适应并发、普通回调、被丢弃的 Item、`engine.download()`、文件 / 图片管道），以及真实浏览器抓取（页面动作、Cookie / 截图 / 超时 / 指纹） |
 
 运行全部测试（建议开启 `-W default` 检查弃用警告）：
@@ -154,10 +155,12 @@ python -m mypy
 | 任务 | 内容 |
 |---|---|
 | `lint` | Python 3.12：`ruff check .`、`compileall`（告警视为错误）、`python -m mypy` |
-| `test` | Python 3.12 与 3.13 各一遍：安装 `.[dev,playwright]` 与 chromium 后运行 `python -W default -m tests.run_tests`；失败时保留测试日志产物 |
+| `test` | Python 3.12 与 3.13 各一遍：安装 `.[dev,playwright]` 与 chromium 后运行 `python -W default -m tests.run_tests`；每个失败的用例以注解的形式标在运行页面上（测试名、抛出位置、异常），页面顶部有汇总；失败时保留测试日志产物 |
 | `build` | `python -m build` + `twine check dist/*`，并上传构建出的分发包 |
 
 Pull Request 模板（`.github/pull_request_template.md`）里的清单就是这四项：测试全绿、`ruff` 与 `mypy` 无报告、文档与实际行为一致。Issue 模板在 `.github/ISSUE_TEMPLATE/`。
+
+注解与汇总由 `.github/scripts/ci_report.py` 写出：它读测试日志（`unittest` 的输出格式），每个 `FAIL` / `ERROR` 段落对应一条注解，内容是测试名、抛出异常的位置（检出目录内的文件与行号）和完整的异常信息；日志里没有结论行（套件没有跑起来或中途停止）时，把日志末尾作为一条注解。日志本身和产物要登录才能查看，注解不用。
 
 ---
 

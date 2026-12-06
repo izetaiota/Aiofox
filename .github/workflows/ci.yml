@@ -52,6 +52,12 @@ jobs:
         run: |
           set -o pipefail
           python -W default -m tests.run_tests 2>&1 | tee test-output.log
+      # one annotation per failed test and a summary on the run page: readable without
+      # opening the log, and through the API without signing in
+      - name: Say on the run page what failed
+        if: always()
+        shell: bash
+        run: python .github/scripts/ci_report.py test-output.log
       - name: Keep the test log when the run fails
         if: failure()
         uses: actions/upload-artifact@v4

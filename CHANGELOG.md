@@ -7,7 +7,7 @@
 ## [Unreleased]
 
 ### Added
-- **持续集成**：GitHub Actions 工作流 `.github/workflows/ci.yml` 在推送到 `main` / `feat/**` / `fix/**` 与每个 Pull Request 上运行：`ruff` + 字节码编译检查 + `mypy`，Python 3.12 / 3.13 上的全量测试（含 Playwright chromium），以及构建与元数据检查；同批加入 Issue 模板与 Pull Request 模板。
+- **持续集成**：GitHub Actions 工作流 `.github/workflows/ci.yml` 在推送到 `main` / `feat/**` / `fix/**` 与每个 Pull Request 上运行：`ruff` + 字节码编译检查 + `mypy`，Python 3.12 / 3.13 上的全量测试（含 Playwright chromium），以及构建与元数据检查；测试失败时，每个失败的用例在运行页面上有一条注解（测试名、抛出位置、异常），页面顶部有汇总；同批加入 Issue 模板与 Pull Request 模板。
 - **容器镜像**：`Dockerfile`（`http`：只有 HTTP 处理器；默认的 `browser`：另带 Playwright 与 Chromium）与 `.dockerignore`。
 - **ruff 静态检查**：`pyproject.toml` 新增 `[tool.ruff]`，规则集是最小的一档（`E9`、`F`），不强制格式；`ruff` 进入 `dev` extra。
 - **可选依赖**：新增 extras `pyhttpx`（pyhttpx 处理器）与 `socks`（`httpx[socks]` / `requests[socks]` / `aiohttp-socks`，用于 `socks5://` / `socks5h://` 代理）；`dev` extra 加入 `prometheus_client` 与这三个 SOCKS 库（测试用）。
