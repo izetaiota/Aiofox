@@ -83,7 +83,7 @@ export default ({ mode }: { mode: string }) => {
       // 界面用的图标打进包里，不从 CDN 取
       bundledIcons(),
       // 界面用到的开源包的许可声明和界面放在一起
-      thirdPartyNotice(STATIC_DIR),
+      thirdPartyNotice(),
       // 文案在构建时编译好：界面不允许 eval（CSP），vue-i18n 就不必在运行时用 new Function 编译它们
       VueI18nPlugin({
         include: [fileURLToPath(new URL('./src/locales/langs/**', import.meta.url))],

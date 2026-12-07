@@ -137,13 +137,13 @@ function notice(): string {
   return `${header}\n\n\n${packages.map(entry).join(`\n\n${RULE}\n\n`)}\n`
 }
 
-/** 构建结束时在界面旁边写下 NOTICE.txt */
-export default function thirdPartyNotice(outDir: string): Plugin {
+/** 构建结束时在界面的输出目录里写下 NOTICE.txt（`--outDir` 指到别处时也跟着走） */
+export default function thirdPartyNotice(): Plugin {
   return {
     name: 'aiofox:third-party-notice',
     apply: 'build',
-    writeBundle() {
-      writeFileSync(join(outDir, 'NOTICE.txt'), notice())
+    writeBundle({ dir }) {
+      if (dir) writeFileSync(join(dir, 'NOTICE.txt'), notice())
     }
   }
 }
