@@ -125,6 +125,12 @@ from test_webui_server import (
     TestWhatIsAskedWrongly,
     TestWhereARequestComesFrom,
 )
+from test_webui_external import (
+    TestACrawlThatRanBeforeTheUi,
+    TestCrawlsStartedElsewhere,
+    TestTakingInCrawlsFromElsewhere,
+    TestWhereCrawlsReport,
+)
 from test_files_pipeline import TestFilesPipeline, TestImagesPipeline, TestPipelineConstruction
 from test_graceful_shutdown import TestCloseOpenSpiders, TestGracefulShutdownEndToEnd
 from test_queue_convert import TestRequestRoundTrip
@@ -252,6 +258,8 @@ TEST_CASES = (
     TestThePages,
     TestWhatIsAskedWrongly,
     TestTheWebCommand,
+    TestTakingInCrawlsFromElsewhere,
+    TestWhereCrawlsReport,
     TestCloseOpenSpiders,
     TestCrawlEndToEnd,
     TestJobDirResumeEndToEnd,
@@ -259,6 +267,8 @@ TEST_CASES = (
     TestCrawlsStartedFromTheUi,
     TestTheEventStream,
     TestTheSpiders,
+    TestCrawlsStartedElsewhere,
+    TestACrawlThatRanBeforeTheUi,
     TestGracefulShutdownEndToEnd,
     TestEngineDownload,
     TestMediaPipelinesEndToEnd,

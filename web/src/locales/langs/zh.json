@@ -253,7 +253,13 @@
       "start": "启动",
       "startAndOpen": "启动并查看",
       "badName": "“{name}”不是合法的名称，只能用字母、数字和 _ . -",
-      "started": "已启动任务 {id}"
+      "started": "已启动任务 {id}",
+      "report": {
+        "unsetTitle": "在终端、cron 或 Docker 里启动的爬虫不会出现在这里",
+        "unsetBody": "在项目的 settings.py 里加上 WEB_REPORT_DIR = '.aiofox/jobs'（界面读取的任务目录），别处启动的抓取就会把进度写进去，出现在这里的任务列表里。",
+        "otherTitle": "别处启动的爬虫上报到了另一个目录",
+        "otherBody": "项目的 WEB_REPORT_DIR 是 {report}，界面读取的是 {jobs}；两边是同一个目录时，别处启动的爬虫才会出现在这里。"
+      }
     },
     "jobs": {
       "anySpider": "全部爬虫",
@@ -328,6 +334,11 @@
       "jobsDir": "任务目录",
       "reportDir": "上报目录",
       "notSet": "未设置",
+      "report": {
+        "unset": "别处启动的爬虫不会出现在这里",
+        "here": "在终端、cron 或 Docker 里启动的爬虫上报到这里，和界面启动的一起显示",
+        "elsewhere": "不是界面读取的任务目录，别处启动的爬虫上报到了别的地方"
+      },
       "links": "链接",
       "docs": "使用文档",
       "github": "GitHub",

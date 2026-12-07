@@ -253,7 +253,13 @@
       "start": "Start",
       "startAndOpen": "Start and watch",
       "badName": "\"{name}\" is not a valid name: use letters, digits and _ . - only",
-      "started": "Job {id} started"
+      "started": "Job {id} started",
+      "report": {
+        "unsetTitle": "Crawls started elsewhere do not show up here",
+        "unsetBody": "Add WEB_REPORT_DIR = '.aiofox/jobs' to the project's settings.py (the directory this UI reads), and a crawl started from a terminal, cron or Docker reports into it and shows up in the job list here.",
+        "otherTitle": "Crawls started elsewhere report to another directory",
+        "otherBody": "The project's WEB_REPORT_DIR is {report} and this UI reads {jobs}; crawls started elsewhere show up here only when the two are one directory."
+      }
     },
     "jobs": {
       "anySpider": "All spiders",
@@ -328,6 +334,11 @@
       "jobsDir": "Jobs directory",
       "reportDir": "Report directory",
       "notSet": "Not set",
+      "report": {
+        "unset": "Crawls started elsewhere do not show up here",
+        "here": "Crawls started from a terminal, cron or Docker report here, next to the ones started from the UI",
+        "elsewhere": "Not the directory this UI reads, so crawls started elsewhere are not seen here"
+      },
       "links": "Links",
       "docs": "Document",
       "github": "GitHub",

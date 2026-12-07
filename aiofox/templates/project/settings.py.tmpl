@@ -23,6 +23,9 @@ NEWSPIDER_MODULE = 'spiders'
 # JOBDIR = None  # 断点续爬的状态目录；设置后中断的抓取从该目录恢复，正常跑完自动清理
 # JOBDIR_SAVE_INTERVAL = 30  # 两次状态快照之间的秒数
 
+# Web UI（aiofox web，详见 doc/webui.md）
+# WEB_REPORT_DIR = ".aiofox/jobs"  # 设置后，在终端、cron、Docker 里启动的抓取把进度写进该目录，aiofox web 里就能看到
+
 # :PLAYWRIGHT 浏览器渲染（meta["playwright"] = True 的请求，详见 doc/playwright.md）
 # PLAYWRIGHT_HEADLESS = True
 # PLAYWRIGHT_USER_AGENT = None  # 浏览器上下文的 User-Agent，None 用浏览器默认

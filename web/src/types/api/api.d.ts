@@ -83,6 +83,8 @@ declare namespace Api {
       bot_name: string
       /** 项目的 WEB_REPORT_DIR，空串表示没有设置 */
       report_dir: string
+      /** 别处启动的爬虫是否上报到界面读取的任务目录 */
+      reports_here: boolean
       /** 是否需要密码登录 */
       auth_required: boolean
       /** 是否只监听本机地址 */
@@ -135,9 +137,9 @@ declare namespace Api {
       /** 覆盖的 -s 设置 */
       settings: Record<string, string>
       loglevel: string | null
-      /** 等价的命令，界面启动的任务才有 */
+      /** 等价的命令：界面启动的是 aiofox run ...，别处启动的是记录下的命令行 */
       command: string[]
-      /** 启动它的命令行，别处启动的任务才有 */
+      /** 解释器拿到的命令行参数，别处启动的任务才有 */
       argv: string[]
       cwd: string | null
       counts: Counts

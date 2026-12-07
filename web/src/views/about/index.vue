@@ -105,8 +105,12 @@
           <code class="path">{{ info?.jobs_dir || '—' }}</code>
         </ElDescriptionsItem>
         <ElDescriptionsItem :label="$t('aiofox.about.reportDir')">
-          <code v-if="info?.report_dir" class="path">{{ info.report_dir }}</code>
-          <span v-else class="text-g-400">{{ $t('aiofox.about.notSet') }}</span>
+          <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <code v-if="info?.report_dir" class="path">{{ info.report_dir }}</code>
+            <span v-else class="text-g-400">{{ $t('aiofox.about.notSet') }}</span>
+            <!-- 别处启动的爬虫上报到哪里了：没设、就是任务目录、或者设到了别处 -->
+            <span v-if="reportNote" class="text-g-500 text-xs">{{ reportNote }}</span>
+          </div>
         </ElDescriptionsItem>
       </ElDescriptions>
     </ElCard>
@@ -142,14 +146,25 @@
   import { fetchSystemInfo } from '@/api/aiofox'
   import { WEB_LINKS } from '@/utils/constants'
   import { formatTime } from '@/utils/aiofox'
+  import { useI18n } from 'vue-i18n'
 
   defineOptions({ name: 'AboutInfo' })
 
   /** 界面基于的开源模板（MIT） */
   const ART_DESIGN_PRO = 'https://artd.pro'
 
+  const { t } = useI18n()
   const info = ref<Api.Aiofox.SystemInfo | null>(null)
   const loading = ref(true)
+
+  /** 别处启动的爬虫上报到不到界面读取的目录 */
+  const reportNote = computed(() => {
+    if (!info.value) return ''
+    if (!info.value.report_dir) return t('aiofox.about.report.unset')
+    return info.value.reports_here
+      ? t('aiofox.about.report.here')
+      : t('aiofox.about.report.elsewhere')
+  })
 
   onMounted(async () => {
     try {

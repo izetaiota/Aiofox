@@ -35,6 +35,19 @@ LOG_RETENTION = 3
 CHECK_INTERVAL = 0.5  # seconds between two looks for the stop file
 
 
+def started_with() -> list[str]:
+    """How this crawl was started, the way it would be typed: ``aiofox run ...`` from the command
+    line, otherwise the interpreter, the script and what followed them. The command line has
+    popped the command's name out of ``sys.argv`` by the time a crawl runs, so this goes by
+    ``sys.orig_argv``, which is as the interpreter got it."""
+    given = sys.orig_argv[1:]
+    if given[:2] == ['-m', 'aiofox']:
+        return ['aiofox', *given[2:]]
+    if given and Path(given[0]).name in ('aiofox', 'aiofox.exe'):  # the aiofox script of an environment
+        return ['aiofox', *given[1:]]
+    return [sys.executable or 'python', *given]
+
+
 class WebReporter:
     """Writes what a crawl does into a directory of its own, for ``aiofox web`` to read.
 
@@ -225,7 +238,8 @@ class WebReporter:
                 'pid': os.getpid(),
                 'started': self.stamp,
                 'cwd': os.getcwd(),
-                'argv': sys.argv[1:],
+                'argv': sys.orig_argv[1:],
+                'command': started_with(),
             })
         except OSError as exc:
             self._complain(JOB_FILE, exc, spider)

@@ -9,12 +9,13 @@ import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from loguru import logger
 
 from aiofox.exceptions import NotConfigured
 from aiofox.libs.webui import files
+from aiofox.libs.webui import reporter as module
 from aiofox.libs.webui.reporter import WebReporter
 from aiofox.settings import Settings
 from test_crawl_e2e import ItemSpider, _CrawlCase
@@ -124,6 +125,22 @@ class TestJobFiles(_TempDir):
     def test_a_file_that_is_not_json_reads_as_missing(self):
         (self.dir / 'status.json').write_text('{not json', encoding='utf-8')
         self.assertIsNone(files.read_json(self.dir / 'status.json'))
+
+    def test_the_command_is_what_would_be_typed(self):
+        python = '/demo/.venv/bin/python'
+        cases = [  # what the interpreter was given, and what the UI shows for it
+            ([python, '-m', 'aiofox', 'run', 'site', '-a', 'x=1'], ['aiofox', 'run', 'site', '-a', 'x=1']),
+            ([python, 'D:/demo/.venv/Scripts/aiofox.exe', 'crawl', 'site'], ['aiofox', 'crawl', 'site']),
+            ([python, 'start.py'], [python, 'start.py']),  # a script of the project that starts the crawl
+            ([python, '-m', 'other', 'spider'], [python, '-m', 'other', 'spider']),
+            ([python], [python]),
+        ]
+        for given, command in cases:
+            with self.subTest(given=given), patch.object(sys, 'orig_argv', given), \
+                    patch.object(sys, 'executable', python):
+                self.assertEqual(module.started_with(), command)
+        with patch.object(sys, 'orig_argv', [python, 'start.py']), patch.object(sys, 'executable', None):
+            self.assertEqual(module.started_with(), ['python', 'start.py'])
 
 
 class TestWebReporter(_TempDir, unittest.IsolatedAsyncioTestCase):
@@ -249,9 +266,9 @@ class TestWebReporterOnACrawl(_CrawlCase):
 
         job_file = files.read_json(job / files.JOB_FILE)
         self.assertEqual((job_file['source'], job_file['spider'], job_file['pid'], job_file['cwd'],
-                          job_file['argv']),
+                          job_file['argv'], job_file['command']),
                          (files.EXTERNAL_SOURCE, 'webreporter_items', os.getpid(), os.getcwd(),
-                          sys.argv[1:]))
+                          sys.orig_argv[1:], module.started_with()))
 
         status = files.read_json(job / files.STATUS_FILE)
         self.assertEqual((status['state'], status['reason'], status['spider'], status['pid']),

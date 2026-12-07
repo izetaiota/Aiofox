@@ -1,9 +1,11 @@
-"""The jobs of the Web UI: the crawls it starts, what each of them writes, and how they end.
+"""The jobs of the Web UI: the crawls it starts or takes in, what each of them writes, and
+how they end.
 
 A job is one directory under ``WEB_JOBS_DIR`` (see :mod:`aiofox.libs.webui.files`). The
 UI starts a crawl as ``python -m aiofox run`` in the project directory and waits for its
-process; the crawl reports into the directory; the UI reads the directory back for its
-pages, half a second behind the crawl and never in its way.
+process; a crawl started anywhere else reports into a directory of its own, which the UI
+takes in. The UI reads the directories back for its pages, half a second behind a crawl
+and never in its way.
 """
 
 from __future__ import annotations
@@ -48,6 +50,7 @@ TAIL_BYTES = 256 * 1024  # bytes of the end of a file that are read for a job th
 SPIDER_CACHE_SECONDS = 5.0  # how long the list of the spiders stands
 ESCALATE_GRACE = 5.0  # seconds a crawl gets to end after each way of insisting
 ZOMBIE_GRACE = 30.0  # seconds a closed crawl's process may linger before its job counts as over
+SCAN_INTERVAL = 2.0  # seconds between two looks through the directory for crawls that started elsewhere
 
 LOG_LEVELS = ('DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL')
 COLOR_CODE = re.compile(r'\x1b\[[0-9;?]*[A-Za-z]')  # what colors a terminal; a log has no use for it
@@ -128,7 +131,7 @@ class Job:
     settings: dict[str, str] = field(default_factory=dict)
     loglevel: str | None = None
     command: list[str] = field(default_factory=list)  # as shown to the user: aiofox run ...
-    argv: list[str] = field(default_factory=list)  # the command line of a crawl started elsewhere
+    argv: list[str] = field(default_factory=list)  # the command line of a crawl started elsewhere, as its interpreter got it
     cwd: str | None = None
     counts: dict[str, Any] | None = None  # its last numbers, kept once it is over
 
@@ -392,6 +395,8 @@ class JobManager:
         self.processes: dict[str, asyncio.subprocess.Process] = {}  # those the UI started
         self.stopping: set[str] = set()  # asked to stop, not over yet
         self.closed_at: dict[str, float] = {}  # when a closed crawl was first seen to be over
+        self.scanned = time.monotonic()  # when the directory was last looked through for new jobs
+        self.starting: set[str] = set()  # jobs being started: a look through the directory leaves them to start()
         self.tasks: set[asyncio.Task[None]] = set()
         self.spider_cache: tuple[float, tuple[tuple[str, ...], str | None]] | None = None
         self.spider_task: asyncio.Task[tuple[tuple[str, ...], str | None]] | None = None
@@ -402,6 +407,8 @@ class JobManager:
         """Look after the jobs until cancelled; ``load`` goes first."""
         while True:
             self.tick()
+            if time.monotonic() - self.scanned >= SCAN_INTERVAL:
+                self.scan()
             await asyncio.sleep(self.poll_interval)
 
     def load(self) -> None:
@@ -410,14 +417,41 @@ class JobManager:
         self.live.clear()
         self.closed_at.clear()
         for path in sorted(self.directory.glob(f'*/{JOB_FILE}')):
-            data = files.read_json(path)
-            if not isinstance(data, dict) or data.get('id') != path.parent.name or not data.get('spider'):
+            job = self._read_job(path)
+            if job is None:
                 continue
-            job = Job.from_dict(data)
             self.jobs[job.id] = job
             if job.state == RUNNING and self._over(job):
                 self._settle(job, None)
         self._prune()
+        self.scanned = time.monotonic()
+
+    def scan(self) -> list[Job]:
+        """Take in the crawls that started elsewhere since the directory was last looked through:
+        one that reports here makes a directory of its own and says what it is in its ``job.json``.
+        Say which jobs were taken in."""
+        self.scanned = time.monotonic()
+        taken: list[Job] = []
+        for path in sorted(self.directory.glob(f'*/{JOB_FILE}')):
+            job_id = path.parent.name
+            if job_id in self.jobs or job_id in self.starting:
+                continue
+            job = self._read_job(path)
+            if job is None:
+                continue  # no job, or not written to the end yet: it may well be there next time
+            self.jobs[job_id] = job
+            taken.append(job)
+            if job.state == RUNNING and self._over(job):
+                self._settle(job, None)  # over before it was ever seen: nothing more will be said of it
+        return taken
+
+    @staticmethod
+    def _read_job(path: Path) -> Job | None:
+        """The job a directory's ``job.json`` describes; ``None`` if it is no job of this directory."""
+        data = files.read_json(path)
+        if not isinstance(data, dict) or data.get('id') != path.parent.name or not data.get('spider'):
+            return None
+        return Job.from_dict(data)
 
     def tick(self) -> None:
         """One look at the running jobs: what they wrote, and whether any is over."""
@@ -528,25 +562,29 @@ class JobManager:
         if loglevel:
             argv += ['-L', loglevel]
             job.command += ['-L', loglevel]
+        self.starting.add(job_id)  # a look through the directory meanwhile leaves this one to start()
         try:
-            directory.mkdir(parents=True)
-            self._save(job)
-        except OSError as exc:
-            raise JobError(f'the job directory cannot be written: {exc}') from exc
-        with open(directory / LOG_FILE, 'ab') as log:
-            options: dict[str, Any] = {'start_new_session': True}
-            if sys.platform == 'win32':
-                # a group of its own: Ctrl+C in the console of the UI is not meant for the crawls
-                options = {'creationflags': subprocess.CREATE_NEW_PROCESS_GROUP}
-            # the log goes straight into the file: the crawl goes on writing it should the UI end
             try:
-                process = await asyncio.create_subprocess_exec(
-                    *argv, cwd=self.project, stdin=asyncio.subprocess.DEVNULL, stdout=log,
-                    stderr=asyncio.subprocess.STDOUT, env=self._child_env(), **options)
+                directory.mkdir(parents=True)
+                self._save(job)
             except OSError as exc:
-                self.jobs[job_id] = job
-                self._settle(job, None)
-                raise JobError(f'the crawl could not start: {exc}') from exc
+                raise JobError(f'the job directory cannot be written: {exc}') from exc
+            with open(directory / LOG_FILE, 'ab') as log:
+                options: dict[str, Any] = {'start_new_session': True}
+                if sys.platform == 'win32':
+                    # a group of its own: Ctrl+C in the console of the UI is not meant for the crawls
+                    options = {'creationflags': subprocess.CREATE_NEW_PROCESS_GROUP}
+                # the log goes straight into the file: the crawl goes on writing it should the UI end
+                try:
+                    process = await asyncio.create_subprocess_exec(
+                        *argv, cwd=self.project, stdin=asyncio.subprocess.DEVNULL, stdout=log,
+                        stderr=asyncio.subprocess.STDOUT, env=self._child_env(), **options)
+                except OSError as exc:
+                    self.jobs[job_id] = job
+                    self._settle(job, None)
+                    raise JobError(f'the crawl could not start: {exc}') from exc
+        finally:
+            self.starting.discard(job_id)
         job.pid = process.pid
         self.jobs[job_id] = job
         self.processes[job_id] = process
@@ -587,6 +625,7 @@ class JobManager:
                 raise JobError(f'cannot write the stop file: {exc}') from exc
             self.stopping.add(job_id)
             process = self.processes.get(job_id)
+            # one started elsewhere is not this UI's to signal: the stop file is all there is to it
             if process is not None:
                 self._spawn(self._escalate(job_id, process))
         return job

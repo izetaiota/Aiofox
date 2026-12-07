@@ -181,6 +181,14 @@ def _job_id(request: web.Request) -> str:
     return request.match_info['job_id']
 
 
+def _same_directory(one: Path, other: Path) -> bool:
+    """Whether two paths name one directory, a relative one being taken from where the UI runs."""
+    try:
+        return one.resolve() == other.resolve()
+    except OSError:  # a path that cannot be looked at is compared as written
+        return one == other
+
+
 def _stopping(request: web.Request, job_id: str) -> bool:
     return job_id in request.app[MANAGER].stopping
 
@@ -433,18 +441,20 @@ def create_app(settings: Settings, project: Path) -> web.Application:
     if not directory.is_absolute():
         directory = project / directory
     directory.mkdir(parents=True, exist_ok=True)
-    manager = JobManager(directory, project, keep=settings.getint('WEB_KEEP_JOBS', 100),
-                         stop_timeout=settings.getfloat('WEB_STOP_TIMEOUT', 10.0))
-    manager.load()
+    report_dir = str(settings.get('WEB_REPORT_DIR') or '')
     app = web.Application(middlewares=[guard])
     app[AUTH] = auth
-    app[MANAGER] = manager
+    app[MANAGER] = JobManager(directory, project, keep=settings.getint('WEB_KEEP_JOBS', 100),
+                              stop_timeout=settings.getfloat('WEB_STOP_TIMEOUT', 10.0))
+    app[MANAGER].load()
     app[INFO] = {
         'version': aiofox.__version__,
         'python': platform.python_version(),
         'platform': platform.platform(),
         'bot_name': str(settings.get('BOT_NAME') or ''),
-        'report_dir': str(settings.get('WEB_REPORT_DIR') or ''),
+        'report_dir': report_dir,
+        # whether a crawl started elsewhere, which takes WEB_REPORT_DIR from where it runs, is seen here
+        'reports_here': bool(report_dir) and _same_directory(project / report_dir, directory),
         'auth_required': auth.required,
         'local': is_loopback(host),
         'started': files.now(),

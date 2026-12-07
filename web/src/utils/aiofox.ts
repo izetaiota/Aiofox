@@ -121,12 +121,12 @@ export function shellWord(word: string): string {
 }
 
 /**
- * 等价的命令：界面启动的是 aiofox run ...，别处启动的是记录下的命令行
+ * 等价的命令：界面启动的是 aiofox run ...，别处启动的是它记下的命令行
  */
-export function jobCommand(job: Pick<Job, 'command' | 'argv' | 'spider'>): string {
-  if (job.command?.length) return job.command.map(shellWord).join(' ')
-  if (job.argv?.length) return ['aiofox', ...job.argv].map(shellWord).join(' ')
-  return `aiofox run ${shellWord(job.spider)}`
+export function jobCommand(job: Pick<Job, 'command' | 'spider'>): string {
+  return job.command?.length
+    ? job.command.map(shellWord).join(' ')
+    : `aiofox run ${shellWord(job.spider)}`
 }
 
 /**

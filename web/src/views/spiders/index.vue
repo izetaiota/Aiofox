@@ -33,6 +33,17 @@
         :title="$t('aiofox.spiders.error', { error: spiderError })"
       />
 
+      <!-- 项目的设置没让别处启动的爬虫上报到这里：说一声怎么开，或者设置到了哪里 -->
+      <ElAlert
+        v-if="reporting"
+        :type="info?.report_dir ? 'warning' : 'info'"
+        show-icon
+        :closable="false"
+        class="mb-3"
+        :title="reporting.title"
+        :description="reporting.description"
+      />
+
       <ArtTable
         :loading="loading"
         :data="page"
@@ -144,6 +155,23 @@
       loading.value = false
     }
   }
+
+  /** 别处启动的爬虫上报不到这里时的提示：WEB_REPORT_DIR 没设，或设成了别的目录 */
+  const reporting = computed(() => {
+    if (!info.value || info.value.reports_here) return null
+    return info.value.report_dir
+      ? {
+          title: t('aiofox.spiders.report.otherTitle'),
+          description: t('aiofox.spiders.report.otherBody', {
+            report: info.value.report_dir,
+            jobs: info.value.jobs_dir
+          })
+        }
+      : {
+          title: t('aiofox.spiders.report.unsetTitle'),
+          description: t('aiofox.spiders.report.unsetBody')
+        }
+  })
 
   /** 每个爬虫最近的一次任务：从最新的任务里找 */
   const loadJobs = async () => {
