@@ -1,71 +1,84 @@
-<!-- 登录页面：设了密码（WEB_PASSWORD）才要填表单；只监听本机且没设密码时，进来就自动登录 -->
+<!-- 登录页面：账号默认是 aiofox / aiofox（还是默认时表单里已经填好）；settings.py 里 WEB_PASSWORD
+     置空则不设密码，只监听本机时进来就自动登录 -->
 <template>
-  <div class="flex w-full h-screen">
+  <div class="login-page">
     <LoginLeftView />
 
-    <div class="relative flex-1">
+    <div class="login-panel">
       <AuthTopBar />
 
-      <div class="auth-right-wrap">
-        <div class="form">
-          <h3 class="title">{{ $t('login.title') }}</h3>
-          <p class="sub-title">
-            {{ authRequired ? $t('login.subTitle') : checked ? $t('login.noPassword') : '' }}
-          </p>
+      <div class="login-card">
+        <h1 class="title">{{ $t('login.title') }}</h1>
+        <p class="sub-title" aria-live="polite">
+          {{ authRequired ? $t('login.subTitle') : checked ? $t('login.noPassword') : '' }}
+        </p>
 
-          <ElForm
-            v-if="authRequired"
-            ref="formRef"
-            :model="formData"
-            :rules="rules"
-            :key="formKey"
-            label-position="top"
-            class="mt-6"
-            @keyup.enter="handleSubmit"
+        <ElForm
+          v-if="authRequired"
+          ref="formRef"
+          :model="formData"
+          :rules="rules"
+          :key="formKey"
+          label-position="top"
+          class="form"
+          @keyup.enter="handleSubmit"
+        >
+          <ElFormItem prop="username" :label="$t('login.label.username')">
+            <ElInput
+              v-model.trim="formData.username"
+              size="large"
+              autocomplete="username"
+              :placeholder="$t('login.placeholder.username')"
+            >
+              <template #prefix>
+                <ArtSvgIcon icon="ri:user-3-line" class="input-icon" />
+              </template>
+            </ElInput>
+          </ElFormItem>
+          <ElFormItem prop="password" :label="$t('login.label.password')">
+            <!-- 密码原样提交：不去空格，WEB_PASSWORD 里有的字符都要能输进去 -->
+            <ElInput
+              v-model="formData.password"
+              type="password"
+              size="large"
+              autocomplete="current-password"
+              show-password
+              :placeholder="$t('login.placeholder.password')"
+            >
+              <template #prefix>
+                <ArtSvgIcon icon="ri:lock-password-line" class="input-icon" />
+              </template>
+            </ElInput>
+          </ElFormItem>
+          <ElButton
+            class="submit"
+            type="primary"
+            size="large"
+            :loading="loading"
+            v-ripple
+            @click="handleSubmit"
           >
-            <ElFormItem prop="username" :label="$t('login.label.username')">
-              <ElInput
-                class="custom-height"
-                v-model.trim="formData.username"
-                autocomplete="username"
-              />
-            </ElFormItem>
-            <ElFormItem prop="password" :label="$t('login.label.password')">
-              <!-- 密码原样提交：不去空格，WEB_PASSWORD 里有的字符都要能输进去 -->
-              <ElInput
-                class="custom-height"
-                v-model="formData.password"
-                type="password"
-                autocomplete="current-password"
-                show-password
-              />
-            </ElFormItem>
-            <div class="mt-2">
-              <ElButton
-                class="w-full custom-height"
-                type="primary"
-                @click="handleSubmit"
-                :loading="loading"
-                v-ripple
-              >
-                {{ $t('login.btnText') }}
-              </ElButton>
-            </div>
-          </ElForm>
+            {{ $t('login.btnText') }}
+          </ElButton>
+        </ElForm>
 
-          <div v-else-if="unreachable" class="entering">
-            <ArtSvgIcon icon="ri:plug-line" class="entering-icon text-g-400" />
-            <p>{{ $t('login.unreachable') }}</p>
-            <ElButton type="primary" plain @click="check">{{ $t('login.retry') }}</ElButton>
-          </div>
-
-          <div v-else class="entering" aria-live="polite">
-            <ElIcon class="entering-icon is-loading">
-              <ArtSvgIcon icon="ri:loader-4-line" />
-            </ElIcon>
-            <p>{{ $t('login.entering') }}</p>
-          </div>
+        <div v-else-if="unreachable" class="entering">
+          <ArtSvgIcon icon="ri:plug-line" class="entering-icon" />
+          <p>{{ $t('login.unreachable') }}</p>
+          <ElButton type="primary" plain @click="check">{{ $t('login.retry') }}</ElButton>
         </div>
+
+        <div v-else class="entering" aria-live="polite">
+          <ElIcon class="entering-icon is-loading">
+            <ArtSvgIcon icon="ri:loader-4-line" />
+          </ElIcon>
+          <p>{{ $t('login.entering') }}</p>
+        </div>
+
+        <p v-if="authRequired" class="note" :class="{ 'is-default': defaultLogin }">
+          <ArtSvgIcon icon="ri:information-line" class="note-icon" />
+          <span>{{ defaultLogin ? $t('login.defaultAccount') : $t('login.notePassword') }}</span>
+        </p>
       </div>
     </div>
   </div>
@@ -79,6 +92,9 @@
 
   defineOptions({ name: 'Login' })
 
+  /** aiofox web 默认的账号和密码（WEB_USERNAME、WEB_PASSWORD 的默认值），还是默认时先填进表单 */
+  const DEFAULT_ACCOUNT = { userName: 'aiofox', password: 'aiofox' }
+
   const { t, locale } = useI18n()
   const userStore = useUserStore()
   const router = useRouter()
@@ -91,8 +107,9 @@
     formKey.value++
   })
 
-  /** 要不要密码：问过 aiofox web 才知道 */
+  /** 要不要密码、账号是否还是默认的：问过 aiofox web 才知道 */
   const authRequired = ref(false)
+  const defaultLogin = ref(false)
   const checked = ref(false)
   const unreachable = ref(false)
   const loading = ref(false)
@@ -108,14 +125,21 @@
     password: [{ required: true, message: t('login.placeholder.password'), trigger: 'blur' }]
   }))
 
-  /** 问要不要密码；不要密码就直接进去 */
+  /** 问要不要密码；不要密码就直接进去，是默认账号就先填好 */
   const check = async () => {
     unreachable.value = false
     checked.value = false
     try {
-      authRequired.value = (await fetchAuthStatus()).authRequired
+      const status = await fetchAuthStatus()
+      authRequired.value = status.authRequired
+      defaultLogin.value = status.defaultLogin
       checked.value = true
-      if (!authRequired.value) await enter('', '')
+      if (!authRequired.value) {
+        await enter('', '')
+      } else if (defaultLogin.value) {
+        formData.username = DEFAULT_ACCOUNT.userName
+        formData.password = DEFAULT_ACCOUNT.password
+      }
     } catch {
       unreachable.value = true
     }
@@ -152,8 +176,19 @@
 
 <style lang="scss" scoped>
   :deep(.el-form-item__label) {
-    padding-bottom: 4px;
-    line-height: 24px;
+    padding-bottom: 6px;
+    font-weight: 500;
+    line-height: 22px;
+    color: var(--art-gray-700);
+  }
+
+  :deep(.el-input__wrapper),
+  :deep(.el-button) {
+    border-radius: 10px;
+  }
+
+  .input-icon {
+    color: var(--art-gray-500);
   }
 
   .entering {
@@ -161,7 +196,7 @@
     flex-direction: column;
     gap: 14px;
     align-items: center;
-    padding-top: 48px;
+    padding-top: 40px;
     color: var(--art-gray-600);
     text-align: center;
 

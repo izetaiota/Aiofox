@@ -1,38 +1,105 @@
-@reference '@styles/core/tailwind.css';
+/* 登录页：左边是标志和一张网，右边是一张卡片；窄屏上只有卡片（右上角有标志） */
+.login-page {
+  display: flex;
+  width: 100%;
+  height: 100vh;
+  background-color: var(--art-bg-color);
+}
 
-/* 授权页右侧区域 */
-.auth-right-wrap {
-  @apply absolute inset-0 w-[440px] h-[650px] py-[5px] m-auto overflow-hidden
-    max-sm:px-7 max-sm:w-full
-    animate-[slideInRight_0.6s_cubic-bezier(0.25,0.46,0.45,0.94)_forwards]
-    max-md:animate-none;
+.login-panel {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-width: 0; /* 否则窄屏上它不会比卡片加内边距更窄，卡片就伸出屏幕 */
+  padding: 84px 24px 40px; /* 上面留出语言和主题按钮 */
+}
 
-  .form {
-    @apply h-full py-[40px];
+.login-card {
+  width: 408px;
+  max-width: 100%;
+  padding: 36px 36px 28px;
+  background-color: var(--default-box-color);
+  border: 1px solid var(--art-card-border);
+  border-radius: 16px;
+  box-shadow: 0 16px 48px rgb(0 0 0 / 7%);
+  animation: card-in 0.45s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+
+  .dark & {
+    box-shadow: 0 16px 48px rgb(0 0 0 / 32%);
   }
 
   .title {
-    @apply text-g-900 text-4xl font-semibold max-md:text-3xl max-sm:pt-10;
+    margin: 0;
+    font-size: 26px;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--art-gray-900);
   }
 
   .sub-title {
-    @apply mt-[10px] text-g-600 text-sm;
+    min-height: 22px;
+    margin: 8px 0 0;
+    font-size: 14px;
+    line-height: 22px;
+    color: var(--art-gray-600);
   }
 
-  .custom-height {
-    @apply !h-[40px];
+  .form {
+    margin-top: 26px;
+  }
+
+  .submit {
+    width: 100%;
+    margin-top: 6px;
+    font-weight: 600;
+    letter-spacing: 4px;
+  }
+
+  /* 账号是从哪来的：还是默认的那一个时，明说 */
+  .note {
+    display: flex;
+    gap: 8px;
+    margin: 20px 0 0;
+    font-size: 13px;
+    line-height: 1.65;
+    color: var(--art-gray-500);
+
+    .note-icon {
+      flex: none;
+      margin-top: 3px;
+      font-size: 15px;
+    }
+
+    &.is-default {
+      padding: 10px 12px;
+      color: var(--art-gray-700);
+      background-color: color-mix(in srgb, var(--art-primary) 9%, transparent);
+      border-radius: 10px;
+    }
   }
 }
 
-/* 滑入动画 */
-@keyframes slideInRight {
-  from {
-    opacity: 0;
-    transform: translateX(30px);
+@media (width <= 480px) {
+  .login-panel {
+    padding: 76px 16px 24px;
   }
 
-  to {
-    opacity: 1;
-    transform: translateX(0);
+  .login-card {
+    padding: 28px 20px 22px;
+  }
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-card {
+    animation: none;
   }
 }

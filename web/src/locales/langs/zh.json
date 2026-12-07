@@ -132,11 +132,13 @@
   },
   "login": {
     "leftView": {
-      "title": "在这里启动和查看这个项目的爬虫",
+      "title": "在这里启动、观察和停止这个项目的爬虫",
       "subTitle": "任务、实时日志、统计和 item，随 aiofox 一起安装，打开浏览器就能用"
     },
     "title": "登录 Aiofox",
     "subTitle": "输入账号和密码",
+    "defaultAccount": "这是默认的账号和密码。想换成自己的，在 settings.py 里设置 WEB_USERNAME 和 WEB_PASSWORD",
+    "notePassword": "账号和密码是 WEB_USERNAME、WEB_PASSWORD 设置的",
     "noPassword": "这个界面没有设密码，正在进入",
     "unreachable": "连不上 aiofox web，确认它还在运行",
     "retry": "重试",

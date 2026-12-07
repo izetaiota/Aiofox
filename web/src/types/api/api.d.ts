@@ -43,9 +43,10 @@ declare namespace Api {
 
   /** 认证类型 */
   namespace Auth {
-    /** 是否需要密码登录 */
+    /** 是否需要密码登录；账号是否还是默认的 aiofox / aiofox（是的话登录页可以把它填好） */
     interface AuthStatus {
       authRequired: boolean
+      defaultLogin: boolean
     }
 
     /** 登录参数（未设密码时两项留空即可） */

@@ -132,11 +132,13 @@
   },
   "login": {
     "leftView": {
-      "title": "Start and watch this project's spiders from here",
+      "title": "Start, watch and stop this project's spiders from here",
       "subTitle": "Jobs, live logs, stats and items ship with aiofox; it is a browser tab away"
     },
     "title": "Sign in to Aiofox",
     "subTitle": "Enter your account and password",
+    "defaultAccount": "This is the default account and password. To make them your own, set WEB_USERNAME and WEB_PASSWORD in settings.py",
+    "notePassword": "The account and password are the WEB_USERNAME and WEB_PASSWORD settings",
     "noPassword": "No password is set for this UI; signing you in",
     "unreachable": "Cannot reach aiofox web; check that it is still running",
     "retry": "Retry",
