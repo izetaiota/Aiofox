@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 266 266">
+  <defs>
+    <linearGradient id="aiofoxGrad" x1="0" y1="24" x2="0" y2="173" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fbac19"/>
+      <stop offset="25%" stop-color="#f88523"/>
+      <stop offset="50%" stop-color="#f85922"/>
+      <stop offset="75%" stop-color="#f73422"/>
+      <stop offset="100%" stop-color="#fc171b"/>
+    </linearGradient>
+  </defs>
+  <rect width="266" height="266" rx="52" fill="#1d1e23"/>
+  <path fill="url(#aiofoxGrad)" transform="translate(-17.5 34.5)" d="M 32 173 L 158 31 C 162.5 26 167 24 174 24 L 214 24 C 223 24 227.5 28 230 36 L 269.5 168 C 270.5 171.5 268.5 173 265 173 L 112 173 L 143 140 L 216 140 L 192 62 L 91 173 Z"/>
+</svg>

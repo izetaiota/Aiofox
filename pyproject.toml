@@ -103,6 +103,8 @@ aiofox = [
     "templates/project/*",
     "templates/project/spiders/*",
     "templates/spiders/*",
+    "libs/webui/static/*",
+    "libs/webui/static/assets/*",
 ]
 
 [tool.mypy]
