@@ -147,6 +147,7 @@ class WebReporter:
             if self._items is None:
                 self._items = open(self.items_file, 'a', encoding='utf-8')
             self._items.write(json.dumps(document, ensure_ascii=False, default=jsonable) + '\n')
+            self._items.flush()  # the UI reads the file while the crawl runs
             self.lines += 1
             if self.lines >= 2 * self.limit:
                 self._keep_the_latest()

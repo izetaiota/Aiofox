@@ -105,6 +105,15 @@ from test_web_reporter import (
     TestWebReporterOnACrawl,
     TestWebReporterWhileRunning,
 )
+from test_webui_jobs import (
+    TestJob,
+    TestJobLive,
+    TestJobManagerOverDirectories,
+    TestPairs,
+    TestPidAlive,
+    TestSpidersOfAProject,
+    TestWatching,
+)
 from test_files_pipeline import TestFilesPipeline, TestImagesPipeline, TestPipelineConstruction
 from test_graceful_shutdown import TestCloseOpenSpiders, TestGracefulShutdownEndToEnd
 from test_queue_convert import TestRequestRoundTrip
@@ -219,6 +228,13 @@ TEST_CASES = (
     TestJobFiles,
     TestWebReporter,
     TestWebReporterWhileRunning,
+    TestJob,
+    TestPairs,
+    TestPidAlive,
+    TestJobLive,
+    TestJobManagerOverDirectories,
+    TestWatching,
+    TestSpidersOfAProject,
     TestCloseOpenSpiders,
     TestCrawlEndToEnd,
     TestJobDirResumeEndToEnd,
