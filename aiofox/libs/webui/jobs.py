@@ -648,7 +648,10 @@ class JobManager:
 
     @staticmethod
     def _interrupt(process: asyncio.subprocess.Process) -> None:
-        process.send_signal(signal.CTRL_BREAK_EVENT if sys.platform == 'win32' else signal.SIGINT)
+        if sys.platform == 'win32':  # the Ctrl-Break of the group of its own, which is Ctrl+C to a crawl
+            process.send_signal(signal.CTRL_BREAK_EVENT)
+        else:
+            process.send_signal(signal.SIGINT)
 
     @staticmethod
     def _terminate(process: asyncio.subprocess.Process) -> None:
