@@ -23,8 +23,9 @@
       </ElSpace>
     </div>
 
+    <!-- 四张卡片一样高：都是「图标 + 数字 + 一行说明」，补充的话接在说明后面，多一句少一句都不改变卡片的大小 -->
     <ElRow :gutter="16" class="stat-row">
-      <ElCol v-for="card in cards" :key="card.key" :xs="12" :sm="12" :md="6">
+      <ElCol v-for="card in cards" :key="card.key" :xs="12" :sm="12" :md="6" class="stat-col">
         <ElCard shadow="never" class="stat-card">
           <div class="flex items-center gap-4">
             <div class="stat-icon" :class="card.tone">
@@ -32,10 +33,11 @@
             </div>
             <div class="min-w-0">
               <p class="stat-value">{{ card.value }}</p>
-              <p class="stat-label">{{ card.label }}</p>
+              <p class="stat-label" :title="card.note || undefined">
+                {{ card.label }}<template v-if="card.note"> · {{ card.note }}</template>
+              </p>
             </div>
           </div>
-          <p v-if="card.note" class="stat-note">{{ card.note }}</p>
         </ElCard>
       </ElCol>
     </ElRow>
@@ -119,40 +121,45 @@
 
   useVisibleInterval(refresh, 3000)
 
-  const cards = computed(() => [
-    {
-      key: 'running',
-      icon: 'ri:play-circle-line',
-      tone: 'is-primary',
-      value: summary.value?.running ?? '—',
-      label: t('aiofox.overview.running'),
-      note: ''
-    },
-    {
-      key: 'finished',
-      icon: 'ri:checkbox-circle-line',
-      tone: 'is-success',
-      value: summary.value?.today.finished ?? '—',
-      label: t('aiofox.overview.finishedToday'),
-      note: t('aiofox.overview.stoppedToday', { n: summary.value?.today.stopped ?? 0 })
-    },
-    {
-      key: 'failed',
-      icon: 'ri:close-circle-line',
-      tone: 'is-danger',
-      value: summary.value?.today.failed ?? '—',
-      label: t('aiofox.overview.failedToday'),
-      note: ''
-    },
-    {
-      key: 'items',
-      icon: 'ri:database-2-line',
-      tone: 'is-warning',
-      value: summary.value?.items_today ?? '—',
-      label: t('aiofox.overview.itemsToday'),
-      note: t('aiofox.overview.pagesToday', { n: summary.value?.pages_today ?? 0 })
-    }
-  ])
+  // 补充的话只在有内容时出现：0 个被停止、0 个页面不值得多说
+  const cards = computed(() => {
+    const stopped = summary.value?.today.stopped ?? 0
+    const pages = summary.value?.pages_today ?? 0
+    return [
+      {
+        key: 'running',
+        icon: 'ri:play-circle-line',
+        tone: 'is-primary',
+        value: summary.value?.running ?? '—',
+        label: t('aiofox.overview.running'),
+        note: ''
+      },
+      {
+        key: 'finished',
+        icon: 'ri:checkbox-circle-line',
+        tone: 'is-success',
+        value: summary.value?.today.finished ?? '—',
+        label: t('aiofox.overview.finishedToday'),
+        note: stopped ? t('aiofox.overview.stoppedToday', { n: stopped }) : ''
+      },
+      {
+        key: 'failed',
+        icon: 'ri:close-circle-line',
+        tone: 'is-danger',
+        value: summary.value?.today.failed ?? '—',
+        label: t('aiofox.overview.failedToday'),
+        note: ''
+      },
+      {
+        key: 'items',
+        icon: 'ri:database-2-line',
+        tone: 'is-warning',
+        value: summary.value?.items_today ?? '—',
+        label: t('aiofox.overview.itemsToday'),
+        note: pages ? t('aiofox.overview.pagesToday', { n: pages }) : ''
+      }
+    ]
+  })
 
   const durationOf = (job: Api.Aiofox.Job) =>
     formatDuration(jobSeconds(job, job.state === 'running' ? now.value.getTime() : undefined))
@@ -174,7 +181,14 @@
     margin-bottom: 16px;
   }
 
+  /* 每一列是一样高的（Element Plus 的行会把同一行的列拉齐），卡片把这一列填满 */
+  .stat-col {
+    display: flex;
+  }
+
   .stat-card {
+    flex: 1;
+    min-width: 0;
     margin-bottom: 16px;
     border-radius: 12px;
 
@@ -221,11 +235,14 @@
     color: var(--art-gray-900);
   }
 
-  .stat-label,
-  .stat-note {
+  /* 说明只有一行：放不下时省略，卡片不会因为换行而变高 */
+  .stat-label {
     margin-top: 2px;
+    overflow: hidden;
     font-size: 12px;
     color: var(--art-gray-500);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .recent-card {
