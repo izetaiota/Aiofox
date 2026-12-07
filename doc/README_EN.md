@@ -78,7 +78,7 @@ cd myproject
 aiofox genspider myspider
 aiofox crawl myspider
 
-# Or the same from the browser: the Web UI on http://127.0.0.1:8090
+# Or the same from the browser: the Web UI on http://127.0.0.1:8090 (sign in as aiofox / aiofox)
 aiofox web
 ```
 

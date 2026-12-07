@@ -1,4 +1,6 @@
-"""Who may use the Web UI: nobody to ask on 127.0.0.1, one username and password elsewhere.
+"""Who may use the Web UI: one username and password, ``aiofox`` / ``aiofox`` unless the project
+says otherwise in ``WEB_USERNAME`` / ``WEB_PASSWORD``. Where no password is set (this machine
+alone can reach the UI), nobody is asked.
 
 A login is a token, kept in memory for as long as the UI runs and no longer than ``TTL``.
 It goes with every request in the ``Authorization`` header, or in a cookie where no header
@@ -17,6 +19,8 @@ import time
 COOKIE = 'aiofox_web'  # the token, for the request that cannot carry a header
 TTL = 12 * 3600.0  # seconds a login lasts
 DELAY = 0.5  # seconds a wrong login takes, so that guessing stays slow
+DEFAULT_USERNAME = 'aiofox'  # the account of every aiofox, until the project sets its own
+DEFAULT_PASSWORD = 'aiofox'
 
 
 def is_loopback(host: str) -> bool:
@@ -40,6 +44,12 @@ class Auth:
     def required(self) -> bool:
         """Whether a password is asked for."""
         return bool(self.password)
+
+    @property
+    def is_default(self) -> bool:
+        """Whether the account is the one every aiofox starts with: that password is no secret,
+        and the pages may say so. It is only ever reached from this machine (see ``aiofox web``)."""
+        return self.required and self.username == DEFAULT_USERNAME and self.password == DEFAULT_PASSWORD
 
     async def login(self, username: str, password: str) -> str | None:
         """A token for a login; ``None`` for a wrong username or password, after a pause.

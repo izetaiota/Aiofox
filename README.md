@@ -214,6 +214,7 @@ aiofox shell https://quotes.toscrape.com/page/2/
 aiofox list
 
 # Open the Web UI of the project (http://127.0.0.1:8090): start, watch and stop crawls in the browser
+# (sign in as aiofox / aiofox, the defaults)
 aiofox web
 
 # List all CLI commands

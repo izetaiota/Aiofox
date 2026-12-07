@@ -99,8 +99,13 @@ class TestThePagesInABrowser(unittest.IsolatedAsyncioTestCase):
         page.on('pageerror', lambda exc: problems.append(str(exc)))
         page.on('console', lambda message: problems.append(message.text) if message.type == 'error' else None)
 
-        # the overview, straight after the automatic login
+        # the login page has the default account filled in: one click, and the overview is there
         await page.goto(self.address_of(), wait_until='domcontentloaded')
+        card = page.locator('.login-card')
+        await card.wait_for()
+        self.assertEqual(await card.locator('input').nth(0).input_value(), 'aiofox')
+        self.assertTrue(await card.locator('input[type="password"]').input_value())
+        await page.get_by_role('button', name='登录').click()
         await page.get_by_role('heading', name='demo').wait_for()
 
         # start a crawl of the site from the spiders page and go to its page

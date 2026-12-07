@@ -358,10 +358,10 @@ DI_CREATE_CLS = {
 | `WEB_REPORT_INTERVAL` | `1.0` | 两份进度快照之间的秒数 |
 | `WEB_REPORT_LOG` | `True` | 抓取的日志另写一份到它的任务目录的 `log.txt` |
 | `WEB_REPORT_ITEMS` | `200` | `items.jsonl` 保留的最新 Item 数 |
-| `WEB_HOST` | `"127.0.0.1"` | 界面的监听地址；不是回环地址时必须同时设置 `WEB_PASSWORD` |
+| `WEB_HOST` | `"127.0.0.1"` | 界面的监听地址；不是回环地址时，`WEB_PASSWORD` 必须是自己设置的一个（不能为空，也不能还是默认值） |
 | `WEB_PORT` | `8090` | 界面的端口，`0` 表示由系统分配 |
-| `WEB_USERNAME` | `"admin"` | 登录界面的账号 |
-| `WEB_PASSWORD` | `""` | 登录界面的密码；为空时不设密码，只允许监听本机地址 |
+| `WEB_USERNAME` | `"aiofox"` | 登录界面的账号 |
+| `WEB_PASSWORD` | `"aiofox"` | 登录界面的密码；为空时不设密码、不需要登录，只允许监听本机地址 |
 | `WEB_OPEN_BROWSER` | `True` | 界面启动时打开浏览器 |
 | `WEB_JOBS_DIR` | `".aiofox/jobs"` | 任务目录（相对项目目录）；要看到在别处启动的抓取，把 `WEB_REPORT_DIR` 设成同一个目录 |
 | `WEB_KEEP_JOBS` | `100` | 界面启动时保留的已结束任务数，更旧的删除 |

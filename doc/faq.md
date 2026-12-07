@@ -323,3 +323,13 @@ python -m playwright install chromium
 
 **解决**：
 `/api/` 下的接口不受影响。重新构建需要 Node.js 20.19+ 和 pnpm：在仓库的 `web/` 目录执行 `pnpm install` 和 `pnpm build`，产物写回 `aiofox/libs/webui/static/`。详见 [Web UI](./webui.md) 第 8 节。
+
+---
+
+## Q26：`aiofox web` 的登录页，账号和密码是什么？
+
+**原因**：
+界面默认带着一组账号和密码：都是 `aiofox`。打开 <http://127.0.0.1:8090/> 看到的是登录页；账号还是默认的这一组时，表单里已经填好，点「登录」即可。
+
+**解决**：
+想换成自己的，在项目的 `settings.py` 里设置 `WEB_USERNAME` 和 `WEB_PASSWORD`（或者启动时用 `-s WEB_PASSWORD=…`）。设了之后忘了，密码就在这个文件里。不想登录，把 `WEB_PASSWORD` 设成空字符串（`WEB_PASSWORD = ''`），这只在监听本机地址时允许；监听别的机器能访问的地址（`--host 0.0.0.0` 等）时，密码不能为空，也不能还是默认的 `aiofox`。详见 [Web UI](./webui.md) 第 5 节。

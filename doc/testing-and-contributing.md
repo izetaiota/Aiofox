@@ -65,7 +65,7 @@ aiofox version     # AIOFOX 0.3.0
 | `tests/test_crawl_e2e.py` | 通过真实 `CrawlerProcess` 对本地 HTTP 服务做端到端抓取（去重、重试、导出、自适应并发、普通回调、被丢弃的 Item、`engine.download()`、文件 / 图片管道），以及真实浏览器抓取（页面动作、Cookie / 截图 / 超时 / 指纹） |
 | `tests/test_web_reporter.py` | 抓取进度上报（`WEB_REPORT_DIR`）：任务文件的约定（整份替换、读不出按没有算）、`WebReporter` 各自的行为（快照、item 截断、日志文件、写不进去只记一次、记录启动它的命令行）、真实抓取上报自己、`STOP` 文件让它收尾 |
 | `tests/test_webui_jobs.py` | Web UI 的任务管理：`job.json` 的读回、`-a` / `-s` 参数的校验、进程存活判断、增量读取日志和 item（含 item 文件被重写时的编号）、对已有任务目录的接管（已结束的判定、僵留进程的宽限、保留数量、删除规则）、启动失败、监听循环、`aiofox list` 结果的缓存 |
-| `tests/test_webui_server.py` | `aiofox web` 的接口与页面：登录（免密、密码、令牌与 Cookie、失败延时）、请求来源的限制、从界面启动抓取并读回（参数、状态、停止、重跑、删除、清理）、列表分页与汇总、事件流（Server-Sent Events）、静态文件与单页应用的回退、未构建界面时的说明、`aiofox web` 在独立进程里运行 |
+| `tests/test_webui_server.py` | `aiofox web` 的接口与页面：登录（默认账号 aiofox / aiofox、免密、密码、令牌与 Cookie、失败延时）、请求来源的限制、从界面启动抓取并读回（参数、状态、停止、重跑、删除、清理）、列表分页与汇总、事件流（Server-Sent Events）、静态文件与单页应用的回退、未构建界面时的说明、`aiofox web` 在独立进程里运行 |
 | `tests/test_webui_external.py` | 别处启动的抓取：任务目录的扫描（只认写完整的文件、启动中的不被抢占）、上报目录与任务目录是否同一个、真实的 `aiofox run` 进程被界面接管、读回、停止、被强杀记为失败、界面启动前就跑完的抓取作为历史出现 |
 | `tests/test_webui_browser.py` | 用 Playwright 打开构建好的界面：从爬虫页启动一个抓取，在它的任务页看到结束，在任务列表里看到它已完成（没有 chromium 或没有构建产物时自动跳过） |
 | `tests/test_check_wheel.py` | `.github/scripts/check_wheel.py`：wheel 里是否带着与仓库一致的全部界面文件 |

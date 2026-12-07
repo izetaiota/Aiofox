@@ -156,10 +156,10 @@ WEB_REPORT_LOG = True  # also write the log to log.txt in the crawl's directory
 WEB_REPORT_ITEMS = 200  # latest items kept in items.jsonl
 
 # The Web UI (aiofox web, see doc/webui.md); only that command reads these
-WEB_HOST = '127.0.0.1'  # an address other machines can reach needs WEB_PASSWORD
+WEB_HOST = '127.0.0.1'  # an address other machines can reach needs a WEB_PASSWORD of your own
 WEB_PORT = 8090  # 0: one the system picks
-WEB_USERNAME = 'admin'
-WEB_PASSWORD = ''  # empty: no login, which is allowed on this machine alone
+WEB_USERNAME = 'aiofox'  # the account of the Web UI
+WEB_PASSWORD = 'aiofox'  # its password; empty: no login, which is allowed on this machine alone
 WEB_OPEN_BROWSER = True  # open the UI in a browser when it starts
 WEB_JOBS_DIR = '.aiofox/jobs'  # one directory per job; relative to the project directory
 WEB_KEEP_JOBS = 100  # ended jobs kept when the UI starts

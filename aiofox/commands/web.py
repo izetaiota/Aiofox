@@ -40,7 +40,7 @@ class Command(AiofoxCommand):
     def run(self, args: list[str], opts: argparse.Namespace) -> None:
         # only this command serves pages: the others should not pay for importing them
         from aiofox.libs.webui.app import create_app
-        from aiofox.libs.webui.auth import is_loopback
+        from aiofox.libs.webui.auth import DEFAULT_PASSWORD, is_loopback
         from aiofox.libs.webui.server import serve
 
         if args:
@@ -48,8 +48,10 @@ class Command(AiofoxCommand):
         settings: Any = self.settings
         host = opts.host or str(settings.get('WEB_HOST') or '127.0.0.1')
         port = opts.port if opts.port is not None else settings.getint('WEB_PORT')
-        if not is_loopback(host) and not settings.get('WEB_PASSWORD'):
-            raise UsageError("WEB_PASSWORD must be set to listen on an address other machines can reach")
+        # the default password is in the manual: it keeps nobody out who is not on this machine
+        if not is_loopback(host) and str(settings.get('WEB_PASSWORD') or '') in ('', DEFAULT_PASSWORD):
+            raise UsageError("WEB_PASSWORD must be set, and not be the default, to listen on an address "
+                             "other machines can reach")
         if opts.open_browser is None:
             opts.open_browser = settings.getbool('WEB_OPEN_BROWSER')
         project = Path(closest_aiofox_cfg() or '.').resolve().parent

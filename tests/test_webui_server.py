@@ -29,7 +29,7 @@ from aiofox.libs.webui import files
 from aiofox.libs.webui.app import INFO, MANAGER, create_app
 from aiofox.libs.webui.auth import COOKIE
 from aiofox.libs.webui.jobs import pid_alive
-from aiofox.settings import Settings
+from aiofox.settings import Settings, default_settings
 from aiofox.utils.common import closest_aiofox_cfg
 from test_crawl_e2e import _Handler, _Server
 from test_webui_jobs import make_project
@@ -87,8 +87,9 @@ class _UiCase(unittest.IsolatedAsyncioTestCase):
                 await process.wait()
 
     def ui_settings(self, **settings):
-        """What ``aiofox web`` is given in this project: the project's settings, and whatever else."""
-        return Settings({'BOT_NAME': 'demo', **settings})
+        """What ``aiofox web`` is given in this project: the project's settings, and whatever else.
+        A password is not among them unless a test says so: here nobody is asked for one."""
+        return Settings({'BOT_NAME': 'demo', 'WEB_PASSWORD': '', **settings})
 
     def manager(self):
         return self.client.server.app[MANAGER]
@@ -182,7 +183,8 @@ class TestTheAccount(_UiCase):
         self.assertEqual((status, envelope), (401, {'code': 401, 'msg': 'not logged in', 'data': None}))
         status, envelope = await self.call('GET', '/api/jobs/some-job/events')
         self.assertEqual(status, 401)
-        self.assertEqual(await self.data('GET', '/api/auth/status'), {'authRequired': False})
+        self.assertEqual(await self.data('GET', '/api/auth/status'),
+                         {'authRequired': False, 'defaultLogin': False})
         self.assertEqual(await self.data('GET', '/api/user/info', status=401), None)
 
     async def test_without_a_password_every_login_is_one(self):
@@ -190,7 +192,7 @@ class TestTheAccount(_UiCase):
         self.assertEqual((status, envelope['data']['token']), (200, self.token))
         self.assertIn(f'{COOKIE}={self.token}; HttpOnly; Path=/; SameSite=Strict', self.login_cookie)
         self.assertNotIn('secure', self.login_cookie.lower())  # the UI is http, on this machine
-        self.assertEqual((await self.data('GET', '/api/user/info'))['userName'], 'admin')
+        self.assertEqual((await self.data('GET', '/api/user/info'))['userName'], 'aiofox')
 
     async def test_the_token_goes_with_the_header_and_in_a_cookie_the_page_cannot_read(self):
         await self.login()
@@ -208,7 +210,7 @@ class TestTheAccount(_UiCase):
         await self.login()
         user = await self.data('GET', '/api/user/info')
         self.assertEqual((user['userName'], user['roles'], user['buttons'], user['email']),
-                         ('admin', ['R_SUPER'], [], ''))
+                         ('aiofox', ['R_SUPER'], [], ''))
         info = await self.data('GET', '/api/system/info')
         self.assertEqual((info['version'], info['bot_name'], info['auth_required'], info['local']),
                          (aiofox.__version__, 'demo', False, True))
@@ -237,7 +239,8 @@ class TestTheAccountWithAPassword(_UiCase):
         self.client = await self.serve(self.ui_settings(WEB_PASSWORD='secret', WEB_USERNAME='operator'))
 
     async def test_a_password_is_asked_for_and_a_wrong_one_is_refused_slowly(self):
-        self.assertEqual(await self.data('GET', '/api/auth/status'), {'authRequired': True})
+        self.assertEqual(await self.data('GET', '/api/auth/status'),
+                         {'authRequired': True, 'defaultLogin': False})
         with patch.object(auth_module, 'DELAY', 0.05):
             started = time.monotonic()
             for user_name, password in (('operator', 'nope'), ('nobody', 'secret'), ('', '')):
@@ -258,6 +261,36 @@ class TestTheAccountWithAPassword(_UiCase):
         self.client.server.app[app_module.AUTH].tokens[self.token] = time.monotonic() - 1  # half a day later
         status, _ = await self.call('GET', '/api/jobs')
         self.assertEqual(status, 401)
+
+
+class TestTheDefaultLogin(_UiCase):
+    """A project that says nothing of an account: aiofox / aiofox, which the pages are told."""
+
+    async def asyncSetUp(self):
+        self.client = await self.serve(Settings({'BOT_NAME': 'demo'}))
+
+    async def test_the_account_every_aiofox_starts_with(self):
+        self.assertEqual((default_settings.WEB_USERNAME, default_settings.WEB_PASSWORD),
+                         (auth_module.DEFAULT_USERNAME, auth_module.DEFAULT_PASSWORD))
+        status = await self.data('GET', '/api/auth/status')
+        self.assertEqual(status, {'authRequired': True, 'defaultLogin': True})
+        with patch.object(auth_module, 'DELAY', 0):  # three wrong logins, and no time lost on them
+            for user_name, password in (('', ''), ('aiofox', ''), ('admin', 'admin')):
+                with self.subTest(user_name=user_name, password=password):
+                    status, _ = await self.login(user_name, password)
+                    self.assertEqual(status, 400)
+        status, _ = await self.login(auth_module.DEFAULT_USERNAME, auth_module.DEFAULT_PASSWORD)
+        self.assertEqual(status, 200)
+        self.assertEqual((await self.data('GET', '/api/user/info'))['userName'], 'aiofox')
+
+    async def test_an_account_of_the_project_own_is_not_said_to_be_the_default(self):
+        for settings, asked in (({'WEB_PASSWORD': 'of-my-own'}, True), ({'WEB_USERNAME': 'someone'}, True),
+                                ({'WEB_USERNAME': 'someone', 'WEB_PASSWORD': 'of-my-own'}, True),
+                                ({'WEB_PASSWORD': ''}, False)):
+            with self.subTest(settings=settings):
+                self.client = await self.serve(Settings({'BOT_NAME': 'demo', **settings}))
+                self.assertEqual(await self.data('GET', '/api/auth/status'),
+                                 {'authRequired': asked, 'defaultLogin': False})
 
 
 # -- where a request may come from -------------------------------------------------
@@ -286,7 +319,7 @@ class TestWhereARequestComesFrom(_UiCase):
 
     async def test_listening_for_other_machines_this_machine_is_not_trusted_either(self):
         self.client = await self.serve(self.ui_settings(WEB_HOST='0.0.0.0', WEB_PASSWORD='secret'))
-        await self.login('admin', 'secret')
+        await self.login('aiofox', 'secret')  # the account is the default one here
         status, _ = await self.call('POST', '/api/auth/logout', headers={'Origin': 'http://localhost:3006'})
         self.assertEqual(status, 403)
         self.assertFalse((await self.data('GET', '/api/system/info'))['local'])
@@ -617,14 +650,20 @@ class TestTheWebCommand(unittest.TestCase):
         self.assertIsInstance(command, web_command.Command)
         self.assertEqual((command.requires_project, command.requires_process), (True, False))
 
-    def test_it_takes_no_argument_and_will_not_be_open_to_the_world_without_a_password(self):
+    def test_it_takes_no_argument_and_will_not_be_open_to_the_world_on_a_default_password(self):
         with self.assertRaises(UsageError) as caught:
             self.command().run(['extra'], opts())
         self.assertIn('takes no argument', str(caught.exception))
         for host in ('0.0.0.0', '::', '192.168.1.2'):
-            with self.subTest(host=host), self.assertRaises(UsageError) as caught:
-                self.command().run([], opts(host=host, open_browser=False))
-            self.assertIn('WEB_PASSWORD', str(caught.exception))
+            # the default password is in the manual, and no password at all is none
+            for settings in ({}, {'WEB_PASSWORD': ''}):
+                with self.subTest(host=host, settings=settings), self.assertRaises(UsageError) as caught:
+                    self.command(**settings).run([], opts(host=host, open_browser=False))
+                self.assertIn('WEB_PASSWORD', str(caught.exception))
+        # a password of the project's own will do
+        with patch('aiofox.libs.webui.app.create_app'), patch('aiofox.libs.webui.server.serve') as served:
+            self.command(WEB_PASSWORD='of-my-own').run([], opts(host='0.0.0.0', open_browser=False))
+        self.assertEqual(served.call_args.args[1:3], ('0.0.0.0', 8090))
 
     def test_it_says_of_itself_where_it_listens_not_only_what_the_settings_say(self):
         tmp = tempfile.TemporaryDirectory()
@@ -658,7 +697,8 @@ class TestTheWebCommand(unittest.TestCase):
         self.assertRegex(url, r'^http://127\.0\.0\.1:\d+/$')
         self.assertNotEqual(url, 'http://127.0.0.1:8090/')  # 0 had a port picked
         with urllib.request.urlopen(f'{url}api/auth/status', timeout=20) as response:
-            self.assertEqual((response.status, json.loads(response.read())['data']), (200, {'authRequired': True}))
+            self.assertEqual((response.status, json.loads(response.read())['data']),
+                             (200, {'authRequired': True, 'defaultLogin': False}))
         with self.assertRaises(urllib.error.HTTPError) as refused:
             urllib.request.urlopen(f'{url}api/jobs', timeout=20)
         self.assertEqual(refused.exception.code, 401)

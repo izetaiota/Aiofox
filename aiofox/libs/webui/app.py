@@ -24,7 +24,7 @@ from aiohttp import web
 import aiofox
 from aiofox.libs.webui import files
 from aiofox.libs.webui.files import ITEMS_FILE
-from aiofox.libs.webui.auth import COOKIE, Auth, is_loopback
+from aiofox.libs.webui.auth import COOKIE, DEFAULT_USERNAME, Auth, is_loopback
 from aiofox.libs.webui.jobs import (
     ENDED, ITEMS, LOG_FILE, LOG_TAIL, Job, JobError, JobLive, JobManager, JobNotFound,
 )
@@ -197,7 +197,9 @@ def _stopping(request: web.Request, job_id: str) -> bool:
 
 
 async def auth_status(request: web.Request) -> web.StreamResponse:
-    return ok({'authRequired': request.app[AUTH].required})
+    # defaultLogin: the account is still aiofox / aiofox, which the login page may then show
+    auth = request.app[AUTH]
+    return ok({'authRequired': auth.required, 'defaultLogin': auth.is_default})
 
 
 async def login(request: web.Request) -> web.StreamResponse:
@@ -437,7 +439,8 @@ def create_app(settings: Settings, project: Path, host: str | None = None) -> we
     """The Web UI of one project: ``settings`` are the project's, ``project`` is its root, and
     ``host`` is the address it is to listen on where that is not what the settings say."""
     host = str(host or settings.get('WEB_HOST') or '127.0.0.1')
-    auth = Auth(str(settings.get('WEB_USERNAME') or 'admin'), str(settings.get('WEB_PASSWORD') or ''))
+    auth = Auth(str(settings.get('WEB_USERNAME') or DEFAULT_USERNAME),
+                str(settings.get('WEB_PASSWORD') or ''))
     directory = Path(str(settings.get('WEB_JOBS_DIR') or '.aiofox/jobs'))
     if not directory.is_absolute():
         directory = project / directory

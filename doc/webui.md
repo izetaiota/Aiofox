@@ -4,7 +4,7 @@ Aiofox 自带一个 Web UI：在项目目录下运行 `aiofox web`，在浏览�
 
 ```shell
 cd myproject
-aiofox web                # 打开 http://127.0.0.1:8090/
+aiofox web                # 打开 http://127.0.0.1:8090/，账号和密码默认都是 aiofox
 ```
 
 ---
@@ -14,7 +14,7 @@ aiofox web                # 打开 http://127.0.0.1:8090/
 ```shell
 aiofox web                               # 监听 WEB_HOST:WEB_PORT（默认 127.0.0.1:8090），并打开浏览器
 aiofox web --port 8091 --no-browser      # 换一个端口，不打开浏览器
-aiofox web --host 0.0.0.0 --port 8090    # 让别的机器也能访问：必须先设置 WEB_PASSWORD，否则拒绝启动
+aiofox web --host 0.0.0.0 --port 8090    # 让别的机器也能访问：必须先把 WEB_PASSWORD 换成自己的，否则拒绝启动
 ```
 
 - `aiofox web` 只能在项目里运行（有 `aiofox.cfg` 的目录或其子目录）。
@@ -28,6 +28,7 @@ aiofox web --host 0.0.0.0 --port 8090    # 让别的机器也能访问：必须�
 
 | 页面 | 内容 |
 |---|---|
+| **登录** | 账号和密码（默认都是 `aiofox`，还是默认时表单里已经填好，点「登录」即可），右上角切换语言和主题 |
 | **概览** | 运行中的任务，今日完成 / 失败 / 被停止的任务数，今日抓到的页面和 item，最近的任务 |
 | **爬虫** | 项目的爬虫列表（即 `aiofox list` 的结果）和各自最近一次的运行；点「运行」填 `-a` 参数、`-s` 设置和日志级别后启动，可以直接进入它的任务页；列表里没有的爬虫也能按名字运行 |
 | **任务** | 项目的全部任务，最新的在前；按爬虫和状态筛选，停止运行中的任务，重跑、删除已结束的任务，一次清理全部已结束的任务 |
@@ -91,8 +92,9 @@ WEB_REPORT_DIR = '.aiofox/jobs'   # 与界面的任务目录相同
 
 ## 5. 登录与访问安全
 
-- 默认只监听 `127.0.0.1`，本机的浏览器打开就能用（`WEB_PASSWORD` 为空时不设密码）。
-- 监听别的机器能访问的地址（`--host 0.0.0.0` 等）必须设置 `WEB_PASSWORD`，账号由 `WEB_USERNAME` 指定（默认 `admin`），否则 `aiofox web` 拒绝启动。
+- 账号和密码默认都是 **`aiofox`**：打开界面先是登录页，还是默认账号时表单里已经填好（页面上也会注明），点「登录」即可。要换成自己的，在项目的 `settings.py` 里设置 `WEB_USERNAME` 和 `WEB_PASSWORD`。
+- `WEB_PASSWORD = ''` 表示不设密码：打开就能用，不需要登录。这只允许监听本机地址（默认的 `127.0.0.1`）。
+- 监听别的机器能访问的地址（`--host 0.0.0.0` 等）时，`WEB_PASSWORD` 不能为空，也不能还是默认的 `aiofox`，否则 `aiofox web` 拒绝启动。
 - 登录得到的令牌只保存在界面进程的内存里，12 小时有效，界面重启后需要重新登录；它同时写在一个 `HttpOnly`、`SameSite=Strict` 的 Cookie 里，供页面的实时推送使用，页面脚本读不到它。
 - 登录失败延时半秒并给出统一的提示，不透露是账号还是密码不对。
 - 别的站点的页面发来的写请求一律 403；每个响应都带 CSP 等安全头；页面的所有资源（脚本、样式、图标）都在包里，不请求任何外部地址。
@@ -104,10 +106,10 @@ WEB_REPORT_DIR = '.aiofox/jobs'   # 与界面的任务目录相同
 
 | 设置 | 默认 | 说明 |
 |---|---|---|
-| `WEB_HOST` | `'127.0.0.1'` | 监听地址；非回环地址必须同时设置 `WEB_PASSWORD` |
+| `WEB_HOST` | `'127.0.0.1'` | 监听地址；非回环地址必须同时设置自己的 `WEB_PASSWORD`（不能为空或是默认值） |
 | `WEB_PORT` | `8090` | 端口，`0` 表示由系统分配 |
-| `WEB_USERNAME` | `'admin'` | 登录账号 |
-| `WEB_PASSWORD` | `''` | 登录密码；为空即免密（仅限本机） |
+| `WEB_USERNAME` | `'aiofox'` | 登录账号 |
+| `WEB_PASSWORD` | `'aiofox'` | 登录密码；为空即不设密码、不需要登录（仅限监听本机地址） |
 | `WEB_OPEN_BROWSER` | `True` | 启动时打开浏览器 |
 | `WEB_JOBS_DIR` | `'.aiofox/jobs'` | 任务目录，相对项目目录 |
 | `WEB_KEEP_JOBS` | `100` | 界面启动时保留的已结束任务数 |
@@ -138,7 +140,7 @@ curl -s -b cookies.txt -X POST http://127.0.0.1:8090/api/jobs \
 
 | 方法 | 路径 | 作用 |
 |---|---|---|
-| `GET` | `/api/auth/status` | 是否需要密码登录 |
+| `GET` | `/api/auth/status` | 是否需要密码登录（`authRequired`）；账号是否还是默认的 `aiofox` / `aiofox`（`defaultLogin`） |
 | `POST` | `/api/auth/login` | 登录：`userName`、`password`，返回令牌 |
 | `POST` | `/api/auth/logout` | 退出登录 |
 | `GET` | `/api/user/info`、`/api/system/info` | 当前账号；版本、项目名、任务目录、是否需要密码等 |
