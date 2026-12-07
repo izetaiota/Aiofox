@@ -24,6 +24,7 @@ from collections import deque
 from collections.abc import Coroutine, Mapping
 from ctypes import wintypes
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -258,6 +259,14 @@ def _load_items(lines: list[str]) -> list[dict[str, Any]]:
         if isinstance(item, dict):
             items.append(item)
     return items
+
+
+def _local_date(stamp: str) -> str | None:
+    """The day a job's timestamp fell on, as days are counted where the UI runs."""
+    try:
+        return datetime.fromisoformat(stamp).astimezone().date().isoformat()
+    except ValueError:
+        return None
 
 
 class JobLive:
@@ -653,6 +662,24 @@ class JobManager:
         jobs = [job for job in self.jobs.values()
                 if (state is None or job.state == state) and (spider is None or job.spider == spider)]
         return sorted(jobs, key=lambda job: (job.started, job.id), reverse=True)
+
+    def overview(self) -> dict[str, Any]:
+        """What the first page shows of the jobs: how many run, how many ended today and how,
+        and what today's crawls got."""
+        today = datetime.now().astimezone().date().isoformat()
+        overview: dict[str, Any] = {'running': 0, 'today': dict.fromkeys(ENDED, 0),
+                                    'pages_today': 0, 'items_today': 0}
+        for job in self.jobs.values():
+            if job.state == RUNNING:
+                overview['running'] += 1
+                continue
+            if _local_date(job.ended or job.started) != today:
+                continue
+            overview['today'][job.state] += 1
+            counts = self.summary(job)['counts']
+            overview['pages_today'] += counts.get('pages', 0)
+            overview['items_today'] += counts.get('items', 0)
+        return overview
 
     def status(self, job: Job) -> dict[str, Any]:
         """The job's latest snapshot: from memory while it is followed, from its file otherwise."""

@@ -413,6 +413,10 @@ class TestCrawlsStartedFromTheUi(_UiCase):
                 self.assertEqual(([record['id'] for record in listed['records']], listed['total']), (ids, len(ids)))
         listed = await self.data('GET', '/api/jobs', params={'size': 0, 'current': 0})  # no page narrower than one row
         self.assertEqual((listed['current'], listed['size'], len(listed['records'])), (1, 1, 1))
+        overview = await self.data('GET', '/api/jobs/summary')  # and is not taken for a job of that name
+        self.assertEqual((overview['running'], overview['today']), (1, {'finished': 1, 'failed': 0, 'stopped': 0}))
+        self.assertGreaterEqual(overview['pages_today'], 5)  # what the finished crawl got by now
+        self.assertGreaterEqual(overview['items_today'], 5)
 
     async def test_what_may_be_deleted(self):
         await self.login()

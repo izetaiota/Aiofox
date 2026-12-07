@@ -308,6 +308,17 @@ class TestJobManagerOverDirectories(unittest.IsolatedAsyncioTestCase):
         self.manager.tick()
         self.assertEqual(list(self.manager.live['mine-1'].lines), ['line'])
 
+    async def test_the_overview_counts_what_runs_and_what_ended_today(self):
+        now = files.now()
+        self.make('running-1', pid=os.getpid(), snapshot={'state': 'running'})
+        self.make('old-1', state=FINISHED, started='2026-01-02T03:04:05.000+00:00', counts=self.COUNTS)
+        self.make('done-1', state=FINISHED, started=now, ended=now, counts=self.COUNTS)
+        self.make('gone-1', pid=ended_pid(), snapshot={**self.CLOSED, 'reason': 'shutdown', 'updated': now})
+        self.manager.load()
+        self.assertEqual(self.manager.overview(),
+                         {'running': 1, 'today': {'finished': 1, 'failed': 0, 'stopped': 1},
+                          'pages_today': 6, 'items_today': 4})
+
     async def test_a_closed_crawl_whose_process_lingers_is_over_after_a_grace(self):
         # a process that did not wait for its child may keep its pid around a while
         self.make('lingering-1', pid=os.getpid(), snapshot={**self.CLOSED, 'reason': 'finished'})

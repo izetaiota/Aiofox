@@ -261,6 +261,11 @@ async def clear_jobs(request: web.Request) -> web.StreamResponse:
     return ok({'deleted': request.app[MANAGER].clear()})
 
 
+async def jobs_overview(request: web.Request) -> web.StreamResponse:
+    """What the first page shows of all the jobs; it comes before the routes of one job."""
+    return ok(request.app[MANAGER].overview())
+
+
 async def job_detail(request: web.Request) -> web.StreamResponse:
     manager = request.app[MANAGER]
     data = manager.detail(_job_id(request))
@@ -454,6 +459,7 @@ def create_app(settings: Settings, project: Path) -> web.Application:
         ('GET', '/api/jobs', list_jobs),
         ('POST', '/api/jobs', start_job),
         ('DELETE', '/api/jobs', clear_jobs),
+        ('GET', '/api/jobs/summary', jobs_overview),
         ('GET', '/api/jobs/{job_id}', job_detail),
         ('DELETE', '/api/jobs/{job_id}', delete_job),
         ('POST', '/api/jobs/{job_id}/stop', stop_job),
