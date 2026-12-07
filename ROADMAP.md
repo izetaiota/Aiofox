@@ -15,7 +15,8 @@
 | `v0.1.0` | Baseline | Package rebrand (`aioscpy` → `aiofox`), Python 3.12+ upgrade, modern HTTP/Redis/logging foundations & documentation |
 | `v0.1.x` | MVP (shipped in `v0.2.0`) | End-to-end **hybrid HTTP + Playwright** loop, duplicate filter, domain concurrency slots, retry, Item/export & streamlined CLI |
 | `v0.2.x` | Stable Beta (`v0.2.0`, released 2026-12-04) | Reliability for small-to-medium production: crawl resume, Redis dupe filter, built-in opt-in middlewares & HTTP cache, Playwright interaction helpers, media pipelines, `aiofox shell`, full typing |
-| `v0.3.x ~ v1.0.0` | Production & Ecosystem | Proxy pool health checks, observability (Prometheus / optional Web UI plugin), distributed sharding, Docker & community templates |
+| `v0.3.x` | Ecosystem & Advanced (`v0.3.0`, released 2026-12-07) | Production-ready building blocks: connection reuse in the HTTP handlers, runtime metrics + Prometheus endpoint, proxy pool with health checks, ban detection with diversions, fingerprint settings, CI, Dockerfile & more examples |
+| `v1.0.0` | Production & Ecosystem | Optional Web UI plugin, distributed sharding, pluggable cache backends, refined AutoThrottle & community templates |
 
 ---
 
@@ -99,7 +100,7 @@ Already shipped in the current codebase:
 
 **Goal:** Align with mainstream production scraping expectations while keeping the core lean.
 
-> **Status (2026-12-04):** the ticked items below are `v0.3.0`, together with connection reuse in the HTTP handlers (`DOWNLOAD_KEEP_ALIVE`, `DOWNLOAD_TLS_VERIFY`) that came out of it; the unticked ones stay open for `v1.0.0`. What shipped is listed in the [Changelog](./CHANGELOG.md); the guides are [doc/anti-block.md](./doc/anti-block.md) and [doc/metrics.md](./doc/metrics.md).
+> **Status (2026-12-07):** the ticked items below shipped in `v0.3.0` (released 2026-12-07), together with connection reuse in the HTTP handlers (`DOWNLOAD_KEEP_ALIVE`, `DOWNLOAD_TLS_VERIFY`) that came out of it; the unticked ones stay open for `v1.0.0`. What shipped is listed in the [Changelog](./CHANGELOG.md); the guides are [doc/anti-block.md](./doc/anti-block.md) and [doc/metrics.md](./doc/metrics.md).
 
 ### Anti-Crawling & Proxy Pool
 - [x] Proxy pool (`http` / `socks5` / `socks5h`; `https` proxies depend on the HTTP library) with health checks, auto-eviction of dead proxies, and rotation (`PROXY_POOL_ENABLED`)

@@ -14,7 +14,7 @@
 
 **Aiofox** is a fast, high-level asynchronous web crawling and scraping framework built on **Python 3.12+ asyncio**. Derived from [aioscpy](https://github.com/ihandmine/aioscpy), it keeps the Scrapy-style developer experience while modernizing the engine, HTTP backends, packaging, and distributed scheduling for the current Python ecosystem.
 
-> **Status:** hybrid HTTP + Playwright rendering, crawl resume (graceful shutdown, `JOBDIR`, Redis queue with acknowledgements), opt-in downloader middlewares and an HTTP cache, `FilesPipeline` / `ImagesPipeline`, `aiofox shell`, full type annotations, built-in retry and duplicate filtering, per-domain concurrency, `Item` validation and feed export are released as **v0.2.0** (see the [Changelog](https://github.com/izetaiota/Aiofox/blob/main/CHANGELOG.md)). Connection reuse, runtime metrics with a Prometheus endpoint, a proxy pool with health checks, ban detection, CI and a Dockerfile are on their way in **v0.3.0**.
+> **Status:** hybrid HTTP + Playwright rendering, crawl resume (graceful shutdown, `JOBDIR`, Redis queue with acknowledgements), opt-in downloader middlewares and an HTTP cache, `FilesPipeline` / `ImagesPipeline`, `aiofox shell`, full type annotations, built-in retry and duplicate filtering, per-domain concurrency, `Item` validation and feed export, connection reuse, runtime metrics with a Prometheus endpoint, a proxy pool with health checks, ban detection, CI and a Dockerfile are released as **v0.3.0** (see the [Changelog](https://github.com/izetaiota/Aiofox/blob/main/CHANGELOG.md)).
 
 ## ✨ Features
 
@@ -41,7 +41,7 @@
 
 - **`v0.1.x` (MVP)** — shipped in `v0.2.0`: hybrid HTTP + Playwright browser pool (`meta["playwright"] = True`, resource blocking, `session_id` context isolation, crash restart), memory `DupeFilter`, per-domain concurrency slots, exponential-backoff `RetryMiddleware`, `Item` validation + JSONL/CSV export (`-o`), and `aiofox new` / `aiofox run` CLI shortcuts.
 - **`v0.2.x` (Stable Beta)** — shipped in `v0.2.0`: crawl resume (graceful shutdown, `JOBDIR`, crash-safe Redis queue, `RedisDupeFilter`), opt-in downloader middlewares (auto browser routing, headers / UA, redirects, cookies, HTTP error filtering, HTTP cache), Playwright page actions / screenshots / per-request cookies & proxies / context fingerprint settings, `engine.download()`, `FilesPipeline` / `ImagesPipeline`, `aiofox shell` / `aiofox list`, full type annotations with `py.typed` + mypy. Still open: MongoDB / MySQL sample pipelines.
-- **`v0.3.x` (Ecosystem & Advanced)** — coming in `v0.3.0`: connection reuse in the HTTP handlers, runtime metrics with the Prometheus endpoint, the proxy pool with health checks, ban detection markers and diversions, fingerprint settings, new examples (login, JSON API, proxy pool, Redis workers), GitHub Actions CI and a Dockerfile. Still open: the optional Web UI and distributed sharding (`v1.0.0`).
+- **`v0.3.x` (Ecosystem & Advanced)** — shipped in `v0.3.0`: connection reuse in the HTTP handlers, runtime metrics with the Prometheus endpoint, the proxy pool with health checks, ban detection markers and diversions, fingerprint settings, new examples (login, JSON API, proxy pool, Redis workers), GitHub Actions CI and a Dockerfile. Still open: the optional Web UI and distributed sharding (`v1.0.0`).
 
 ## 📦 Requirements & Installation
 

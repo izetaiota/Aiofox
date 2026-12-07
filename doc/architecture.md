@@ -69,7 +69,7 @@ Aiofox 借鉴 Scrapy 的组件分层架构，并完全基于 Python `asyncio` �
 aiofox/
 ├── __init__.py                 # 导出 __version__ 与 call_grace_instance
 ├── __main__.py                 # python -m aiofox 入口
-├── VERSION                     # 版本号文件（当前 0.2.0）
+├── VERSION                     # 版本号文件（当前 0.3.0）
 ├── cmdline.py                  # CLI 命令发现、参数解析与执行分发
 ├── crawler.py                  # Crawler 与 CrawlerProcess
 ├── inject.py                   # 依赖注入容器（DependencyInjection / CSlot / call_grace_instance）
