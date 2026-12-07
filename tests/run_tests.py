@@ -132,6 +132,7 @@ from test_webui_external import (
     TestTakingInCrawlsFromElsewhere,
     TestWhereCrawlsReport,
 )
+from test_webui_browser import TestThePagesInABrowser
 from test_files_pipeline import TestFilesPipeline, TestImagesPipeline, TestPipelineConstruction
 from test_graceful_shutdown import TestCloseOpenSpiders, TestGracefulShutdownEndToEnd
 from test_queue_convert import TestRequestRoundTrip
@@ -272,6 +273,7 @@ TEST_CASES = (
     TestTheSpiders,
     TestCrawlsStartedElsewhere,
     TestACrawlThatRanBeforeTheUi,
+    TestThePagesInABrowser,
     TestGracefulShutdownEndToEnd,
     TestEngineDownload,
     TestMediaPipelinesEndToEnd,
