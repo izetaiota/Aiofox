@@ -629,37 +629,119 @@ class TestTheWebCommand(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         project = make_project(Path(tmp.name) / 'demo')
+        process, said = self.start_ui(project)
+        url = self.address_of(process, said)
+        self.assertRegex(url, r'^http://127\.0\.0\.1:\d+/$')
+        self.assertNotEqual(url, 'http://127.0.0.1:8090/')  # 0 had a port picked
+        with urllib.request.urlopen(f'{url}api/auth/status', timeout=20) as response:
+            self.assertEqual((response.status, json.loads(response.read())['data']), (200, {'authRequired': True}))
+        with self.assertRaises(urllib.error.HTTPError) as refused:
+            urllib.request.urlopen(f'{url}api/jobs', timeout=20)
+        self.assertEqual(refused.exception.code, 401)
+        with urllib.request.urlopen(url, timeout=20) as response:
+            self.assertEqual(response.status, 200)
+        self.end(process)
+        self.assertIn(f'Open {url} for the Web UI', ''.join(said))
+        if sys.platform != 'win32':  # where terminate() is SIGTERM, which it answers by ending
+            self.assertEqual((process.returncode, ''.join(said).count('The Web UI ended')), (0, 1))
+
+    def test_the_crawls_it_started_go_on_running_when_it_ends_and_are_taken_up_again(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        project = make_project(Path(tmp.name) / 'demo')
+        server = _Server(('127.0.0.1', 0), _Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        site = f'http://127.0.0.1:{server.server_port}'
+        login = {'userName': 'operator', 'password': 'secret'}
+        process, said = self.start_ui(project)
+        url = self.address_of(process, said)
+        token = self.call(url, 'POST', '/api/auth/login', login)['token']
+        job = self.call(url, 'POST', '/api/jobs',
+                        {'spider': 'endless', 'args': {'start': site}, 'settings': SENT}, token)
+        job_dir = project / '.aiofox' / 'jobs' / job['id']
+        self.addCleanup(self.end_crawl, job_dir, job['pid'])
+        first = self.reported_after(job_dir)  # the crawl is on its way
+
+        self.end(process)  # SIGTERM where there are signals: the UI ends, the crawl does not
+        self.assertTrue(pid_alive(job['pid']))
+        self.reported_after(job_dir, first['updated'])
+
+        # the next start of the UI takes the crawl up again, and its pages can stop it
+        process, said = self.start_ui(project)
+        url = self.address_of(process, said)
+        token = self.call(url, 'POST', '/api/auth/login', login)['token']
+        taken = self.call(url, 'GET', f"/api/jobs/{job['id']}", token=token)
+        self.assertEqual((taken['state'], taken['source'], taken['pid']), ('running', 'ui', job['pid']))
+        self.assertGreaterEqual(taken['counts']['pages'], 1)
+        self.assertTrue(taken['log']['lines'])
+        self.call(url, 'POST', f"/api/jobs/{job['id']}/stop", {}, token)
+        deadline = time.monotonic() + 60
+        while taken['state'] == 'running':
+            self.assertLess(time.monotonic(), deadline, 'the crawl did not end on being stopped from the pages')
+            time.sleep(0.2)
+            taken = self.call(url, 'GET', f"/api/jobs/{job['id']}", token=token)
+        self.assertEqual((taken['state'], taken['exit_code']), ('stopped', None))  # not this UI's process: no code
+
+    def start_ui(self, project):
+        """``aiofox web`` of the project, in a process of its own and on a port of its own, with a
+        password; gives the process and what it said so far. It is ended with the test."""
         process = subprocess.Popen(
             [sys.executable, '-m', 'aiofox', 'web', '--port', '0', '--no-browser', '-s', 'WEB_PASSWORD=secret',
              '-s', 'WEB_USERNAME=operator'],
             cwd=project, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8',
             errors='replace', env={**os.environ, 'PYTHONIOENCODING': 'utf-8'})
         said = []
-
-        def read():
-            for line in process.stdout:
-                said.append(line)
-
-        reader = threading.Thread(target=read, daemon=True)
+        reader = threading.Thread(target=lambda: said.extend(process.stdout), daemon=True)
         reader.start()
+        self.addCleanup(self.end, process, reader)
+        return process, said
+
+    def end(self, process, reader=None):
+        """End the UI: SIGTERM where there are signals, which it answers by ending."""
+        process.terminate()
+        process.wait(timeout=60)
+        if reader is not None:
+            reader.join(timeout=30)
+            process.stdout.close()  # the pipe is this test's to close
+
+    def call(self, url, method, path, body=None, token=None):
+        """What the API of the UI at ``url`` answers, once it is checked to have gone as meant."""
+        headers = {'Content-Type': 'application/json'}
+        if token:
+            headers['Authorization'] = f'Bearer {token}'
+        ask = urllib.request.Request(url.rstrip('/') + path, data=json.dumps(body).encode(), headers=headers,
+                                     method=method)
         try:
-            url = self.address_of(process, said)
-            self.assertRegex(url, r'^http://127\.0\.0\.1:\d+/$')
-            self.assertNotEqual(url, 'http://127.0.0.1:8090/')  # 0 had a port picked
-            with urllib.request.urlopen(f'{url}api/auth/status', timeout=20) as response:
-                self.assertEqual((response.status, json.loads(response.read())['data']), (200, {'authRequired': True}))
-            with self.assertRaises(urllib.error.HTTPError) as refused:
-                urllib.request.urlopen(f'{url}api/jobs', timeout=20)
-            self.assertEqual(refused.exception.code, 401)
-            with urllib.request.urlopen(url, timeout=20) as response:
-                self.assertEqual(response.status, 200)
-        finally:
-            process.terminate()  # SIGTERM where there are signals: the UI ends, as on Ctrl+C
-            process.wait(timeout=60)
-        reader.join(timeout=30)
-        self.assertIn(f'Open {url} for the Web UI', ''.join(said))
-        if sys.platform != 'win32':  # where terminate() is that signal, which it answers by ending
-            self.assertEqual(process.returncode, 0)
+            with urllib.request.urlopen(ask, timeout=20) as response:
+                envelope = json.loads(response.read())
+        except urllib.error.HTTPError as refused:
+            said = refused.read()[:300]
+            refused.close()
+            self.fail(f'{method} {ask.full_url} was refused: {refused.code} {said!r}')
+        self.assertEqual(envelope['code'], 200, envelope)
+        return envelope['data']
+
+    def reported_after(self, job_dir, later_than=''):
+        """The crawl's latest snapshot once it is newer than ``later_than``, which is a moment it gave."""
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            status = files.read_json(job_dir / files.STATUS_FILE)
+            if status and status['updated'] > later_than:
+                return status
+            time.sleep(0.1)
+        self.fail(f'the crawl did not report after {later_than or "its start"}')
+
+    def end_crawl(self, job_dir, pid):
+        """A crawl a test leaves behind is asked to end as the UI asks it, and is waited for."""
+        if not pid_alive(pid):
+            return
+        (job_dir / files.STOP_FILE).touch()
+        deadline = time.monotonic() + 60
+        while pid_alive(pid) and time.monotonic() < deadline:
+            time.sleep(0.2)
+        self.assertFalse(pid_alive(pid), f'the crawl {pid} did not end on the stop file')
 
     def address_of(self, process, said, timeout=120):
         """The address the command says it listens on, from what it said so far."""
