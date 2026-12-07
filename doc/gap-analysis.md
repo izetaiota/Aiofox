@@ -143,7 +143,7 @@ Scrapy 的 Item / ItemLoader、校验、清洗、多条 Pipeline 链（入库、
 | 日志分级 | ✅ loguru 分级、级别图标、文件轮转（`LOG_FILE`） | — |
 | 请求 / 响应快照、错误栈 | ✅ 已实现（v0.2.x）：`SnapshotMiddleware`（`SNAPSHOT_DIR`，每个响应连同请求存一个 pickle，`meta["dont_snapshot"]` 排除），`aiofox shell --snapshot` 离线回放，`load_snapshot()` 可在代码里打开。文档 [调试工具](./debugging.md)。基线 `a367b42`：🟡 异常有 traceback 日志；没有请求 / 响应快照 | — |
 | 监控 | 🟢 Prometheus 指标已实现（v0.3.x，`PROMETHEUS_ENABLED`，文本格式自带渲染、无运行时依赖）；`LogStats` 周期日志带失败数与已用时间；Web UI 已实现（`aiofox web`：在浏览器里启动、观察、停止爬虫，带实时日志、item 与进度，别处启动的抓取设置 `WEB_REPORT_DIR` 后同样出现在里面，见 [Web UI](./webui.md)） | — |
-| 测试与 CI | ✅ 37 个测试模块共 680 个用例（`python -W default -m tests.run_tests`，含本地 HTTP 服务端到端、真实浏览器（抓取与 Web UI 的冒烟测试）、fakeredis 上的 Redis、连接复用 / 代理池 / 反爬检测与类型注解 / mypy 测试；依赖缺失时相应用例自动跳过）；GitHub Actions（`.github/workflows/ci.yml`）：`lint`（`ruff check` + `compileall` + `mypy`）、`test`（Ubuntu 上 Python 3.12 / 3.13 各跑一遍全量，装好 chromium）、`build`（`python -m build` + `twine check` + 确认 wheel 带着全部界面文件）、`web`（重新构建界面并与提交的文件逐字节比对），失败的用例在运行页面上有注解与汇总，失败时保留测试日志 | — |
+| 测试与 CI | ✅ 37 个测试模块共 682 个用例（`python -W default -m tests.run_tests`，含本地 HTTP 服务端到端、真实浏览器（抓取与 Web UI 的冒烟测试）、fakeredis 上的 Redis、连接复用 / 代理池 / 反爬检测与类型注解 / mypy 测试；依赖缺失时相应用例自动跳过）；GitHub Actions（`.github/workflows/ci.yml`）：`lint`（`ruff check` + `compileall` + `mypy`）、`test`（Ubuntu 上 Python 3.12 / 3.13 各跑一遍全量，装好 chromium）、`build`（`python -m build` + `twine check` + 确认 wheel 带着全部界面文件）、`web`（重新构建界面并与提交的文件逐字节比对），失败的用例在运行页面上有注解与汇总，失败时保留测试日志 | — |
 
 ---
 

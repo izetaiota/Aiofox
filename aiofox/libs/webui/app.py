@@ -433,9 +433,10 @@ async def _watch(app: web.Application) -> AsyncIterator[None]:
     await app[MANAGER].close()
 
 
-def create_app(settings: Settings, project: Path) -> web.Application:
-    """The Web UI of one project: ``settings`` are the project's, ``project`` is its root."""
-    host = str(settings.get('WEB_HOST') or '127.0.0.1')
+def create_app(settings: Settings, project: Path, host: str | None = None) -> web.Application:
+    """The Web UI of one project: ``settings`` are the project's, ``project`` is its root, and
+    ``host`` is the address it is to listen on where that is not what the settings say."""
+    host = str(host or settings.get('WEB_HOST') or '127.0.0.1')
     auth = Auth(str(settings.get('WEB_USERNAME') or 'admin'), str(settings.get('WEB_PASSWORD') or ''))
     directory = Path(str(settings.get('WEB_JOBS_DIR') or '.aiofox/jobs'))
     if not directory.is_absolute():

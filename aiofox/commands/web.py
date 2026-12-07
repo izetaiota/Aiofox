@@ -53,4 +53,4 @@ class Command(AiofoxCommand):
         if opts.open_browser is None:
             opts.open_browser = settings.getbool('WEB_OPEN_BROWSER')
         project = Path(closest_aiofox_cfg() or '.').resolve().parent
-        serve(create_app(settings, project), host, port, opts.open_browser)
+        serve(create_app(settings, project, host), host, port, opts.open_browser)  # said of itself as it listens

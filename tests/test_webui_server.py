@@ -26,10 +26,11 @@ from aiofox.exceptions import UsageError
 from aiofox.libs.webui import app as app_module
 from aiofox.libs.webui import auth as auth_module
 from aiofox.libs.webui import files
-from aiofox.libs.webui.app import MANAGER, create_app
+from aiofox.libs.webui.app import INFO, MANAGER, create_app
 from aiofox.libs.webui.auth import COOKIE
 from aiofox.libs.webui.jobs import pid_alive
 from aiofox.settings import Settings
+from aiofox.utils.common import closest_aiofox_cfg
 from test_crawl_e2e import _Handler, _Server
 from test_webui_jobs import make_project
 
@@ -624,6 +625,29 @@ class TestTheWebCommand(unittest.TestCase):
             with self.subTest(host=host), self.assertRaises(UsageError) as caught:
                 self.command().run([], opts(host=host, open_browser=False))
             self.assertIn('WEB_PASSWORD', str(caught.exception))
+
+    def test_it_says_of_itself_where_it_listens_not_only_what_the_settings_say(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        project = make_project(Path(tmp.name) / 'demo')
+
+        def local(host=None, **settings):
+            """Whether the UI made this way can only be reached from this machine, as it says."""
+            return create_app(Settings({'BOT_NAME': 'demo', 'WEB_PASSWORD': 'secret', **settings}), project,
+                              host)[INFO]['local']
+
+        self.assertIs(local(), True)  # 127.0.0.1 unless told otherwise
+        self.assertIs(local('0.0.0.0'), False)  # told so on the command line
+        self.assertIs(local(WEB_HOST='192.168.1.2'), False)  # or by the settings
+        self.assertIs(local('127.0.0.1', WEB_HOST='192.168.1.2'), True)  # the command line comes first
+
+    def test_the_address_it_is_given_is_the_one_it_is_made_for(self):
+        command = self.command(WEB_PASSWORD='secret')
+        project = Path(closest_aiofox_cfg() or '.').resolve().parent
+        with patch('aiofox.libs.webui.app.create_app') as made, patch('aiofox.libs.webui.server.serve') as served:
+            command.run([], opts(host='0.0.0.0', port=8123, open_browser=False))
+        made.assert_called_once_with(command.settings, project, '0.0.0.0')
+        served.assert_called_once_with(made.return_value, '0.0.0.0', 8123, False)
 
     def test_it_serves_the_project_with_its_settings_until_it_is_stopped(self):
         tmp = tempfile.TemporaryDirectory()
