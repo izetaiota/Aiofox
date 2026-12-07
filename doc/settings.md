@@ -346,3 +346,23 @@ DI_CREATE_CLS = {
 | `BAN_ACTION` | `"none"` | `none` 只标记 / `retry` 等 `BAN_RETRY_DELAY` 秒后重抓 / `proxy` 暂停当前代理并换一个重抓 / `browser` 改走浏览器重抓 |
 | `BAN_RETRY_DELAY` | `5` | `retry` 之前等待的秒数；429 / 503 带 `Retry-After` 时取两者中较长的，不超过 `RETRY_MAX_AFTER` |
 | `BAN_MAX_DIVERT` | `1` | 每个请求最多重新请求几次，之后响应带着标记原样交给回调 |
+
+### 2.21 Web UI 与抓取进度上报
+
+`aiofox web` 在浏览器里启动、观察和停止一个项目的爬虫；扩展 `WebReporter` 让每一次抓取把进度写进一个目录，供界面（或自己的脚本）读取。页面、任务目录、接口与安全说明见[Web UI](./webui.md)。
+
+| 配置项 | 默认值 | 说明 |
+|---|---|---|
+| `WEB_REPORT_DIR` | `None` | 抓取上报进度的目录：每次抓取在它下面建一个子目录，写 `job.json`、`status.json`、`items.jsonl`（和 `log.txt`）。`None` 时不启用上报；相对路径相对抓取进程的工作目录 |
+| `WEB_REPORT_ID` | `None` | 上报到哪个子目录；`None` 时新建一个，名字是「日期-时间-爬虫名-随机码」。`aiofox web` 启动任务时指定它，不要写在 `settings.py` 里 |
+| `WEB_REPORT_INTERVAL` | `1.0` | 两份进度快照之间的秒数 |
+| `WEB_REPORT_LOG` | `True` | 抓取的日志另写一份到它的任务目录的 `log.txt` |
+| `WEB_REPORT_ITEMS` | `200` | `items.jsonl` 保留的最新 Item 数 |
+| `WEB_HOST` | `"127.0.0.1"` | 界面的监听地址；不是回环地址时必须同时设置 `WEB_PASSWORD` |
+| `WEB_PORT` | `8090` | 界面的端口，`0` 表示由系统分配 |
+| `WEB_USERNAME` | `"admin"` | 登录界面的账号 |
+| `WEB_PASSWORD` | `""` | 登录界面的密码；为空时不设密码，只允许监听本机地址 |
+| `WEB_OPEN_BROWSER` | `True` | 界面启动时打开浏览器 |
+| `WEB_JOBS_DIR` | `".aiofox/jobs"` | 任务目录（相对项目目录）；要看到在别处启动的抓取，把 `WEB_REPORT_DIR` 设成同一个目录 |
+| `WEB_KEEP_JOBS` | `100` | 界面启动时保留的已结束任务数，更旧的删除 |
+| `WEB_STOP_TIMEOUT` | `10` | 停止任务后等它自己结束的秒数，之后才中断、终止、强杀 |

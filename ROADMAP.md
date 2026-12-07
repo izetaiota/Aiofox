@@ -16,7 +16,8 @@
 | `v0.1.x` | MVP (shipped in `v0.2.0`) | End-to-end **hybrid HTTP + Playwright** loop, duplicate filter, domain concurrency slots, retry, Item/export & streamlined CLI |
 | `v0.2.x` | Stable Beta (`v0.2.0`, released 2026-12-04) | Reliability for small-to-medium production: crawl resume, Redis dupe filter, built-in opt-in middlewares & HTTP cache, Playwright interaction helpers, media pipelines, `aiofox shell`, full typing |
 | `v0.3.x` | Ecosystem & Advanced (`v0.3.0`, released 2026-12-07) | Production-ready building blocks: connection reuse in the HTTP handlers, runtime metrics + Prometheus endpoint, proxy pool with health checks, ban detection with diversions, fingerprint settings, CI, Dockerfile & more examples |
-| `v1.0.0` | Production & Ecosystem | Optional Web UI plugin, distributed sharding, pluggable cache backends, refined AutoThrottle & community templates |
+| `v0.4.x` | Web UI (unreleased) | `aiofox web`: start, watch and stop a project's crawls from the browser, with crawls started elsewhere reporting in; built on Art Design Pro, shipped inside the package |
+| `v1.0.0` | Production & Ecosystem | Distributed sharding, pluggable cache backends, refined AutoThrottle & community templates |
 
 ---
 
@@ -100,7 +101,7 @@ Already shipped in the current codebase:
 
 **Goal:** Align with mainstream production scraping expectations while keeping the core lean.
 
-> **Status (2026-12-07):** the ticked items below shipped in `v0.3.0` (released 2026-12-07), together with connection reuse in the HTTP handlers (`DOWNLOAD_KEEP_ALIVE`, `DOWNLOAD_TLS_VERIFY`) that came out of it; the unticked ones stay open for `v1.0.0`. What shipped is listed in the [Changelog](./CHANGELOG.md); the guides are [doc/anti-block.md](./doc/anti-block.md) and [doc/metrics.md](./doc/metrics.md).
+> **Status (2026-12-07):** the ticked items below shipped in `v0.3.0` (released 2026-12-07), together with connection reuse in the HTTP handlers (`DOWNLOAD_KEEP_ALIVE`, `DOWNLOAD_TLS_VERIFY`) that came out of it, except the Web UI, which came after it and is not released yet; the unticked ones stay open for `v1.0.0`. What shipped is listed in the [Changelog](./CHANGELOG.md); the guides are [doc/anti-block.md](./doc/anti-block.md), [doc/metrics.md](./doc/metrics.md) and [doc/webui.md](./doc/webui.md).
 
 ### Anti-Crawling & Proxy Pool
 - [x] Proxy pool (`http` / `socks5` / `socks5h`; `https` proxies depend on the HTTP library) with health checks, auto-eviction of dead proxies, and rotation (`PROXY_POOL_ENABLED`)
@@ -110,14 +111,14 @@ Already shipped in the current codebase:
 ### Observability
 - [x] Structured runtime metrics: attempts, responses, failures, per-domain latency, Item outcomes, downloader gauges
 - [x] Optional Prometheus metrics exporter (`PROMETHEUS_ENABLED`) & CLI progress stats (`LogStats` with the failed-request count)
-- [ ] Optional lightweight Web UI monitor (delivered as an independent plugin / extra)
+- [x] Web UI (`aiofox web`): start, watch and stop a project's crawls from the browser — a live log, the latest items, counts and a progress chart per crawl — and see crawls started elsewhere once the project sets `WEB_REPORT_DIR`; shipped inside the package rather than as a plugin
 
 ### Distributed Crawling
 - [ ] Multi-node task sharding and status synchronization built on minimal `BaseQueue` / `BaseDupeFilter` abstractions
 
 ### Community & Deployment
 - [x] Expanded scenario examples: login flows, pagination, AJAX APIs, proxy pools, distributed setups (`example/login_quotes.py`, `example/ajax_quotes.py`, `example/proxy_pool_quotes.py`, `example/redis_workers/`)
-- [x] GitHub Issue & PR templates, CI workflows (unittest, lint, build checks)
+- [x] GitHub Issue & PR templates, CI workflows (unittest, lint, build checks, the front end rebuilt and compared with what is committed)
 - [x] Official Dockerfile and deployment examples (`Dockerfile`, `deploy/docker-compose.yml`)
 
 ### Extra Features
@@ -139,5 +140,5 @@ Already shipped in the current codebase:
 ## 📋 Open Questions for Discussion
 
 1. **Default cache behavior**: keep caching **opt-in (`False` by default)** for production safety while offering one-flag local caching for development? *(Current lean: opt-in)*
-2. **Web UI packaging**: keep Web UI as an **independent plugin / optional extra** (`aiofox[ui]` or `aiofox-ui`) rather than bundling web server dependencies into core? *(Current lean: independent plugin)*
+2. **Web UI packaging** *(resolved)*: the Web UI ships inside the package as `aiofox web`, not as a plugin or an extra — its server is `aiohttp`, already a core dependency, and its pages are committed built, so the core gains no dependency; a plugin would have needed a second distribution and a stable internal API to plug into.
 3. **Distributed backend boundary**: ship built-in **Memory + Redis** behind minimal `BaseQueue` / `BaseDupeFilter` interfaces so users can plug in Kafka / RabbitMQ / SQL cleanly? *(Current lean: minimal abstraction + built-in Memory & Redis)*

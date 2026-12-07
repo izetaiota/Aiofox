@@ -136,6 +136,7 @@ aiofox/
 │   ├── metrics/                # 运行指标：Counter / Gauge / Histogram 与进程级注册表、MetricsMiddleware、PrometheusExporter
 │   ├── httpcache/              # HttpCacheMiddleware 磁盘 HTTP 缓存（middleware / policy / storage）
 │   ├── pipelines/              # FilesPipeline / ImagesPipeline：按内容哈希存储的文件与图片下载管道
+│   ├── webui/                  # Web UI（aiofox web）：app.py 的接口与页面、auth.py 登录、jobs.py 任务管理、reporter.py 进度上报、files.py 任务文件约定、static/ 构建好的界面
 │   └── extensions/
 │       ├── corestats.py        # CoreStats 核心起止时间与计数统计扩展
 │       ├── logstats.py         # LogStats 周期速率日志扩展

@@ -303,3 +303,23 @@ python -m playwright install chromium
 ## Q23：`REQUESTS_SESSION_STATS` 还有用吗？
 
 没有了。0.3.0 起 httpx / aiohttp / requests / curl_cffi 处理器默认复用连接，留在 `settings.py` 里的 `REQUESTS_SESSION_STATS` 不产生任何效果，可以删掉。想回到每个请求新建客户端，用 `DOWNLOAD_KEEP_ALIVE = False`，见[核心组件指南 1.2 节](./components.md)。
+
+---
+
+## Q24：在终端里启动的爬虫，为什么没有出现在 `aiofox web` 的任务列表里？
+
+**原因**：
+界面只读取它的任务目录（`WEB_JOBS_DIR`，默认 `.aiofox/jobs`）。在别处启动的抓取要设置 `WEB_REPORT_DIR` 才会把进度写进一个任务目录；没设置，或者设置成了另一个目录，界面就看不到它。
+
+**解决**：
+在项目的 `settings.py` 里加上 `WEB_REPORT_DIR = '.aiofox/jobs'`（与任务目录相同）。相对路径是相对**抓取进程**的工作目录，所以要在项目目录下启动抓取，或者写绝对路径。两边不一致时，爬虫页会说明设置到了哪里。不要把 `WEB_REPORT_ID` 写进 `settings.py`。详见 [Web UI](./webui.md) 第 4 节。
+
+---
+
+## Q25：`aiofox web` 打开后只有一段文字，说界面尚未构建？
+
+**原因**：
+界面是预先构建好、随 aiofox 一起发布的（`aiofox/libs/webui/static/`）。从 PyPI 安装的包带着它，仓库里也提交着它；只有这个目录被删掉，或者改了 `web/` 里的源码却没有重新构建时才会缺。
+
+**解决**：
+`/api/` 下的接口不受影响。重新构建需要 Node.js 20.19+ 和 pnpm：在仓库的 `web/` 目录执行 `pnpm install` 和 `pnpm build`，产物写回 `aiofox/libs/webui/static/`。详见 [Web UI](./webui.md) 第 8 节。

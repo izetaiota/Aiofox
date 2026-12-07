@@ -26,6 +26,7 @@
 - **Built-in reliability** — per-domain concurrency and delay slots, `RetryMiddleware` with exponential backoff that honours `Retry-After`, and a memory `DupeFilter` wired into the scheduler.
 - **Proxy pool & ban detection (opt-in)** — `PROXY_POOL_ENABLED` hands every request a proxy from a list, a file or an API and swaps it at once when the connection fails; failing proxies are paused, health-checked and dropped. `BAN_DETECTION_ENABLED` marks the responses that show the site refused the request (status codes, body patterns, CSS selectors, a spider hook) and fetches them again later, through another proxy or in the browser, up to `BAN_MAX_DIVERT` times.
 - **Runtime metrics & Prometheus** — `MetricsMiddleware` counts attempts, responses, failures and latency per spider and domain, follows where the items go and what the downloader is doing, all readable on `crawler.metrics`; `PROMETHEUS_ENABLED` serves them at `/metrics` in the Prometheus text format, without a new runtime dependency.
+- **Web UI (`aiofox web`)** — start, watch and stop the spiders of a project from the browser: each crawl runs as its own `aiofox run` process, with its log, its latest items, its counts and a progress chart updating live; crawls started elsewhere (a terminal, cron, Docker) show up next to them once the project sets `WEB_REPORT_DIR`. It ships inside the package, needs no extra dependency and contacts no third-party host ([guide](https://github.com/izetaiota/Aiofox/blob/main/doc/webui.md), in Chinese).
 - **Crawl resume & graceful shutdown** — `Ctrl+C` / `SIGTERM` close the open spiders the normal way (in-flight requests go back to the scheduler, `finish_reason` is `shutdown`); set `JOBDIR` and the queue, the in-flight requests and the seen fingerprints survive an interruption; the Redis queue acknowledges requests and hands a dead worker's in-flight requests back to the queue.
 - **Opt-in downloader middlewares & HTTP cache** — all registered in `DOWNLOADER_MIDDLEWARES_BASE`, each off until its setting turns it on: auto-routing of pages that turn out to need JavaScript to the browser, `DEFAULT_HEADERS` / `USER_AGENT` (a list value is picked per domain and kept), redirects with cross-host credential stripping, cookies with named jars, non-2xx filtering, and a disk HTTP cache; verbose logging and response snapshots for debugging.
 - **Item model and feed export** — declarative `Item` / `Field` with validation before the pipelines, and JSON Lines / CSV export through `-o` / `-O` / `-t` or the `FEEDS` setting.
@@ -41,7 +42,8 @@
 
 - **`v0.1.x` (MVP)** — shipped in `v0.2.0`: hybrid HTTP + Playwright browser pool (`meta["playwright"] = True`, resource blocking, `session_id` context isolation, crash restart), memory `DupeFilter`, per-domain concurrency slots, exponential-backoff `RetryMiddleware`, `Item` validation + JSONL/CSV export (`-o`), and `aiofox new` / `aiofox run` CLI shortcuts.
 - **`v0.2.x` (Stable Beta)** — shipped in `v0.2.0`: crawl resume (graceful shutdown, `JOBDIR`, crash-safe Redis queue, `RedisDupeFilter`), opt-in downloader middlewares (auto browser routing, headers / UA, redirects, cookies, HTTP error filtering, HTTP cache), Playwright page actions / screenshots / per-request cookies & proxies / context fingerprint settings, `engine.download()`, `FilesPipeline` / `ImagesPipeline`, `aiofox shell` / `aiofox list`, full type annotations with `py.typed` + mypy. Still open: MongoDB / MySQL sample pipelines.
-- **`v0.3.x` (Ecosystem & Advanced)** — shipped in `v0.3.0`: connection reuse in the HTTP handlers, runtime metrics with the Prometheus endpoint, the proxy pool with health checks, ban detection markers and diversions, fingerprint settings, new examples (login, JSON API, proxy pool, Redis workers), GitHub Actions CI and a Dockerfile. Still open: the optional Web UI and distributed sharding (`v1.0.0`).
+- **`v0.3.x` (Ecosystem & Advanced)** — shipped in `v0.3.0`: connection reuse in the HTTP handlers, runtime metrics with the Prometheus endpoint, the proxy pool with health checks, ban detection markers and diversions, fingerprint settings, new examples (login, JSON API, proxy pool, Redis workers), GitHub Actions CI and a Dockerfile. Still open: distributed sharding (`v1.0.0`).
+- **Web UI** — `aiofox web` starts, watches and stops a project's crawls from the browser, and shows crawls started elsewhere next to them (`WEB_REPORT_DIR`); built on the open-source template [Art Design Pro](https://artd.pro) and shipped inside the package.
 
 ## 📦 Requirements & Installation
 
@@ -211,9 +213,14 @@ aiofox shell https://quotes.toscrape.com/page/2/
 # List the spiders a project defines
 aiofox list
 
+# Open the Web UI of the project (http://127.0.0.1:8090): start, watch and stop crawls in the browser
+aiofox web
+
 # List all CLI commands
 aiofox -h
 ```
+
+With `WEB_REPORT_DIR = '.aiofox/jobs'` in the project's `settings.py`, crawls started from a terminal, cron or Docker report into the same directory and show up in the Web UI as well.
 
 ### Run from Python Code
 
@@ -396,12 +403,13 @@ The full documentation lives in [`doc/`](https://github.com/izetaiota/Aiofox/tre
 | [Debugging Tools](https://github.com/izetaiota/Aiofox/blob/main/doc/debugging.md) | `aiofox shell`, `aiofox list`, verbose logging, offline snapshots, type checking |
 | [Playwright Browser Rendering](https://github.com/izetaiota/Aiofox/blob/main/doc/playwright.md) | Per-request HTTP / browser routing, waits, `session_id` isolation, page actions, screenshots, per-request cookies & proxies, crash recovery |
 | [Runtime Metrics & Prometheus](https://github.com/izetaiota/Aiofox/blob/main/doc/metrics.md) | Built-in metrics per spider and domain, `crawler.metrics`, custom metrics, the `/metrics` endpoint |
+| [Web UI (中文)](https://github.com/izetaiota/Aiofox/blob/main/doc/webui.md) | `aiofox web`: the pages, how jobs run and end, crawls started elsewhere (`WEB_REPORT_DIR`), login and security, the settings, the API, building the front end |
 | [Proxy Pool & Ban Detection](https://github.com/izetaiota/Aiofox/blob/main/doc/anti-block.md) | Proxy sources and strategies, swapping and health checks, ban rules and the ways out of a refused response, fingerprint settings |
 | [Practical Examples](https://github.com/izetaiota/Aiofox/blob/main/doc/examples.md) | POST requests, the proxy pool, built-in retry, Item model and JSONL/CSV export, custom pipelines, JS pages, auto browser routing, HTTP cache, file / image pipelines, crawl resume, Redis producers, multi-spider runs |
 | [API Reference](https://github.com/izetaiota/Aiofox/blob/main/doc/api-reference.md) | `Settings`, `StatsCollector`, queues, `JobDir`, media pipelines, snapshot helpers, `call_grace_instance`, `aiofox.utils` |
 | [FAQ & Troubleshooting](https://github.com/izetaiota/Aiofox/blob/main/doc/faq.md) | Redis callback rules, empty `start_urls`, `custom_settings` scope, `Settings.freeze`, resume after Ctrl+C, unencodable requests, files not downloading, performance |
 | [Migration from aioscpy](https://github.com/izetaiota/Aiofox/blob/main/doc/migrate-from-aioscpy.md) | Rename mapping, step-by-step migration, Python 3.12 changes |
-| [Testing & Contributing](https://github.com/izetaiota/Aiofox/blob/main/doc/testing-and-contributing.md) | Unit tests, coverage, profiling, type checking, ruff, GitHub Actions, PEP 621 packaging, the Docker image |
+| [Testing & Contributing](https://github.com/izetaiota/Aiofox/blob/main/doc/testing-and-contributing.md) | Unit tests, coverage, profiling, type checking, ruff, the front end's checks and build, GitHub Actions, PEP 621 packaging, the Docker image |
 | [Roadmap](https://github.com/izetaiota/Aiofox/blob/main/ROADMAP.md) | Versioned roadmap (`v0.1.x` MVP → `v1.0.0`) & design tradeoffs |
 | [Gap Analysis & Backlog (中文)](https://github.com/izetaiota/Aiofox/blob/main/doc/gap-analysis.md) | Competitor gap analysis (Scrapy / Crawlee / scrapy-playwright / aioscpy), code-verified status, P1–P6 priorities, known defects |
 | [Changelog](https://github.com/izetaiota/Aiofox/blob/main/CHANGELOG.md) | Release history |
@@ -441,6 +449,7 @@ Aiofox stands on the shoulders of these excellent open-source projects:
 - [aiohttp](https://github.com/aio-libs/aiohttp/)
 - [httpx](https://github.com/encode/httpx)
 - [loguru](https://github.com/Delgan/loguru)
+- [Art Design Pro](https://github.com/Daymychen/art-design-pro) — the open-source template the Web UI is built on (MIT; see `web/NOTICE`)
 
 ## License
 

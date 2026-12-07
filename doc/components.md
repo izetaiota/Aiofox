@@ -292,6 +292,7 @@ FILES_STORE = "files"   # 不设置则管道抛 NotConfigured，不参与处理
 - **`LogStats`**（`aiofox.libs.extensions.logstats.LogStats`）：每隔 `LOGSTATS_INTERVAL` 秒输出一次当前爬取速率（pages/min 与 items/min）、失败请求数和已用时间。
 - **`PrometheusExporter`**（`aiofox.libs.metrics.prometheus.PrometheusExporter`）：`PROMETHEUS_ENABLED = True` 时在 `PROMETHEUS_HOST:PROMETHEUS_PORT` 上提供 `/metrics` 端点，以 Prometheus 文本格式给出运行指标；一个进程只有一个端点，随第一个启用的爬虫启动、最后一个结束而关闭。见[运行指标与 Prometheus](./metrics.md)。
 - **`FeedExporter`**（`aiofox.libs.extensions.feedexport.FeedExporter`）：监听 `item_scraped`，把通过 Pipeline 的 Item 写入 `FEEDS` 配置的导出目标（JSON Lines / CSV，本地文件或标准输出）。CLI 的 `-o` / `-O` / `-t` 会写入同一配置；每个成功写入的 Item 计入统计项 `feedexport/success_count/<uri>`。受 `FEED_ENABLED` 控制，配置项见[配置手册 §2.12](./settings.md)。
+- **`WebReporter`**（`aiofox.libs.webui.reporter.WebReporter`）：`WEB_REPORT_DIR` 设置后才生效（否则抛出 `NotConfigured`，对抓取没有影响）。监听 `spider_opened` / `spider_closed` / `item_scraped`，把这次抓取的进度写进该目录下一个属于它的子目录：`status.json` 是最新快照（开始时、每 `WEB_REPORT_INTERVAL` 秒、结束时各写一次，原子替换），`items.jsonl` 保留最近 `WEB_REPORT_ITEMS` 条 Item，`WEB_REPORT_LOG` 开启时日志另写一份到 `log.txt`；任务目录里还没有 `job.json` 时补写一份。往该目录放一个名为 `STOP` 的文件，抓取就按 `Ctrl+C` 的方式收尾。文件写不进去只记一次 ERROR，抓取照常进行。`aiofox web` 靠它读取任务的进度，见[Web UI](./webui.md)。
 
 ### 5.2 全局信号一览（`aiofox/signals.py`）
 
@@ -388,9 +389,10 @@ LogFormatter.setter_log_handler(logger, callback=my_sink)
 
 ## 9. 命令（Commands）
 
-CLI 子命令都实现 `aiofox.commands.AiofoxCommand`（`syntax()` / `short_desc()` / `add_options()` / `run()`），由 `aiofox.cmdline` 按名称分发。除 `startproject` / `genspider` / `crawl` 等之外，还有两个调试与检查命令：
+CLI 子命令都实现 `aiofox.commands.AiofoxCommand`（`syntax()` / `short_desc()` / `add_options()` / `run()`），由 `aiofox.cmdline` 按名称分发。除 `startproject` / `genspider` / `crawl` 等之外，还有两个调试与检查命令，和一个打开 Web UI 的命令：
 
 - **`aiofox shell`**（`aiofox.commands.shell.Command`）：抓取一个 URL（或 `--snapshot FILE` 离线打开快照），进入带完整抓取上下文的控制台——`response` / `request` 已绑定，`fetch(url, browser=False, **kwargs)` 经引擎（全部下载器中间件生效）再抓，`view(response)` 用浏览器打开响应，`await_(coro)` 在引擎事件循环上执行协程，`-c CODE` 非交互执行一段代码。引擎运行在独立线程里为控制台服务，退出时以 `shell` 为原因关闭；该命令忽略 `JOBDIR` 并关闭 `STATS_DUMP`，不会读取或清掉进行中的抓取状态。
 - **`aiofox list`**（`aiofox.commands.list.Command`）：加载 `NEWSPIDER_MODULE`（默认 `spiders/`）目录，打印每个爬虫的 `name`，每行一个、按名称排序；仅在项目目录内可用。
+- **`aiofox web`**（`aiofox.commands.web.Command`，实现见 `aiofox.libs.webui`）：在项目目录内提供 Web UI（`aiohttp`，不引入新的运行时依赖），默认监听 `127.0.0.1:8090` 并打开浏览器。界面启动的每个抓取是一个独立的 `aiofox run` 子进程，输出写进任务目录；`Ctrl+C` 只结束界面，抓取继续运行。接口、任务目录与相关设置见[Web UI](./webui.md)。
 
 全部选项与用法见[调试工具](./debugging.md)。

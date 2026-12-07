@@ -71,6 +71,7 @@ Aiofox 安装后会注册命令行入口 `aiofox`（也可通过 `python -m aiof
 | `run` | `aiofox run [options] [<spider_file> \| <spider>]` | 否 | 传入 `.py` 文件时等同 `runspider`；传入爬虫名时等同 `crawl`；在只有一个爬虫的项目目录中不带参数可直接运行 |
 | `shell` | `aiofox shell [options] [url]` | 否 | 抓取一个 URL（或用 `--snapshot` 打开离线快照）并进入带完整抓取上下文的交互式控制台，试选择器（见 [调试工具](./debugging.md)） |
 | `list` | `aiofox list` | **是** | 列出项目内全部爬虫名，每行一个，按名称排序 |
+| `web` | `aiofox web [--host ADDRESS] [--port PORT] [--no-browser]` | **是** | 打开项目的 Web UI：在浏览器里启动、观察和停止爬虫，默认监听 `127.0.0.1:8090` 并打开浏览器（见 [Web UI](./webui.md)） |
 | `version` | `aiofox version [-v]` | 否 | 打印当前 Aiofox 版本号 |
 
 ### 2.2 常用选项

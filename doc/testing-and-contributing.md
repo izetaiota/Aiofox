@@ -63,6 +63,12 @@ aiofox version     # AIOFOX 0.3.0
 | `tests/test_type_annotations.py` | 检查包内每个函数的参数与返回值都有注解；装了 mypy 时实际运行 `mypy`（未安装时自动跳过） |
 | `tests/test_ci_report.py` | `.github/scripts/ci_report.py`：从 `unittest` 日志里读出失败与错误的用例，写成注解（测试名、抛出位置、异常）与运行页汇总；日志没有结论时给出日志末尾 |
 | `tests/test_crawl_e2e.py` | 通过真实 `CrawlerProcess` 对本地 HTTP 服务做端到端抓取（去重、重试、导出、自适应并发、普通回调、被丢弃的 Item、`engine.download()`、文件 / 图片管道），以及真实浏览器抓取（页面动作、Cookie / 截图 / 超时 / 指纹） |
+| `tests/test_web_reporter.py` | 抓取进度上报（`WEB_REPORT_DIR`）：任务文件的约定（整份替换、读不出按没有算）、`WebReporter` 各自的行为（快照、item 截断、日志文件、写不进去只记一次、记录启动它的命令行）、真实抓取上报自己、`STOP` 文件让它收尾 |
+| `tests/test_webui_jobs.py` | Web UI 的任务管理：`job.json` 的读回、`-a` / `-s` 参数的校验、进程存活判断、增量读取日志和 item（含 item 文件被重写时的编号）、对已有任务目录的接管（已结束的判定、僵留进程的宽限、保留数量、删除规则）、启动失败、监听循环、`aiofox list` 结果的缓存 |
+| `tests/test_webui_server.py` | `aiofox web` 的接口与页面：登录（免密、密码、令牌与 Cookie、失败延时）、请求来源的限制、从界面启动抓取并读回（参数、状态、停止、重跑、删除、清理）、列表分页与汇总、事件流（Server-Sent Events）、静态文件与单页应用的回退、未构建界面时的说明、`aiofox web` 在独立进程里运行 |
+| `tests/test_webui_external.py` | 别处启动的抓取：任务目录的扫描（只认写完整的文件、启动中的不被抢占）、上报目录与任务目录是否同一个、真实的 `aiofox run` 进程被界面接管、读回、停止、被强杀记为失败、界面启动前就跑完的抓取作为历史出现 |
+| `tests/test_webui_browser.py` | 用 Playwright 打开构建好的界面：从爬虫页启动一个抓取，在它的任务页看到结束，在任务列表里看到它已完成（没有 chromium 或没有构建产物时自动跳过） |
+| `tests/test_check_wheel.py` | `.github/scripts/check_wheel.py`：wheel 里是否带着与仓库一致的全部界面文件 |
 
 运行全部测试（建议开启 `-W default` 检查弃用警告）：
 
@@ -72,7 +78,7 @@ python -W default -m tests.run_tests
 
 端到端抓取是整套测试的主要耗时来源：每个用例都要等待引擎 5 秒心跳判定空闲。以下用例在依赖缺失时自动跳过（`pip install "aiofox[playwright]" && python -m playwright install chromium` 装齐浏览器环境；`pip install "aiofox[dev]"` 装齐 fakeredis / Pillow / mypy / SOCKS 库）：
 
-- 真实浏览器用例（`test_crawl_e2e.py`、`test_middlewares_e2e.py`、`test_ban_detection.py`、`test_fingerprints.py` 与 `test_debugging.py` 中驱动真实浏览器的部分）需要 Playwright 与 chromium；
+- 真实浏览器用例（`test_crawl_e2e.py`、`test_middlewares_e2e.py`、`test_ban_detection.py`、`test_fingerprints.py` 与 `test_debugging.py` 中驱动真实浏览器的部分）需要 Playwright 与 chromium；`test_webui_browser.py` 还需要构建好的界面（构建产物在仓库里，只有把它删掉时才会跳过）；
 - `test_redis_scheduler.py` 里连接 Redis 的用例（`TestRedisQueue` / `TestProducerQueue` / `TestRedisScheduler` / `TestRedisDupeFilter`）需要 `fakeredis[lua]`（`TestRedisConfiguration` 只构造客户端，不需要）；
 - `test_proxy_pool.py` 的 SOCKS 用例只跑装了对应 SOCKS 库的处理器（httpx 需要 `socksio`，requests 需要 `PySocks`，aiohttp 需要 `aiohttp-socks`），curl_cffi 用例与 `test_fingerprints.py` 的 `CURL_IMPERSONATE` 用例需要 curl_cffi；
 - `test_files_pipeline.py` 的图片管道用例（`TestImagesPipeline`，含缩略图与尺寸过滤）需要 Pillow；
@@ -156,11 +162,31 @@ python -m mypy
 |---|---|
 | `lint` | Python 3.12：`ruff check .`、`compileall`（告警视为错误）、`python -m mypy` |
 | `test` | Python 3.12 与 3.13 各一遍：安装 `.[dev,playwright]` 与 chromium 后运行 `python -W default -m tests.run_tests`；每个失败的用例以注解的形式标在运行页面上（测试名、抛出位置、异常），页面顶部有汇总；失败时保留测试日志产物 |
-| `build` | `python -m build` + `twine check dist/*`，并上传构建出的分发包 |
+| `build` | `python -m build`、`twine check dist/*`，确认 wheel 里带着与仓库一致的全部界面文件（`.github/scripts/check_wheel.py`），并上传构建出的分发包 |
+| `web` | Node.js 22 与 pnpm：安装前端的依赖，ESLint、样式检查、类型检查与构建，然后把构建结果与仓库里提交的界面文件逐字节比对（见 [2.6 节](#26-界面web)） |
 
-Pull Request 模板（`.github/pull_request_template.md`）里的清单就是这四项：测试全绿、`ruff` 与 `mypy` 无报告、文档与实际行为一致。Issue 模板在 `.github/ISSUE_TEMPLATE/`。
+Pull Request 模板（`.github/pull_request_template.md`）里的清单就是这几项：测试全绿、`ruff` 与 `mypy` 无报告、文档与实际行为一致。Issue 模板在 `.github/ISSUE_TEMPLATE/`。
 
 注解与汇总由 `.github/scripts/ci_report.py` 写出：它读测试日志（`unittest` 的输出格式），每个 `FAIL` / `ERROR` 段落对应一条注解，内容是测试名、抛出异常的位置（检出目录内的文件与行号）和完整的异常信息；日志里没有结论行（套件没有跑起来或中途停止）时，把日志末尾作为一条注解。日志本身和产物要登录才能查看，注解不用。
+
+### 2.6 界面（`web/`）
+
+Web UI 的源码在 `web/`，是一个独立的 Node 工程（Node.js 20.19+、pnpm）。改了它之后：
+
+```shell
+cd web
+pnpm install
+pnpm lint               # ESLint
+pnpm lint:stylelint     # 样式
+pnpm build              # vue-tsc 类型检查，然后构建到 aiofox/libs/webui/static/
+```
+
+- 构建产物提交进仓库并随 wheel 发布，所以**改了 `web/` 里的任何文件都要重新 `pnpm build`，并把产物一起提交**。同样的源码在哪个平台上构建结果都逐字节相同（`web/**` 的换行符固定为 LF，构建产物不做换行转换），CI 会重新构建并与提交的文件比对，不一致就失败。
+- `web/src/types/import/` 下的声明和 `web/.auto-import.json` 由插件在每次构建时生成，但也在仓库里：全新克隆靠它们通过类型检查和 lint。
+- 开发时 `pnpm dev` 起开发服务器（`http://localhost:3006`），接口代理到本机正在运行的 `aiofox web`（8090）。开发服务器不带 CSP，改动请在 `aiofox web` 提供的构建后页面上再走一遍。
+- `tests/test_webui_browser.py` 用 Playwright 打开构建好的界面走一遍（启动一个抓取，看着它结束），需要 chromium。
+
+更详细的约定见 [Web UI](./webui.md) 第 8 节。
 
 ---
 
@@ -197,7 +223,7 @@ python -m pstats crawl.prof
 
 - 元数据单一配置源：`pyproject.toml`（动态读取 `aiofox/VERSION`）
 - 兼容入口：`setup.py`（仅调用 `setuptools.setup()`）
-- 静态资源清单：`MANIFEST.in`（确保 `aiofox/VERSION` 与 `aiofox/templates/` 随源码包 `sdist` 一起打包）
+- 静态资源清单：`MANIFEST.in`（确保 `aiofox/VERSION`、`aiofox/templates/` 与构建好的界面 `aiofox/libs/webui/static/` 随源码包 `sdist` 一起打包）
 
 本地构建分发包：
 
@@ -205,6 +231,7 @@ python -m pstats crawl.prof
 pip install build twine
 python -m build
 twine check dist/*
+python .github/scripts/check_wheel.py dist/*.whl   # wheel 里带着与仓库一致的全部界面文件
 ```
 
 更新版本号只需修改 `aiofox/VERSION`（例如改为 `0.1.1`），重新构建即可，构建过程不会自动篡改版本号。
@@ -233,7 +260,7 @@ docker build \
   -t aiofox .
 ```
 
-浏览器装在 `/ms-playwright`（`PLAYWRIGHT_BROWSERS_PATH`），所有用户可用。`.dockerignore` 把测试、文档、示例与本地缓存挡在构建上下文之外，镜像里只有包本身。
+浏览器装在 `/ms-playwright`（`PLAYWRIGHT_BROWSERS_PATH`），所有用户可用。`.dockerignore` 把测试、文档、示例、界面的源码（`web/`，镜像用的是包里已构建的界面）与本地缓存挡在构建上下文之外，镜像里只有包本身。
 
 ---
 
@@ -249,3 +276,4 @@ docker build \
    - 不使用 Python 2 遗留语法（`class X(object):`、`super(Cls, self)`、`from __future__ import ...`）
    - 若新增非 `.py` 包内静态文件，请同步更新 `MANIFEST.in` 与 `pyproject.toml` 中的 `[tool.setuptools.package-data]`
 6. **开源协议合规**：本项目采用 MIT 协议并 fork 自 `ihandmine/aioscpy`，修改与分发时请保留 `LICENSE` 中上游原作者与本项目的版权声明。
+7. **改了界面**：`web/` 里的任何改动都要重新构建（`pnpm build`）并把 `aiofox/libs/webui/static/` 里的产物一起提交，否则 CI 的比对会失败；第三方许可声明 `NOTICE.txt` 由构建生成，不用手改（见 [2.6 节](#26-界面web)）。

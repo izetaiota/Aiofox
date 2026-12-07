@@ -29,12 +29,13 @@ Aiofox is derived from [ihandmine/aioscpy](https://github.com/ihandmine/aioscpy)
 - **Debugging CLI & Type Annotations**: `aiofox shell` interactive console (`fetch` / `view` / `--snapshot`) and `aiofox list`; the whole package is type-annotated and ships `py.typed`, checked with mypy (`pip install "aiofox[dev]"` then `python -m mypy`).
 - **Lightweight Dependency Injection**: Automatic `self.di` and `loguru` logger injection with console Unicode icon auto-detection (`LOG_ICON` / `LOG_FILE_ICON`).
 - **Runtime Metrics**: `MetricsMiddleware` counts attempts, responses, failures and latency per spider and domain on `crawler.metrics`; `PROMETHEUS_ENABLED` serves them at `/metrics`.
-- **CI & Docker**: GitHub Actions (ruff, mypy, the test suite on Python 3.12 / 3.13, the package build) and a `Dockerfile` with an HTTP-only and a browser target.
+- **Web UI (`aiofox web`)**: start, watch and stop a project's spiders from the browser — each crawl runs as its own process, with its log, latest items, counts and a progress chart updating live; crawls started elsewhere (a terminal, cron, Docker) show up next to them once the project sets `WEB_REPORT_DIR`. It ships inside the package and needs no extra dependency ([guide, in Chinese](./webui.md)).
+- **CI & Docker**: GitHub Actions (ruff, mypy, the test suite on Python 3.12 / 3.13, the package build checked for the built pages, the front end rebuilt and compared with what is committed) and a `Dockerfile` with an HTTP-only and a browser target.
 
 ### Planned Roadmap
 
 - MongoDB / MySQL sample pipelines.
-- Optional Web UI monitor plugin, distributed sharding, pluggable cache backends.
+- Distributed sharding, pluggable cache backends.
 
 ---
 
@@ -76,6 +77,9 @@ aiofox startproject myproject
 cd myproject
 aiofox genspider myspider
 aiofox crawl myspider
+
+# Or the same from the browser: the Web UI on http://127.0.0.1:8090
+aiofox web
 ```
 
 ### Standalone Spider Script
@@ -153,6 +157,7 @@ python -m mypy    # needs pip install "aiofox[dev]"; config in pyproject.toml [t
 - [Debugging Tools（调试工具）](./debugging.md)
 - [Playwright Browser Rendering](./playwright.md)
 - [Runtime Metrics & Prometheus（运行指标与 Prometheus）](./metrics.md)
+- [Web UI（中文）](./webui.md)
 - [Proxy Pool & Ban Detection（代理池与反爬检测）](./anti-block.md)
 - [Practical Examples](./examples.md)
 - [API & Utilities Reference](./api-reference.md)
@@ -165,4 +170,4 @@ python -m mypy    # needs pip install "aiofox[dev]"; config in pyproject.toml [t
 
 ## License & Acknowledgements
 
-Licensed under the [MIT License](../LICENSE). Originally forked from [ihandmine/aioscpy](https://github.com/ihandmine/aioscpy) and inspired by [Scrapy](https://github.com/scrapy/scrapy), [httpx](https://github.com/encode/httpx), [aiohttp](https://github.com/aio-libs/aiohttp/), and [loguru](https://github.com/Delgan/loguru).
+Licensed under the [MIT License](../LICENSE). Originally forked from [ihandmine/aioscpy](https://github.com/ihandmine/aioscpy) and inspired by [Scrapy](https://github.com/scrapy/scrapy), [httpx](https://github.com/encode/httpx), [aiohttp](https://github.com/aio-libs/aiohttp/), and [loguru](https://github.com/Delgan/loguru). The Web UI is built on the open-source template [Art Design Pro](https://github.com/Daymychen/art-design-pro) (MIT); the licences of the template and of every open-source package in the pages ship next to them.

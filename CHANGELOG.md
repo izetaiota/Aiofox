@@ -18,7 +18,13 @@
   - **任务**：按爬虫和状态筛选，停止运行中的任务，重跑、删除已结束的任务，一次清理全部已结束的任务。
   - **任务详情**：启动命令（可复制的等价 `aiofox run` 命令行）、用时、退出码与原因，页面 / item / 失败请求 / 丢弃 item 四个数字和进度曲线，实时日志（可暂停自动滚动、按级别筛选、搜索、加载更早的行、下载），最近抓到的 item，运行统计。
   - **关于**：Aiofox 版本、Python、系统、监听方式、任务目录，以及开源许可声明 `NOTICE.txt`。
-  - 源码在 `web/`：`pnpm install` 之后 `pnpm dev` 开发（接口代理到本机的 `aiofox web`），`pnpm build` 重新生成包里的界面（重复构建的结果逐字节相同），`pnpm lint` 和 `pnpm lint:stylelint` 检查代码。wheel 因此从约 210 KB 变成约 850 KB。
+  - 源码在 `web/`：`pnpm install` 之后 `pnpm dev` 开发（接口代理到本机的 `aiofox web`），`pnpm build` 重新生成包里的界面（同样的源码在哪个平台上构建，结果都逐字节相同），`pnpm lint` 和 `pnpm lint:stylelint` 检查代码。wheel 因此从约 210 KB 变成约 850 KB。
+- **别处启动的爬虫出现在界面里**：在项目的 `settings.py` 里设置 `WEB_REPORT_DIR = '.aiofox/jobs'`（与界面的任务目录相同）后，在终端、cron、Docker 里，或者用 `start.py` 这类脚本启动的抓取，会各自建一个任务目录上报进度，启动后两秒内带着「别处启动」的标签出现在任务列表里；日志、item、统计和界面启动的任务一样看，也能在界面里停止（同样靠 `STOP` 文件，Windows 上也可以）。它们是否结束靠进程号判断：留有收尾快照的记为 `finished` / `stopped`，崩溃或被强杀的记为 `failed`。别处启动的任务不能在界面里重跑。这类任务的 `job.json` 记下启动它的命令行（`command`，照原样、可直接复制；`argv` 是解释器拿到的参数）。爬虫页在项目没有设置 `WEB_REPORT_DIR`、或者把它设成了别的目录时给出提示，关于页说明上报目录；新建项目的 `settings.py` 模板里有这一行的注释。
+- **测试**：Web UI 的测试（进度上报、任务管理、接口与页面、别处启动的爬虫、wheel 是否带着界面文件），以及用 Playwright 打开构建好的界面走一遍的冒烟测试（`tests/test_webui_browser.py`，没有 chromium 或没有构建产物时跳过）。
+- **文档**：新增 `doc/webui.md`（启动与退出、页面、任务的运行与结束、别处启动的爬虫、登录与安全、设置、接口、开发与构建界面）；`doc/settings.md` 补上 Web UI 与进度上报的设置，`doc/quickstart.md`、`doc/components.md`、`doc/architecture.md`、`doc/faq.md`、`doc/testing-and-contributing.md` 与 `doc/gap-analysis.md` 相应更新。
+
+### Changed
+- **持续集成**：新增 `web` 任务——Node.js 22 与 pnpm 下安装前端的依赖，跑 ESLint、样式检查、类型检查与构建，再把构建结果与仓库里提交的界面文件逐字节比对，不一致就失败；`build` 任务多一步确认 wheel 里带着与仓库一致的全部界面文件（`.github/scripts/check_wheel.py`）。
 
 ## [0.3.0] - 2026-12-07
 
