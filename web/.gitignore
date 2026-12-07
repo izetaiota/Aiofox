@@ -6,13 +6,11 @@ dist-ssr
 *.local
 .cursorrules
 
-# Auto-generated files
-src/types/import/auto-imports.d.ts
-src/types/import/components.d.ts
-.auto-import.json
-
 # Vite 的环境变量要进仓库（根目录的 .gitignore 忽略了所有 .env）
 !.env
 
 # build/ 里是构建用的 Vite 插件，是源码（根目录的 .gitignore 为了 Python 的构建输出忽略了所有 build/）
 !build/
+
+# src/types/import/ 下的声明和 .auto-import.json 是插件每次构建时生成的，但也在仓库里：
+# 全新克隆要靠它们通过类型检查和 lint（pnpm build 先跑 vue-tsc，那时插件还没来得及生成）
