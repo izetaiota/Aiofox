@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+### Added
+- **抓取进度上报**（扩展 `WebReporter`，`aiofox.libs.webui.reporter`，默认不生效）：设置 `WEB_REPORT_DIR` 后，每次抓取把自己的进度写进该目录下的一个子目录——目录名由 `WEB_REPORT_ID` 指定，不指定则按「时间-爬虫名-随机码」新建。`status.json` 是最新快照（爬虫开始时、每 `WEB_REPORT_INTERVAL` 秒、结束时各写一次，含统计、按级别的日志条数与汇总），`items.jsonl` 保留最近 `WEB_REPORT_ITEMS` 条 item，`WEB_REPORT_LOG`（默认开启）时日志另写一份到 `log.txt`；目录里还没有 `job.json` 时补写一份（爬虫名、pid、命令行、工作目录）。往该目录里放一个名为 `STOP` 的文件，抓取就按 Ctrl+C 的方式收尾（在途请求放回调度器、发出 `spider_closed`，原因为 `shutdown`）。文件写不进去只记一次 ERROR，抓取照常进行。
 ## [0.3.0] - 2026-12-07
 
 ### Added

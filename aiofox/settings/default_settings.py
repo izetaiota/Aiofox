@@ -147,10 +147,19 @@ SHUTDOWN_TIMEOUT = 10  # seconds open spiders get to close on SIGINT / SIGTERM b
 # REDIS_URI = "redis://:123456@172.16.7.172:6379/1"
 
 
+# What a crawl reports of itself for the Web UI (aiofox.libs.webui.reporter, see doc/webui.md):
+# with a directory here, a crawl writes its progress to one directory of its own in it
+WEB_REPORT_DIR = None
+WEB_REPORT_ID = None  # the directory to write to; None: a new one, named after the crawl
+WEB_REPORT_INTERVAL = 1.0  # seconds between two snapshots of the crawl
+WEB_REPORT_LOG = True  # also write the log to log.txt in the crawl's directory
+WEB_REPORT_ITEMS = 200  # latest items kept in items.jsonl
+
 EXTENSIONS_BASE = {
     'aiofox.libs.extensions.corestats.CoreStats': 0,
     'aiofox.libs.extensions.logstats.LogStats': 0,
     'aiofox.libs.metrics.prometheus.PrometheusExporter': 0,
+    'aiofox.libs.webui.reporter.WebReporter': 0,
     'aiofox.libs.extensions.feedexport.FeedExporter': 500,
 
 }

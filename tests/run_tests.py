@@ -99,6 +99,12 @@ from test_crawl_e2e import (
     TestPageOptionsWithBrowser,
 )
 from test_jobdir import TestJobDir, TestMemorySchedulerJobDir, TestJobDirResumeEndToEnd
+from test_web_reporter import (
+    TestJobFiles,
+    TestWebReporter,
+    TestWebReporterOnACrawl,
+    TestWebReporterWhileRunning,
+)
 from test_files_pipeline import TestFilesPipeline, TestImagesPipeline, TestPipelineConstruction
 from test_graceful_shutdown import TestCloseOpenSpiders, TestGracefulShutdownEndToEnd
 from test_queue_convert import TestRequestRoundTrip
@@ -210,9 +216,13 @@ TEST_CASES = (
     TestMypy,
     TestJobDir,
     TestMemorySchedulerJobDir,
+    TestJobFiles,
+    TestWebReporter,
+    TestWebReporterWhileRunning,
     TestCloseOpenSpiders,
     TestCrawlEndToEnd,
     TestJobDirResumeEndToEnd,
+    TestWebReporterOnACrawl,
     TestGracefulShutdownEndToEnd,
     TestEngineDownload,
     TestMediaPipelinesEndToEnd,
