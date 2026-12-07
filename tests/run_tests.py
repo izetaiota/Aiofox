@@ -114,6 +114,17 @@ from test_webui_jobs import (
     TestSpidersOfAProject,
     TestWatching,
 )
+from test_webui_server import (
+    TestCrawlsStartedFromTheUi,
+    TestTheAccount,
+    TestTheAccountWithAPassword,
+    TestTheEventStream,
+    TestThePages,
+    TestTheSpiders,
+    TestTheWebCommand,
+    TestWhatIsAskedWrongly,
+    TestWhereARequestComesFrom,
+)
 from test_files_pipeline import TestFilesPipeline, TestImagesPipeline, TestPipelineConstruction
 from test_graceful_shutdown import TestCloseOpenSpiders, TestGracefulShutdownEndToEnd
 from test_queue_convert import TestRequestRoundTrip
@@ -235,10 +246,19 @@ TEST_CASES = (
     TestJobManagerOverDirectories,
     TestWatching,
     TestSpidersOfAProject,
+    TestTheAccount,
+    TestTheAccountWithAPassword,
+    TestWhereARequestComesFrom,
+    TestThePages,
+    TestWhatIsAskedWrongly,
+    TestTheWebCommand,
     TestCloseOpenSpiders,
     TestCrawlEndToEnd,
     TestJobDirResumeEndToEnd,
     TestWebReporterOnACrawl,
+    TestCrawlsStartedFromTheUi,
+    TestTheEventStream,
+    TestTheSpiders,
     TestGracefulShutdownEndToEnd,
     TestEngineDownload,
     TestMediaPipelinesEndToEnd,

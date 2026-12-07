@@ -155,6 +155,16 @@ WEB_REPORT_INTERVAL = 1.0  # seconds between two snapshots of the crawl
 WEB_REPORT_LOG = True  # also write the log to log.txt in the crawl's directory
 WEB_REPORT_ITEMS = 200  # latest items kept in items.jsonl
 
+# The Web UI (aiofox web, see doc/webui.md); only that command reads these
+WEB_HOST = '127.0.0.1'  # an address other machines can reach needs WEB_PASSWORD
+WEB_PORT = 8090  # 0: one the system picks
+WEB_USERNAME = 'admin'
+WEB_PASSWORD = ''  # empty: no login, which is allowed on this machine alone
+WEB_OPEN_BROWSER = True  # open the UI in a browser when it starts
+WEB_JOBS_DIR = '.aiofox/jobs'  # one directory per job; relative to the project directory
+WEB_KEEP_JOBS = 100  # ended jobs kept when the UI starts
+WEB_STOP_TIMEOUT = 10  # seconds a stopped crawl gets to end on its own before it is interrupted
+
 EXTENSIONS_BASE = {
     'aiofox.libs.extensions.corestats.CoreStats': 0,
     'aiofox.libs.extensions.logstats.LogStats': 0,

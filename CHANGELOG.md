@@ -8,6 +8,11 @@
 
 ### Added
 - **抓取进度上报**（扩展 `WebReporter`，`aiofox.libs.webui.reporter`，默认不生效）：设置 `WEB_REPORT_DIR` 后，每次抓取把自己的进度写进该目录下的一个子目录——目录名由 `WEB_REPORT_ID` 指定，不指定则按「时间-爬虫名-随机码」新建。`status.json` 是最新快照（爬虫开始时、每 `WEB_REPORT_INTERVAL` 秒、结束时各写一次，含统计、按级别的日志条数与汇总），`items.jsonl` 保留最近 `WEB_REPORT_ITEMS` 条 item，`WEB_REPORT_LOG`（默认开启）时日志另写一份到 `log.txt`；目录里还没有 `job.json` 时补写一份（爬虫名、pid、命令行、工作目录）。往该目录里放一个名为 `STOP` 的文件，抓取就按 Ctrl+C 的方式收尾（在途请求放回调度器、发出 `spider_closed`，原因为 `shutdown`）。文件写不进去只记一次 ERROR，抓取照常进行。
+- **Web UI（命令 `aiofox web`）**：在项目目录下运行，在本机的 `WEB_HOST:WEB_PORT`（默认 `127.0.0.1:8090`）提供界面并打开浏览器（`--host`、`--port`、`--no-browser`，或 `WEB_OPEN_BROWSER`）。界面启动的每个抓取是一个独立的 `aiofox run` 子进程：输出写进 `.aiofox/jobs/<任务id>/log.txt`（不带颜色码），`job.json` 记下它是怎么启动的（`-a` 参数、`-s` 设置、`-L` 级别）和怎么结束的——`finished`（正常收尾）、`stopped`（被停止）、`failed`（退出码非零，或没有正常收尾）。Ctrl+C 或 SIGTERM 只结束界面，抓取照常运行，界面下次启动时重新接上。`WEB_JOBS_DIR` 改任务目录，`WEB_KEEP_JOBS` 是启动时保留的已结束任务数（默认 100）。
+- **停止任务**：界面往任务目录里放 `STOP` 文件，抓取在半秒内按 Ctrl+C 的方式收尾；过了 `WEB_STOP_TIMEOUT` 秒（默认 10）还没结束，才依次中断、终止、强杀。
+- **接口**（`/api/`，与界面同源，统一答 `{code, msg, data}`）：登录（`/api/auth/*`）、用户与系统信息、爬虫列表（`/api/spiders`）、任务的列表 / 启动 / 详情 / 停止 / 重跑 / 删除 / 清理、日志分页与下载、item 下载，以及单个任务的进度推送（`/api/jobs/{id}/events`，Server-Sent Events：日志行、item、快照、状态）。别的站点的页面发来的写请求一律 403；每个响应都带 CSP 等安全头。
+- **登录**：默认只监听 `127.0.0.1` 且免密（`WEB_PASSWORD` 为空）；要监听别的机器能访问的地址必须设 `WEB_PASSWORD`，否则拒绝启动。令牌只保存在界面进程的内存里，12 小时有效；登录失败延时半秒并给出统一的提示。
+
 ## [0.3.0] - 2026-12-07
 
 ### Added
