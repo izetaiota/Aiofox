@@ -1,0 +1,8 @@
+# The built front end is committed as it comes out of the build (CI builds it again and compares),
+# so git leaves those bytes alone whatever the platform checks out with.
+aiofox/libs/webui/static/** -text
+aiofox/libs/webui/static/** linguist-generated
+
+# The front end's sources build the same on every platform only when they have the same line endings
+# (text=auto leaves the images alone).
+web/** text=auto eol=lf

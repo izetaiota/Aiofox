@@ -1,0 +1,339 @@
+{
+  "httpMsg": {
+    "unauthorized": "Unauthorized access, please login again",
+    "forbidden": "Access to this resource is forbidden",
+    "notFound": "The requested resource does not exist",
+    "methodNotAllowed": "Request method not allowed",
+    "requestTimeout": "Request timeout, please try again later",
+    "internalServerError": "Internal server error, please try again later",
+    "badGateway": "Bad gateway error, please try again later",
+    "serviceUnavailable": "Service temporarily unavailable, please try again later",
+    "gatewayTimeout": "Gateway timeout, please try again later",
+    "requestCancelled": "Request cancelled",
+    "networkError": "Cannot reach aiofox web; check that it is still running",
+    "requestFailed": "Request failed",
+    "requestConfigError": "Request configuration error"
+  },
+  "topBar": {
+    "user": {
+      "docs": "Document",
+      "github": "GitHub",
+      "logout": "Log out"
+    },
+    "guide": {
+      "title": "Click here to view",
+      "theme": "Theme style",
+      "menu": "Open top menu",
+      "description": "More configurations"
+    },
+    "menuButton": "Toggle the menu",
+    "refresh": "Reload",
+    "fullscreen": "Fullscreen",
+    "language": "Language",
+    "settings": "Interface settings",
+    "theme": "Light or dark"
+  },
+  "common": {
+    "tips": "Prompt",
+    "cancel": "Cancel",
+    "confirm": "Confirm",
+    "logOutTips": "Do you want to log out?",
+    "noData": "No data"
+  },
+  "setting": {
+    "menuType": {
+      "title": "Menu Layout",
+      "list": [
+        "Vertical",
+        "Horizontal",
+        "Mixed",
+        "Dual"
+      ]
+    },
+    "theme": {
+      "title": "Theme Style",
+      "list": [
+        "Light",
+        "Dark",
+        "System"
+      ]
+    },
+    "menu": {
+      "title": "Menu Style"
+    },
+    "color": {
+      "title": "Theme Color"
+    },
+    "box": {
+      "title": "Box Style",
+      "list": [
+        "Border",
+        "Shadow"
+      ]
+    },
+    "container": {
+      "title": "Container Width",
+      "list": [
+        "Full",
+        "Boxed"
+      ]
+    },
+    "basics": {
+      "title": "Basic Config",
+      "list": {
+        "multiTab": "Show work tab",
+        "accordion": "Sidebar opens accordion",
+        "collapseSidebar": "Show sidebar button",
+        "fastEnter": "Show fast enter",
+        "reloadPage": "Show reload page button",
+        "breadcrumb": "Show crumb navigation",
+        "language": "Show multilingual selection",
+        "progressBar": "Show top progress bar",
+        "weakMode": "Color Weakness Mode",
+        "watermark": "Global watermark",
+        "menuWidth": "Menu width",
+        "tabStyle": "Tab style",
+        "pageTransition": "Page animation",
+        "borderRadius": "Custom radius"
+      }
+    },
+    "tabStyle": {
+      "default": "Default",
+      "card": "Card",
+      "google": "Chrome"
+    },
+    "transition": {
+      "list": {
+        "none": "None",
+        "fade": "Fade",
+        "slideLeft": "Slide Left",
+        "slideBottom": "Slide Bottom",
+        "slideTop": "Slide Top"
+      }
+    },
+    "actions": {
+      "resetConfig": "Reset Config",
+      "copyConfig": "Copy Config",
+      "copySuccess": "Configuration copied to clipboard, paste it into src/config/setting.ts file",
+      "copyFailed": "Copy failed, please try again",
+      "resetFailed": "Reset failed, please refresh the page and try again"
+    }
+  },
+  "worktab": {
+    "btn": {
+      "refresh": "Refresh",
+      "fixed": "Fixed",
+      "unfixed": "Unfixed",
+      "closeLeft": "Close left",
+      "closeRight": "Close right",
+      "closeOther": "Close other",
+      "closeAll": "Close all"
+    }
+  },
+  "login": {
+    "leftView": {
+      "title": "Start and watch this project's spiders from here",
+      "subTitle": "Jobs, live logs, stats and items ship with aiofox; it is a browser tab away"
+    },
+    "title": "Sign in to Aiofox",
+    "subTitle": "Enter your account and password",
+    "noPassword": "No password is set for this UI; signing you in",
+    "unreachable": "Cannot reach aiofox web; check that it is still running",
+    "retry": "Retry",
+    "entering": "Signing in",
+    "placeholder": {
+      "username": "Please enter your account",
+      "password": "Please enter your password"
+    },
+    "btnText": "Login",
+    "success": {
+      "message": "Logged in"
+    },
+    "label": {
+      "username": "Account",
+      "password": "Password"
+    }
+  },
+  "exceptionPage": {
+    "403": "Sorry, you do not have permission to access this page",
+    "404": "Sorry, the page you are trying to access does not exist",
+    "500": "Sorry, there was an error on the server",
+    "gohome": "Go Home"
+  },
+  "menus": {
+    "login": {
+      "title": "Login"
+    },
+    "overview": {
+      "title": "Overview"
+    },
+    "spiders": {
+      "title": "Spiders"
+    },
+    "jobs": {
+      "title": "Jobs",
+      "detail": "Job"
+    },
+    "about": {
+      "title": "About"
+    }
+  },
+  "table": {
+    "selection": "Select",
+    "sizeOptions": {
+      "small": "Compact",
+      "default": "Default",
+      "large": "Loose"
+    },
+    "zebra": "Zebra",
+    "border": "Border",
+    "headerBackground": "Header BG"
+  },
+  "aiofox": {
+    "state": {
+      "running": "Running",
+      "finished": "Finished",
+      "failed": "Failed",
+      "stopped": "Stopped",
+      "stopping": "Stopping"
+    },
+    "source": {
+      "ui": "Started here",
+      "external": "Started elsewhere"
+    },
+    "job": {
+      "spider": "Spider",
+      "state": "State",
+      "progress": "Progress",
+      "started": "Started",
+      "duration": "Duration",
+      "actions": "Actions",
+      "progressDetail": "pages {pages} · items {items} · failed requests {failed} · dropped items {dropped}",
+      "errorsInLog": "{n} errors in the log"
+    },
+    "counts": {
+      "pages": "Pages",
+      "items": "Items",
+      "failed": "Failed requests",
+      "item_dropped": "Dropped items"
+    },
+    "overview": {
+      "title": "Overview",
+      "runSpider": "Run a spider",
+      "allJobs": "All jobs",
+      "recentJobs": "Recent jobs",
+      "viewAll": "View all",
+      "empty": "No jobs yet. Run a spider first",
+      "running": "Running",
+      "finishedToday": "Finished today",
+      "stoppedToday": "{n} more stopped",
+      "failedToday": "Failed today",
+      "itemsToday": "Items today",
+      "pagesToday": "{n} pages crawled"
+    },
+    "spiders": {
+      "title": "Spiders",
+      "anyName": "Run a spider by name",
+      "run": "Run",
+      "error": "Cannot list the spiders: {error}",
+      "empty": "No spiders found in the project",
+      "neverRun": "Never run",
+      "lastRun": "Last run",
+      "jobs": "Jobs",
+      "runTitle": "Run {spider}",
+      "logLevel": "Log level",
+      "logLevelDefault": "Project default",
+      "spiderArgs": "Spider arguments (-a)",
+      "settings": "Settings overrides (-s)",
+      "name": "Name",
+      "value": "Value",
+      "addRow": "Add a row",
+      "removeRow": "Remove this row",
+      "command": "The same command",
+      "start": "Start",
+      "startAndOpen": "Start and watch",
+      "badName": "\"{name}\" is not a valid name: use letters, digits and _ . - only",
+      "started": "Job {id} started"
+    },
+    "jobs": {
+      "anySpider": "All spiders",
+      "anyState": "All states",
+      "clearEnded": "Clear ended",
+      "empty": "No job matches",
+      "detail": "Details",
+      "stop": "Stop",
+      "rerun": "Run again",
+      "delete": "Delete",
+      "stopAsked": "Stop requested; waiting for the crawl to finish up",
+      "started": "Job {id} started",
+      "deleteConfirm": "Delete job {id}? Its log and items go with it.",
+      "clearConfirm": "Delete all ended jobs? Running ones are kept.",
+      "cleared": "{n} jobs deleted",
+      "backToList": "Back to jobs"
+    },
+    "detail": {
+      "notFound": "No such job; it may have been deleted",
+      "live": "Live",
+      "downloadLog": "Download log",
+      "downloadItems": "Download items",
+      "pid": "PID",
+      "exitCode": "Exit code",
+      "reason": "Closed because",
+      "command": "Command",
+      "directory": "Job directory",
+      "copied": "Copied",
+      "copy": "Copy",
+      "copyFailed": "Could not copy; select the command and copy it yourself",
+      "chart": "Progress",
+      "chartHint": "Pages and items so far",
+      "log": "Log",
+      "items": "Items",
+      "stats": "Stats",
+      "search": "Search the log",
+      "autoScroll": "Follow",
+      "noMatch": "No log line matches",
+      "noLog": "Nothing in the log yet",
+      "loadOlder": "Load older lines",
+      "allLoaded": "This is the whole log",
+      "toBottom": "Back to the latest",
+      "logNote": "Log counts: {list}",
+      "statKey": "Stat",
+      "statValue": "Value",
+      "noItems": "No items yet",
+      "chartEmpty": "No progress recorded: open this page while the job runs"
+    },
+    "about": {
+      "intro": "Start, watch and stop the spiders of this project",
+      "runtime": "Runtime",
+      "version": "Aiofox version",
+      "python": "Python",
+      "platform": "Platform",
+      "started": "UI started",
+      "access": "Access",
+      "login": {
+        "password": "Password required",
+        "open": "No password",
+        "notePassword": "The account and password are the WEB_USERNAME and WEB_PASSWORD settings",
+        "noteOpen": "WEB_PASSWORD is not set; anyone who opens the page is in"
+      },
+      "listen": {
+        "local": "Local only",
+        "public": "Listening on a non-local address",
+        "noteLocal": "Only a browser on this machine can open it (WEB_HOST)",
+        "notePublic": "Anyone who can reach this machine gets the login page (WEB_HOST)"
+      },
+      "projectTitle": "Project",
+      "botName": "BOT_NAME",
+      "project": "Project directory",
+      "jobsDir": "Jobs directory",
+      "reportDir": "Report directory",
+      "notSet": "Not set",
+      "links": "Links",
+      "docs": "Document",
+      "github": "GitHub",
+      "artd": "Art Design Pro",
+      "notice": "Licences",
+      "openSource": "The interface is built on the open-source template Art Design Pro (MIT), with Vue 3, Element Plus and ECharts; their licences, and those of every other open-source package in it, are under Licences."
+    }
+  }
+}

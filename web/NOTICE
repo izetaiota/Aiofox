@@ -1,0 +1,58 @@
+Aiofox Web UI - NOTICE
+
+This directory is the built front end of `aiofox web`; its sources are in web/ of the
+Aiofox repository. It carries open-source work of two kinds, both acknowledged here:
+the template the front end derives from, and the npm packages its bundles are built
+from.
+
+
+Art Design Pro
+--------------
+
+The front end's sources derive from Art Design Pro <https://artd.pro>,
+<https://github.com/Daymychen/art-design-pro> at commit
+f3aaf58eec1a0e988f162352c33862327a484f95 (2026-06-01): its layout with the side menu
+and the tabs, the light and dark themes, the Chinese and English texts, the log-in
+page, the 403 / 404 / 500 pages and the table, form and chart components. The demo
+pages were removed and the Aiofox pages added. Art Design Pro is distributed under
+the MIT License:
+
+    MIT License
+
+    Copyright (c) 2025 SuperManTT
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
+
+
+Open-source packages
+--------------------
+
+The bundles in assets/ are built from the npm packages listed below: the front end's
+runtime dependencies and what they depend on, plus the package the icons come from.
+Not every one of them ends up in a bundle, but listing them all is the safe side.
+Each entry names the package, its versions, its licence and its home page, then
+reproduces the licence files the package ships with; a package that ships none is
+listed with the licence its package.json declares. The icons are from Remix Icon
+<https://remixicon.com> (Apache License 2.0); @iconify-json/ri, the package they are
+taken from, ships no licence file, so the full text is the one reproduced under the
+other Apache-licensed packages.
+
+The entries are written at build time by web/build/notice.ts from the packages that
+`pnpm install --frozen-lockfile` installs under web/node_modules, in alphabetical
+order, so the list follows the lockfile when a package is added or upgraded.

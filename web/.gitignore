@@ -1,0 +1,18 @@
+# 依赖和构建工具自己的文件
+node_modules
+.DS_Store
+dist
+dist-ssr
+*.local
+.cursorrules
+
+# Auto-generated files
+src/types/import/auto-imports.d.ts
+src/types/import/components.d.ts
+.auto-import.json
+
+# Vite 的环境变量要进仓库（根目录的 .gitignore 忽略了所有 .env）
+!.env
+
+# build/ 里是构建用的 Vite 插件，是源码（根目录的 .gitignore 为了 Python 的构建输出忽略了所有 build/）
+!build/

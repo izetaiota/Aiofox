@@ -20,6 +20,8 @@ example
 cegex
 deploy
 start.py
+# the image ships the committed build in aiofox/libs/webui/static, not the front end's sources
+web
 requirements.txt
 httpcache
 files

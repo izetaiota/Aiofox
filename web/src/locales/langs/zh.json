@@ -1,0 +1,339 @@
+{
+  "httpMsg": {
+    "unauthorized": "未授权访问，请重新登录",
+    "forbidden": "禁止访问该资源",
+    "notFound": "请求的资源不存在",
+    "methodNotAllowed": "请求方法不允许",
+    "requestTimeout": "请求超时，请稍后重试",
+    "internalServerError": "服务器内部错误，请稍后重试",
+    "badGateway": "网关错误，请稍后重试",
+    "serviceUnavailable": "服务暂时不可用，请稍后重试",
+    "gatewayTimeout": "网关超时，请稍后重试",
+    "requestCancelled": "请求已取消",
+    "networkError": "连不上 aiofox web，确认它还在运行",
+    "requestFailed": "请求失败",
+    "requestConfigError": "请求配置错误"
+  },
+  "topBar": {
+    "user": {
+      "docs": "使用文档",
+      "github": "GitHub",
+      "logout": "退出登录"
+    },
+    "guide": {
+      "title": "点击这里查看",
+      "theme": "主题风格",
+      "menu": "开启顶栏菜单",
+      "description": "等更多配置"
+    },
+    "menuButton": "展开或收起菜单",
+    "refresh": "刷新页面",
+    "fullscreen": "全屏",
+    "language": "语言",
+    "settings": "界面设置",
+    "theme": "切换明暗"
+  },
+  "common": {
+    "tips": "提示",
+    "cancel": "取消",
+    "confirm": "确定",
+    "logOutTips": "要退出登录吗？",
+    "noData": "暂无数据"
+  },
+  "setting": {
+    "menuType": {
+      "title": "菜单布局",
+      "list": [
+        "垂直",
+        "水平",
+        "混合",
+        "双列"
+      ]
+    },
+    "theme": {
+      "title": "主题风格",
+      "list": [
+        "浅色",
+        "深色",
+        "系统"
+      ]
+    },
+    "menu": {
+      "title": "菜单风格"
+    },
+    "color": {
+      "title": "系统主题色"
+    },
+    "box": {
+      "title": "盒子样式",
+      "list": [
+        "边框",
+        "阴影"
+      ]
+    },
+    "container": {
+      "title": "容器宽度",
+      "list": [
+        "铺满",
+        "定宽"
+      ]
+    },
+    "basics": {
+      "title": "基础配置",
+      "list": {
+        "multiTab": "开启多标签栏",
+        "accordion": "侧边栏开启手风琴模式",
+        "collapseSidebar": "显示折叠侧边栏按钮",
+        "fastEnter": "显示快速入口",
+        "reloadPage": "显示重载页面按钮",
+        "breadcrumb": "显示全局面包屑导航",
+        "language": "显示多语言选择",
+        "progressBar": "显示顶部进度条",
+        "weakMode": "色弱模式",
+        "watermark": "全局水印",
+        "menuWidth": "菜单宽度",
+        "tabStyle": "标签页风格",
+        "pageTransition": "页面切换动画",
+        "borderRadius": "自定义圆角"
+      }
+    },
+    "tabStyle": {
+      "default": "默认",
+      "card": "卡片",
+      "google": "谷歌"
+    },
+    "transition": {
+      "list": {
+        "none": "无动画",
+        "fade": "淡入淡出",
+        "slideLeft": "左侧滑入",
+        "slideBottom": "下方滑入",
+        "slideTop": "上方滑入"
+      }
+    },
+    "actions": {
+      "resetConfig": "重置配置",
+      "copyConfig": "复制配置",
+      "copySuccess": "配置已复制到剪贴板，可粘贴到 src/config/setting.ts 文件中",
+      "copyFailed": "复制失败，请重试",
+      "resetFailed": "重置失败，请刷新页面后重试"
+    }
+  },
+  "worktab": {
+    "btn": {
+      "refresh": "刷新",
+      "fixed": "固定",
+      "unfixed": "取消固定",
+      "closeLeft": "关闭左侧",
+      "closeRight": "关闭右侧",
+      "closeOther": "关闭其他",
+      "closeAll": "关闭全部"
+    }
+  },
+  "login": {
+    "leftView": {
+      "title": "在这里启动和查看这个项目的爬虫",
+      "subTitle": "任务、实时日志、统计和 item，随 aiofox 一起安装，打开浏览器就能用"
+    },
+    "title": "登录 Aiofox",
+    "subTitle": "输入账号和密码",
+    "noPassword": "这个界面没有设密码，正在进入",
+    "unreachable": "连不上 aiofox web，确认它还在运行",
+    "retry": "重试",
+    "entering": "正在进入",
+    "placeholder": {
+      "username": "请输入账号",
+      "password": "请输入密码"
+    },
+    "btnText": "登录",
+    "success": {
+      "message": "登录成功"
+    },
+    "label": {
+      "username": "账号",
+      "password": "密码"
+    }
+  },
+  "exceptionPage": {
+    "403": "抱歉，您无权访问该页面",
+    "404": "抱歉，您访问的页面不存在",
+    "500": "抱歉，服务器出错了",
+    "gohome": "返回首页"
+  },
+  "menus": {
+    "login": {
+      "title": "登录"
+    },
+    "overview": {
+      "title": "概览"
+    },
+    "spiders": {
+      "title": "爬虫"
+    },
+    "jobs": {
+      "title": "任务",
+      "detail": "任务详情"
+    },
+    "about": {
+      "title": "关于"
+    }
+  },
+  "table": {
+    "selection": "选择",
+    "sizeOptions": {
+      "small": "紧凑",
+      "default": "默认",
+      "large": "宽松"
+    },
+    "zebra": "斑马纹",
+    "border": "边框",
+    "headerBackground": "表头背景"
+  },
+  "aiofox": {
+    "state": {
+      "running": "运行中",
+      "finished": "已完成",
+      "failed": "失败",
+      "stopped": "已停止",
+      "stopping": "停止中"
+    },
+    "source": {
+      "ui": "界面启动",
+      "external": "别处启动"
+    },
+    "job": {
+      "spider": "爬虫",
+      "state": "状态",
+      "progress": "进度",
+      "started": "开始时间",
+      "duration": "用时",
+      "actions": "操作",
+      "progressDetail": "页面 {pages} · item {items} · 失败请求 {failed} · 丢弃 item {dropped}",
+      "errorsInLog": "日志里有 {n} 条错误"
+    },
+    "counts": {
+      "pages": "页面",
+      "items": "item",
+      "failed": "失败请求",
+      "item_dropped": "丢弃的 item"
+    },
+    "overview": {
+      "title": "概览",
+      "runSpider": "运行爬虫",
+      "allJobs": "全部任务",
+      "recentJobs": "最近的任务",
+      "viewAll": "查看全部",
+      "empty": "还没有任务，先去运行一个爬虫",
+      "running": "运行中",
+      "finishedToday": "今日完成",
+      "stoppedToday": "另有 {n} 个被停止",
+      "failedToday": "今日失败",
+      "itemsToday": "今日 item",
+      "pagesToday": "抓到 {n} 个页面"
+    },
+    "spiders": {
+      "title": "爬虫",
+      "anyName": "输入爬虫名运行",
+      "run": "运行",
+      "error": "取不到爬虫列表：{error}",
+      "empty": "项目里没有找到爬虫",
+      "neverRun": "还没运行过",
+      "lastRun": "最近一次",
+      "jobs": "任务",
+      "runTitle": "运行 {spider}",
+      "logLevel": "日志级别",
+      "logLevelDefault": "项目默认",
+      "spiderArgs": "爬虫参数（-a）",
+      "settings": "覆盖设置（-s）",
+      "name": "名称",
+      "value": "值",
+      "addRow": "再加一行",
+      "removeRow": "删除这一行",
+      "command": "等价的命令",
+      "start": "启动",
+      "startAndOpen": "启动并查看",
+      "badName": "“{name}”不是合法的名称，只能用字母、数字和 _ . -",
+      "started": "已启动任务 {id}"
+    },
+    "jobs": {
+      "anySpider": "全部爬虫",
+      "anyState": "全部状态",
+      "clearEnded": "清理已结束",
+      "empty": "没有符合条件的任务",
+      "detail": "详情",
+      "stop": "停止",
+      "rerun": "重跑",
+      "delete": "删除",
+      "stopAsked": "已请求停止，等抓取收尾",
+      "started": "已启动任务 {id}",
+      "deleteConfirm": "删除任务 {id}？它的日志和 item 会一起删掉。",
+      "clearConfirm": "删除全部已结束的任务？运行中的不受影响。",
+      "cleared": "删除了 {n} 个任务",
+      "backToList": "返回任务列表"
+    },
+    "detail": {
+      "notFound": "没有这个任务，它可能已被删除",
+      "live": "实时",
+      "downloadLog": "下载日志",
+      "downloadItems": "下载 item",
+      "pid": "进程号",
+      "exitCode": "退出码",
+      "reason": "结束原因",
+      "command": "命令",
+      "directory": "任务目录",
+      "copied": "已复制",
+      "copy": "复制",
+      "copyFailed": "复制失败，请手动选择命令复制",
+      "chart": "进度",
+      "chartHint": "累计的页面数与 item 数",
+      "log": "日志",
+      "items": "item",
+      "stats": "统计",
+      "search": "搜索日志",
+      "autoScroll": "自动滚动",
+      "noMatch": "没有匹配的日志行",
+      "noLog": "还没有日志",
+      "loadOlder": "加载更早的日志",
+      "allLoaded": "已经是全部日志",
+      "toBottom": "回到最新",
+      "logNote": "日志计数：{list}",
+      "statKey": "统计项",
+      "statValue": "值",
+      "noItems": "还没有 item",
+      "chartEmpty": "没有记下进度：任务运行时打开过这个页面才有"
+    },
+    "about": {
+      "intro": "启动、观察和停止这个项目的爬虫",
+      "runtime": "运行环境",
+      "version": "Aiofox 版本",
+      "python": "Python",
+      "platform": "系统",
+      "started": "界面启动于",
+      "access": "访问方式",
+      "login": {
+        "password": "需要密码登录",
+        "open": "无需密码",
+        "notePassword": "账号和密码是 WEB_USERNAME、WEB_PASSWORD 设置的",
+        "noteOpen": "没有设置 WEB_PASSWORD，打开就能用"
+      },
+      "listen": {
+        "local": "只监听本机",
+        "public": "监听非本机地址",
+        "noteLocal": "只有这台机器上的浏览器能打开它（WEB_HOST）",
+        "notePublic": "网络上能访问这台机器的人都能打开登录页（WEB_HOST）"
+      },
+      "projectTitle": "项目",
+      "botName": "BOT_NAME",
+      "project": "项目目录",
+      "jobsDir": "任务目录",
+      "reportDir": "上报目录",
+      "notSet": "未设置",
+      "links": "链接",
+      "docs": "使用文档",
+      "github": "GitHub",
+      "artd": "Art Design Pro",
+      "notice": "开源许可",
+      "openSource": "界面基于开源模板 Art Design Pro（MIT 许可）构建，用的是 Vue 3、Element Plus 和 ECharts；它们和界面里其它开源组件的许可全文在「开源许可」里。"
+    }
+  }
+}
