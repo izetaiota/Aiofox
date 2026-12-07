@@ -227,11 +227,11 @@
       "viewAll": "View all",
       "empty": "No jobs yet. Run a spider first",
       "running": "Running",
-      "finishedToday": "Finished today",
-      "stoppedToday": "{n} more stopped",
+      "finishedToday": "Done today",
+      "stoppedToday": "{n} stopped",
       "failedToday": "Failed today",
       "itemsToday": "Items today",
-      "pagesToday": "{n} pages crawled"
+      "pagesToday": "{n} pages"
     },
     "spiders": {
       "title": "Spiders",

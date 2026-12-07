@@ -1,17 +1,21 @@
 <!-- 概览：运行中、今日完成、今日失败、今日 item，以及最近的任务 -->
 <template>
   <div class="overview-page">
-    <div class="flex-cb mb-4">
-      <div>
-        <h2 class="text-g-900 text-xl font-semibold">
+    <!-- 窄屏上按钮折到标题下面，不伸出屏幕 -->
+    <div class="flex-cb mb-4 flex-wrap gap-y-3">
+      <div class="min-w-0">
+        <h2 class="text-g-900 text-xl font-semibold break-all">
           {{ info?.bot_name || $t('aiofox.overview.title') }}
         </h2>
-        <p class="mt-1 text-g-500 text-sm">
+        <!-- 项目路径可以在任何位置换行；版本号不被拆开，放不下就整段换行 -->
+        <p class="mt-1 text-g-500 text-sm break-all">
           {{ info?.project }}
-          <span v-if="info" class="ml-2">aiofox {{ info.version }}</span>
+          <span v-if="info" class="ml-2 inline-block whitespace-nowrap">
+            aiofox {{ info.version }}
+          </span>
         </p>
       </div>
-      <ElSpace wrap>
+      <ElSpace wrap class="ml-auto">
         <ElButton v-ripple @click="router.push({ name: 'SpiderList' })">
           <ArtSvgIcon icon="ri:bug-2-line" class="mr-1" />
           {{ $t('aiofox.overview.runSpider') }}
@@ -23,18 +27,20 @@
       </ElSpace>
     </div>
 
-    <!-- 四张卡片一样高：都是「图标 + 数字 + 一行说明」，补充的话接在说明后面，多一句少一句都不改变卡片的大小 -->
+    <!-- 四张卡片一样高：都是「图标 + 数字 + 一行说明」，多一句少一句都不改变卡片的大小 -->
     <ElRow :gutter="16" class="stat-row">
       <ElCol v-for="card in cards" :key="card.key" :xs="12" :sm="12" :md="6" class="stat-col">
         <ElCard shadow="never" class="stat-card">
-          <div class="flex items-center gap-4">
+          <div class="stat-body flex items-center">
             <div class="stat-icon" :class="card.tone">
               <ArtSvgIcon :icon="card.icon" />
             </div>
             <div class="min-w-0">
               <p class="stat-value">{{ card.value }}</p>
+              <!-- 说明只有一行；补充的话在窄卡片上不显示，鼠标悬停仍能看到（见样式里按卡片宽度的规则） -->
               <p class="stat-label" :title="card.note || undefined">
-                {{ card.label }}<template v-if="card.note"> · {{ card.note }}</template>
+                <span class="stat-name">{{ card.label }}</span>
+                <span v-if="card.note" class="stat-note"> · {{ card.note }}</span>
               </p>
             </div>
           </div>
@@ -192,9 +198,16 @@
     margin-bottom: 16px;
     border-radius: 12px;
 
+    /* 卡片有多宽，文件末尾那几条按宽度写的规则就照它来取舍（容器查询） */
+    container-type: inline-size;
+
     :deep(.el-card__body) {
       padding: 18px 20px;
     }
+  }
+
+  .stat-body {
+    gap: 16px;
   }
 
   .stat-icon {
@@ -252,6 +265,36 @@
   .recent-table {
     :deep(.el-table__row) {
       cursor: pointer;
+    }
+  }
+
+  /* 按卡片的宽度取舍，窄的卡片（小屏幕上的四列、手机）也放得下一行说明：
+     放不下补充的话就不显示它；再窄就收紧留白、图标小一点；连说明都放不下时图标让位 */
+  @container (width < 256px) {
+    .stat-note {
+      display: none;
+    }
+  }
+
+  @container (width < 190px) {
+    .stat-card :deep(.el-card__body) {
+      padding: 18px 16px;
+    }
+
+    .stat-body {
+      gap: 12px;
+    }
+
+    .stat-icon {
+      width: 40px;
+      height: 40px;
+      font-size: 22px;
+    }
+  }
+
+  @container (width < 150px) {
+    .stat-icon {
+      display: none;
     }
   }
 </style>
