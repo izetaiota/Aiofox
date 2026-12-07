@@ -79,7 +79,40 @@ jobs:
         run: python -m build
       - name: Check the metadata
         run: twine check dist/*
+      - name: The wheel carries the built front end
+        run: python .github/scripts/check_wheel.py dist/*.whl
       - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: web/package.json  # the pnpm version is written next to the sources
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm lint:stylelint
+      - run: pnpm build
+      # the pages in the package are built once and committed; a build of the same sources makes
+      # the same bytes on every platform, so anything else here means sources and pages disagree
+      - name: What the build makes is what is committed
+        run: |
+          status="$(git status --porcelain -- ../aiofox/libs/webui/static src/types/import .auto-import.json)"
+          if [ -n "$status" ]; then
+            echo "$status"
+            echo "::error::The front end builds differently from what is committed. Run pnpm build in web/ and commit what changed."
+            exit 1
+          fi

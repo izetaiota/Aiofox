@@ -32,6 +32,7 @@ from test_proxy_pool import (
 )
 from test_fingerprints import TestImpersonate, TestImpersonateEndToEnd, TestInitScripts, TestInitScriptsWithBrowser
 from test_ci_report import TestCiReport, TestCiReportOnTheCommandLine
+from test_check_wheel import TestCheckWheel, TestTheBuiltFrontEndOfTheRepository
 from test_adaptive_concurrency import (
     TestAdaptiveConcurrencyMiddleware,
     TestAdaptiveConcurrencyWithRealDownloader,
@@ -239,6 +240,8 @@ TEST_CASES = (
     TestTypeAnnotations,
     TestCiReport,
     TestCiReportOnTheCommandLine,
+    TestCheckWheel,
+    TestTheBuiltFrontEndOfTheRepository,
     TestMypy,
     TestJobDir,
     TestMemorySchedulerJobDir,
