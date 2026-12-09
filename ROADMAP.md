@@ -123,7 +123,7 @@ Already shipped in the current codebase:
 
 ### Extra Features
 - [ ] Pluggable cache backends (local disk / Redis)
-- [ ] Refined AutoThrottle (adaptive delay & concurrency based on latency)
+- [x] Refined AutoThrottle (adaptive delay & concurrency based on latency) — shipped on `main` after `v0.4.x`, not released yet: `AutoThrottleMiddleware` paces every domain by the latency of its own responses and slows down at once on a refusal; see [doc/middlewares.md](./doc/middlewares.md) §10
 - [ ] Third-party middleware & pipeline plugin templates
 
 ---

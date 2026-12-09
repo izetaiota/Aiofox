@@ -18,6 +18,18 @@ ADAPTIVE_CONCURRENCY_MAX_REQUESTS = 32
 ADAPTIVE_CONCURRENCY_WINDOW_SIZE = 20
 ADAPTIVE_CONCURRENCY_ADJUSTMENT_INTERVAL = 10  # seconds
 
+# AutoThrottle (aiofox.libs.downloadermiddlewares.autothrottle): the pause between two requests
+# of a domain follows the latency of its responses
+AUTOTHROTTLE_ENABLED = False
+AUTOTHROTTLE_TARGET_CONCURRENCY = 8  # requests to keep in flight per domain when the latency is at the target
+AUTOTHROTTLE_TARGET_LATENCY = 1.0  # seconds; a slower site is asked for less, in proportion
+AUTOTHROTTLE_MIN_DELAY = 0.0  # seconds; DOWNLOAD_DELAY is a floor of the delay as well
+AUTOTHROTTLE_MAX_DELAY = 60.0  # seconds
+AUTOTHROTTLE_WINDOW_SIZE = 20  # responses between two adjustments
+AUTOTHROTTLE_PENALTY = 2.0  # the delay is multiplied by this on a request the site refused or failed to answer
+AUTOTHROTTLE_PENALTY_STATUS_CODES: list[int] = [429, 500, 502, 503, 504]
+AUTOTHROTTLE_DEBUG = False  # log every adjustment at INFO
+
 # Download settings
 DOWNLOAD_DELAY = 0
 DOWNLOAD_TIMEOUT = 20
@@ -186,6 +198,9 @@ DOWNLOADER_MIDDLEWARES_BASE = {
     'aiofox.libs.httpcache.HttpCacheMiddleware': 750,
     'aiofox.libs.downloadermiddlewares.proxypool.ProxyPoolMiddleware': 760,
     'aiofox.libs.downloadermiddlewares.hybridrouting.HybridRoutingMiddleware': 800,
+    # between those two: a request the ban detection sends another way is a refusal and costs
+    # a pause, while the browser routing hands requests back for a reason of its own
+    'aiofox.libs.downloadermiddlewares.autothrottle.AutoThrottleMiddleware': 805,
     'aiofox.libs.downloadermiddlewares.bandetect.BanDetectionMiddleware': 810,
     'aiofox.libs.metrics.middleware.MetricsMiddleware': 845,
     'aiofox.libs.downloadermiddlewares.stats.DownloaderStats': 850,

@@ -10,6 +10,9 @@ NEWSPIDER_MODULE = 'spiders'
 # RANDOMIZE_DOWNLOAD_DELAY = True
 
 # DOWNLOAD_DELAY = 0
+# AUTOTHROTTLE_ENABLED = False  # 自动限速：每个域名的请求间隔跟着它的响应延迟走（详见 doc/middlewares.md 第 10 节）
+# AUTOTHROTTLE_TARGET_CONCURRENCY = 8  # 希望每个域名保持在途的请求数
+# AUTOTHROTTLE_TARGET_LATENCY = 1.0  # 目标延迟（秒）
 # DOWNLOAD_TIMEOUT = 20
 # DOWNLOAD_HANDLER = "aiofox.core.downloader.handlers.aiohttp.AioHttpDownloadHandler"
 # DOWNLOAD_HANDLER = "aiofox.core.downloader.handlers.httpx.HttpxDownloadHandler"

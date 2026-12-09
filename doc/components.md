@@ -204,6 +204,7 @@ async def process_response(self, request, response, spider):
 | `HttpCacheMiddleware`（`aiofox.libs.httpcache`） | 750 | `HTTPCACHE_ENABLED` |
 | `ProxyPoolMiddleware`（`aiofox.libs.downloadermiddlewares.proxypool`） | 760 | `PROXY_POOL_ENABLED`（见[代理池](./anti-block.md#1-代理池)） |
 | `HybridRoutingMiddleware`（`aiofox.libs.downloadermiddlewares.hybridrouting`） | 800 | `AUTO_BROWSER_ENABLED`（自动路由到浏览器） |
+| `AutoThrottleMiddleware`（`aiofox.libs.downloadermiddlewares.autothrottle`） | 805 | `AUTOTHROTTLE_ENABLED`（按各域名的响应延迟调整请求间隔，见[自动限速](./middlewares.md#10-自动限速autothrottle)） |
 | `BanDetectionMiddleware`（`aiofox.libs.downloadermiddlewares.bandetect`） | 810 | `BAN_DETECTION_ENABLED`（见[反爬检测](./anti-block.md#2-反爬检测)） |
 | `VerboseLoggingMiddleware`（`aiofox.libs.downloadermiddlewares.debug`） | 900 | `VERBOSE_LOGGING` |
 | `SnapshotMiddleware`（`aiofox.libs.downloadermiddlewares.snapshot`） | 950 | `SNAPSHOT_DIR` |

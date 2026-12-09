@@ -33,6 +33,7 @@ USER_AGENT = ["Mozilla/5.0 (Windows NT 10.0; Win64; x64) …", "Mozilla/5.0 (Mac
 | `HttpCacheMiddleware` | 750 | `HTTPCACHE_ENABLED` | 把响应缓存到磁盘 |
 | `ProxyPoolMiddleware` | 760 | `PROXY_POOL_ENABLED` | 给每个请求分配代理，连接出错立即换一个，见[代理池](./anti-block.md#1-代理池) |
 | `HybridRoutingMiddleware` | 800 | `AUTO_BROWSER_ENABLED` | 需要 JavaScript 的页面自动改走浏览器 |
+| `AutoThrottleMiddleware` | 805 | `AUTOTHROTTLE_ENABLED` | 按各域名的响应延迟调整请求间隔，被拒绝时立刻放慢，见[自动限速](#10-自动限速autothrottle) |
 | `BanDetectionMiddleware` | 810 | `BAN_DETECTION_ENABLED` | 认出被站点拒绝的响应（403、验证码页），标记，并换一种方式重新请求，见[代理池与反爬检测](./anti-block.md) |
 | `MetricsMiddleware` | 845 | `METRICS_ENABLED` | 按爬虫和域名记录尝试、响应、失败与耗时，见[运行指标与 Prometheus](./metrics.md) |
 | `DownloaderStats` | 850 | `DOWNLOADER_STATS` | 请求 / 响应计数与字节数 |
@@ -180,6 +181,8 @@ class ByHeaderPolicy(CachePolicy):
         return True   # 这里可以用 response.cached_at 与响应头计算有效期
 ```
 
+`HTTPCACHE_POLICY = 'myproject.policies.ByHeaderPolicy'` 即生效。
+
 `HTTPCACHE_POLICY = 'myproject.policies.ByHeaderPolicy'` 即生效。自定义存储实现 `retrieve_response(spider, key)` 与 `store_response(spider, key, response)` 两个同步方法，用 `HTTPCACHE_STORAGE` 指向它。
 
 ---
@@ -231,3 +234,49 @@ DOWNLOADER_MIDDLEWARES = {
 自己写中间件：一个带 `from_crawler(crawler)` 类方法的普通类，按需实现 `process_request(request, spider)`、`process_response(request, response, spider)`、`process_exception(request, exception, spider)`（都可以是协程函数），不想启用时在 `from_crawler` 里 `raise NotConfigured`。
 
 `process_request` 返回 `None` 继续往下走，返回 `Response` 直接当作下载结果，返回 `Request` 交给引擎重新调度；`process_response` 必须返回响应或请求；`process_exception` 返回 `None` 表示不处理。
+
+---
+
+## 10. 自动限速（AutoThrottle）
+
+`AUTOTHROTTLE_ENABLED = True` 后，每个域名（下载槽位）的请求间隔跟着它自己的响应延迟走：站点越慢，问得越稀；站点拒绝或失败时，立刻放慢。
+
+```python
+AUTOTHROTTLE_ENABLED = True
+AUTOTHROTTLE_TARGET_CONCURRENCY = 8   # 希望每个域名保持在途的请求数
+AUTOTHROTTLE_TARGET_LATENCY = 1.0     # 目标延迟（秒）
+```
+
+**间隔怎么算**：每收满 `AUTOTHROTTLE_WINDOW_SIZE` 个响应，取它们的平均延迟 `L`，间隔定为 `max(L, 目标延迟) / 目标并发`，再夹在上下限之间。
+
+- 站点再快，一个域名每秒也不会被问超过「目标并发 / 目标延迟」次（默认 8 次）；延迟超过目标后按比例继续放慢——延迟是目标的两倍，请求频率就减半。
+- 目标并发高于该域名的并发上限（`CONCURRENT_REQUESTS_PER_DOMAIN`）时，以并发上限为准。
+- 算出的间隔不足 5 毫秒时按 0 处理。下载器在一个域名的间隔到期时立刻发出下一个请求，间隔能保持到系统计时器的精度（Linux 约 1 毫秒，Windows 约 15 毫秒）。
+
+**惩罚**：遇到下面任何一种情况，当前间隔立刻乘以 `AUTOTHROTTLE_PENALTY`（默认翻倍），之后每收满一个健康的窗口回落 10%：
+
+- 状态码在 `AUTOTHROTTLE_PENALTY_STATUS_CODES` 里（默认 429、500、502、503、504；404 这类不算）；
+- 传输错误（超时、连接失败）；
+- 开启了反爬检测时，被判为封禁的响应，或被它换一种方式重新请求的请求。
+
+**不参与**：浏览器请求（渲染本来就慢，数量由 `PLAYWRIGHT_MAX_PAGES` 控制）和缓存命中的响应。
+
+**和 `DOWNLOAD_DELAY` 的关系**：`DOWNLOAD_DELAY` 仍然是间隔的下限（`AUTOTHROTTLE_MIN_DELAY` 也是），`RANDOMIZE_DOWNLOAD_DELAY` 照常在间隔上加随机抖动。
+
+**和自适应并发的区别**：两个可以同时开。`AdaptiveConcurrencyMiddleware` 调的是整个抓取允许多少请求在途；AutoThrottle 调的是每个域名隔多久问一次。
+
+| 设置 | 默认值 | 说明 |
+|---|---|---|
+| `AUTOTHROTTLE_ENABLED` | `False` | 是否开启自动限速 |
+| `AUTOTHROTTLE_TARGET_CONCURRENCY` | `8` | 每个域名希望保持在途的请求数 |
+| `AUTOTHROTTLE_TARGET_LATENCY` | `1.0` | 目标延迟（秒）；比它快的站点也按这个延迟对待 |
+| `AUTOTHROTTLE_MIN_DELAY` | `0.0` | 间隔下限（秒）；`DOWNLOAD_DELAY` 同样是下限 |
+| `AUTOTHROTTLE_MAX_DELAY` | `60.0` | 间隔上限（秒） |
+| `AUTOTHROTTLE_WINDOW_SIZE` | `20` | 每隔多少个响应调一次 |
+| `AUTOTHROTTLE_PENALTY` | `2.0` | 惩罚系数 |
+| `AUTOTHROTTLE_PENALTY_STATUS_CODES` | `[429, 500, 502, 503, 504]` | 触发惩罚的状态码 |
+| `AUTOTHROTTLE_DEBUG` | `False` | 每次调整间隔时打一条 INFO 日志 |
+
+抓取结束时，每个调整过的域名在统计里留下三项：`autothrottle/<域名>/delay`（最后的间隔，秒）、`autothrottle/<域名>/latency`（最后一次的平均延迟，秒）、`autothrottle/<域名>/penalties`（惩罚次数）。
+
+想让它快一些：把 `AUTOTHROTTLE_TARGET_LATENCY` 调小（比如 `0.25`，每个域名每秒最多 32 次），或者把 `AUTOTHROTTLE_TARGET_CONCURRENCY` 调大。

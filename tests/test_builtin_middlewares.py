@@ -26,6 +26,7 @@ from aiofox.core.downloader.handlers._errors import raise_download_error, transl
 from aiofox.crawler import Crawler
 from aiofox.exceptions import HttpError, NotConfigured
 from aiofox.http import Request, TextResponse
+from aiofox.libs.downloadermiddlewares.autothrottle import AutoThrottleMiddleware
 from aiofox.libs.downloadermiddlewares.bandetect import BanDetectionMiddleware
 from aiofox.libs.downloadermiddlewares.cookies import CookiesMiddleware
 from aiofox.libs.downloadermiddlewares.debug import VerboseLoggingMiddleware
@@ -184,11 +185,12 @@ class TestHeaderHelpers(unittest.TestCase):
 
 HELPER_MIDDLEWARES = (DefaultHeadersMiddleware, UserAgentMiddleware, RedirectMiddleware,
                       CookiesMiddleware, HttpErrorMiddleware, HttpCacheMiddleware,
-                      HybridRoutingMiddleware, BanDetectionMiddleware, VerboseLoggingMiddleware,
-                      SnapshotMiddleware, ProxyPoolMiddleware)
+                      HybridRoutingMiddleware, AutoThrottleMiddleware, BanDetectionMiddleware,
+                      VerboseLoggingMiddleware, SnapshotMiddleware, ProxyPoolMiddleware)
 EVERYTHING_ON = {'DEFAULT_HEADERS': {'X-A': '1'}, 'USER_AGENT': 'a/1', 'REDIRECT_ENABLED': True,
                  'COOKIES_ENABLED': True, 'HTTPERROR_ENABLED': True, 'HTTPCACHE_ENABLED': True,
-                 'AUTO_BROWSER_ENABLED': True, 'BAN_DETECTION_ENABLED': True, 'VERBOSE_LOGGING': True,
+                 'AUTO_BROWSER_ENABLED': True, 'AUTOTHROTTLE_ENABLED': True,
+                 'BAN_DETECTION_ENABLED': True, 'VERBOSE_LOGGING': True,
                  'SNAPSHOT_DIR': os.path.join(tempfile.gettempdir(), 'aiofox-everything-on'),
                  'PROXY_POOL_ENABLED': True, 'PROXY_LIST': ['127.0.0.1:9']}
 
@@ -220,7 +222,7 @@ class TestOptIn(unittest.IsolatedAsyncioTestCase):
             'HttpErrorMiddleware', 'UserAgentMiddleware', 'AdaptiveConcurrencyMiddleware',
             'DefaultHeadersMiddleware', 'RetryMiddleware', 'RedirectMiddleware',
             'CookiesMiddleware', 'HttpCacheMiddleware', 'ProxyPoolMiddleware',
-            'HybridRoutingMiddleware', 'BanDetectionMiddleware',
+            'HybridRoutingMiddleware', 'AutoThrottleMiddleware', 'BanDetectionMiddleware',
             'MetricsMiddleware', 'DownloaderStats', 'VerboseLoggingMiddleware', 'SnapshotMiddleware'])
 
     def test_the_metrics_can_be_turned_off(self):

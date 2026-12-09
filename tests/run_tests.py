@@ -37,6 +37,7 @@ from test_adaptive_concurrency import (
     TestAdaptiveConcurrencyMiddleware,
     TestAdaptiveConcurrencyWithRealDownloader,
 )
+from test_autothrottle import TestAutoThrottle, TestAutoThrottleEndToEnd, TestSlotOf
 from test_py312_upgrade import TestPy312Upgrade
 from test_downloader_slots import (
     TestDownloaderDelayPrecision,
@@ -185,6 +186,8 @@ TEST_CASES = (
     TestImpersonate,
     TestAdaptiveConcurrencyMiddleware,
     TestAdaptiveConcurrencyWithRealDownloader,
+    TestAutoThrottle,
+    TestSlotOf,
     TestPy312Upgrade,
     TestDownloaderSlots,
     TestDownloaderDelayPrecision,
@@ -297,6 +300,7 @@ TEST_CASES = (
     TestImpersonateEndToEnd,
     TestPageActionsWithBrowser,
     TestPageOptionsWithBrowser,
+    TestAutoThrottleEndToEnd,
 )
 
 

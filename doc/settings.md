@@ -68,6 +68,20 @@ Aiofox 使用带优先级的 `Settings` 对象，数值越高优先级越高：
 | `ADAPTIVE_CONCURRENCY_WINDOW_SIZE` | `20` | 滑动平均统计窗口大小（最近 N 次请求） |
 | `ADAPTIVE_CONCURRENCY_ADJUSTMENT_INTERVAL` | `10` | 两次并发调节之间的最小时间间隔（秒） |
 
+自动限速（`AutoThrottleMiddleware`，权重 805，见[内置中间件与缓存 §10](./middlewares.md#10-自动限速autothrottle)）调的是另一个量：每个域名隔多久发出一个请求，跟着这个域名自己的响应延迟走。
+
+| 配置项 | 默认值 | 说明 |
+|---|---|---|
+| `AUTOTHROTTLE_ENABLED` | `False` | 是否开启自动限速 |
+| `AUTOTHROTTLE_TARGET_CONCURRENCY` | `8` | 每个域名希望保持在途的请求数 |
+| `AUTOTHROTTLE_TARGET_LATENCY` | `1.0` | 目标延迟（秒）；比它快的站点也按这个延迟对待，所以一个域名每秒最多被问 `目标并发 / 目标延迟` 次 |
+| `AUTOTHROTTLE_MIN_DELAY` | `0.0` | 间隔下限（秒）；`DOWNLOAD_DELAY` 同样是下限 |
+| `AUTOTHROTTLE_MAX_DELAY` | `60.0` | 间隔上限（秒） |
+| `AUTOTHROTTLE_WINDOW_SIZE` | `20` | 每隔多少个响应调一次间隔 |
+| `AUTOTHROTTLE_PENALTY` | `2.0` | 被拒绝或失败时间隔乘以的系数 |
+| `AUTOTHROTTLE_PENALTY_STATUS_CODES` | `[429, 500, 502, 503, 504]` | 触发惩罚的状态码 |
+| `AUTOTHROTTLE_DEBUG` | `False` | 每次调整间隔时打一条 INFO 日志 |
+
 ### 2.4 引擎节拍与内存管理
 
 | 配置项 | 默认值 | 说明 |

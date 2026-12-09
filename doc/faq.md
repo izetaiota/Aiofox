@@ -201,7 +201,8 @@ elapsed = (datetime.now(timezone.utc) - stats.get_value("start_time")).total_sec
 **解决**：
 - 单站点提速：提高 `CONCURRENT_REQUESTS_PER_DOMAIN`（或用非 0 的 `CONCURRENT_REQUESTS_PER_IP` 覆盖）；
 - 多域名天然并行：不同主机各有独立额度、互不排队；想让一组主机共用同一额度（例如同一站点的多个子域名），给这些请求设置相同的 `meta["download_slot"]`；
-- 运行期动态调整：开启 `ADAPTIVE_CONCURRENCY_ENABLED`，中间件通过 `Downloader.set_total_concurrency()` 调整运行中的下载器，各 Slot 并发按比例缩放，不修改已冻结的 `Settings`（见 Q5）。
+- 运行期动态调整：开启 `ADAPTIVE_CONCURRENCY_ENABLED`，中间件通过 `Downloader.set_total_concurrency()` 调整运行中的下载器，各 Slot 并发按比例缩放，不修改已冻结的 `Settings`（见 Q5）；
+- 想按站点的反应速度自动放慢：开启 `AUTOTHROTTLE_ENABLED`，每个域名的请求间隔跟着它的响应延迟走，被拒绝（429、5xx）时立刻放慢，见[内置中间件与缓存 §10](./middlewares.md#10-自动限速autothrottle)。
 
 ---
 
