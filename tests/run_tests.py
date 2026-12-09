@@ -39,6 +39,7 @@ from test_adaptive_concurrency import (
 )
 from test_py312_upgrade import TestPy312Upgrade
 from test_downloader_slots import (
+    TestDownloaderDelayPrecision,
     TestDownloaderHandlerSetting,
     TestDownloaderRoutingAndConcurrency,
     TestDownloaderSlots,
@@ -186,6 +187,7 @@ TEST_CASES = (
     TestAdaptiveConcurrencyWithRealDownloader,
     TestPy312Upgrade,
     TestDownloaderSlots,
+    TestDownloaderDelayPrecision,
     TestDownloaderRoutingAndConcurrency,
     TestDownloaderHandlerSetting,
     TestDownloaderSignals,

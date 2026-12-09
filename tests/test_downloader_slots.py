@@ -3,6 +3,7 @@ and request routing. They drive a real Downloader with stub middleware and
 handlers, so no network or browser is involved."""
 import asyncio
 import sys
+import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -286,6 +287,75 @@ class TestDownloaderRoutingAndConcurrency(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(dl.transferring_count(), 0)
         self.assertEqual(dl.browser_active, set())
         await dl.close()
+
+
+class _TimingHandler:
+    """Download handler that answers at once and notes when it was asked."""
+
+    def __init__(self):
+        self.starts = []
+
+    async def download_request(self, request, spider):
+        self.starts.append(time.monotonic())
+        return TextResponse(request.url, status=200, body=b'ok')
+
+
+class TestDownloaderDelayPrecision(unittest.IsolatedAsyncioTestCase):
+    """A slot keeps its delay to a few milliseconds: the queue pump wakes up as soon as it runs out."""
+
+    def request(self, url, **meta):
+        return Request(url, meta=meta or None)
+
+    async def test_a_short_delay_is_kept(self):
+        dl = make_downloader(CONCURRENT_REQUESTS_PER_DOMAIN=1, RANDOMIZE_DOWNLOAD_DELAY=False,
+                             DOWNLOAD_DELAY=0.05)
+        handler = dl.handlers = _TimingHandler()
+        try:
+            await dl.open(dl.crawler.spider, dl.engine)
+            for n in range(3):
+                await dl.fetch(self.request(f'http://a.example/{n}'))
+            await _settle(dl, ticks=4)
+        finally:
+            await dl.close()
+        self.assertEqual(len(handler.starts), 3)
+        for earlier, later in zip(handler.starts, handler.starts[1:]):
+            self.assertGreater(later - earlier, 0.03)
+            self.assertLess(later - earlier, 0.09)
+
+    async def test_the_pump_only_wakes_up_early_for_a_delay_that_runs_out(self):
+        dl = make_downloader()
+        # nothing queued: the whole period
+        self.assertEqual(dl._pause(), Downloader.QUEUE_POLL_INTERVAL)
+        await dl.fetch(self.request('http://a.example/1'))
+        slot = dl.slots['a.example']
+        # no delay to wait for: the whole period
+        self.assertEqual(dl._pause(), Downloader.QUEUE_POLL_INTERVAL)
+        # a delay that runs out far from now: still the whole period
+        slot.delay = 30
+        slot.next_start_time = time.monotonic() + 10
+        self.assertEqual(dl._pause(), Downloader.QUEUE_POLL_INTERVAL)
+        # one that runs out in 40 ms: then (to the float's last bit)
+        slot.next_start_time = time.monotonic() + 0.04
+        self.assertGreater(dl._pause(), 0)
+        self.assertLess(dl._pause(), 0.041)
+
+    async def test_a_slot_that_cannot_start_is_left_to_the_regular_turns(self):
+        dl = make_downloader(CONCURRENT_REQUESTS_PER_DOMAIN=1)
+        await dl.fetch(self.request('http://a.example/1'))
+        slot = dl.slots['a.example']
+        # woken up for its delay, but its only room is taken: one early look, no more
+        slot.transferring.add(slot.queue[0])
+        slot.next_start_time = time.monotonic() + 0.02
+        self.assertLess(dl._pause(), 0.021)
+        slot.next_start_time = time.monotonic() - 0.01
+        self.assertEqual(dl._pause(), Downloader.QUEUE_POLL_INTERVAL)
+
+    async def test_the_pause_is_never_shorter_than_the_minimum(self):
+        dl = make_downloader()
+        await dl.fetch(self.request('http://a.example/1'))
+        # a delay that is over, or nearly: a short look rather than a busy loop
+        dl.slots['a.example'].next_start_time = time.monotonic() + 0.001
+        self.assertEqual(dl._pause(), Downloader.MIN_POLL_INTERVAL)
 
 
 if __name__ == '__main__':

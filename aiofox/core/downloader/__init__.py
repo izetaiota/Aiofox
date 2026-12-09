@@ -82,6 +82,9 @@ class Downloader:
     # period of the queue pump loop; the downloader itself never sleeps longer
     # than this before looking for startable requests
     QUEUE_POLL_INTERVAL = 0.1
+    # ...and never shorter: a slot whose delay runs out earlier wakes the pump
+    # up, so that a delay is kept to about this precision
+    MIN_POLL_INTERVAL = 0.005
 
     di: Any
 
@@ -144,12 +147,22 @@ class Downloader:
             return request.meta[Downloader.DOWNLOAD_SLOT]
         return urlparse_cached(request).hostname or ''
 
-    def _get_slot(self, request: Request) -> Slot:
-        key = self._get_slot_key(request)
-        if self._is_browser_request(request):
+    @classmethod
+    def _slot_key(cls, request: Request) -> str:
+        key = cls._get_slot_key(request)
+        if cls._is_browser_request(request):
             # browser requests never share a slot with HTTP ones: a slow page
             # render must not eat the HTTP concurrency of the same domain
-            key = f'{self.BROWSER_SLOT_PREFIX}:{key}'
+            key = f'{cls.BROWSER_SLOT_PREFIX}:{key}'
+        return key
+
+    def slot_of(self, request: Request) -> Slot | None:
+        """The slot *request* belongs to, or ``None`` while it has none (it is
+        neither waiting nor in flight). Nothing is created here."""
+        return self.slots.get(self._slot_key(request))
+
+    def _get_slot(self, request: Request) -> Slot:
+        key = self._slot_key(request)
         slot = self.slots.get(key)
         if slot is None:
             concurrency = self._slot_concurrency()
@@ -184,9 +197,25 @@ class Downloader:
 
     # -- queue pump ----------------------------------------------------------
 
+    def _pause(self) -> float:
+        """How long the pump may sleep before another look: until the delay of
+        the first slot with a request waiting for it runs out, between
+        ``MIN_POLL_INTERVAL`` and ``QUEUE_POLL_INTERVAL``.
+
+        A start sets a slot's delay, so there is at most one early wake-up per
+        start; a slot that cannot start anything when woken up is left to the
+        regular turns.
+        """
+        now = time.monotonic()
+        due = [slot.next_start_time for slot in self.slots.values()
+               if slot.queue and slot.next_start_time > now]
+        if not due:
+            return self.QUEUE_POLL_INTERVAL
+        return max(self.MIN_POLL_INTERVAL, min(self.QUEUE_POLL_INTERVAL, min(due) - now))
+
     async def _process_queue(self, spider: Spider) -> None:
         while True:
-            await asyncio.sleep(self.QUEUE_POLL_INTERVAL)
+            await asyncio.sleep(self._pause())
             now = time.monotonic()
             for key in list(self.slots):
                 slot = self.slots[key]

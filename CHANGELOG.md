@@ -24,6 +24,7 @@
 - **文档**：新增 `doc/webui.md`（启动与退出、页面、任务的运行与结束、别处启动的爬虫、登录与安全、设置、接口、开发与构建界面）；`doc/settings.md` 补上 Web UI 与进度上报的设置，`doc/quickstart.md`、`doc/components.md`、`doc/architecture.md`、`doc/faq.md`、`doc/testing-and-contributing.md` 与 `doc/gap-analysis.md` 相应更新。
 
 ### Changed
+- **下载器按间隔准时发请求**：某个域名的请求间隔（`DOWNLOAD_DELAY`）一到期，下载器就发出下一个请求，不再等到下一次固定 0.1 秒一次的检查；`DOWNLOAD_DELAY` 的小数值（比如 0.05 秒）因此更准。
 - **持续集成**：新增 `web` 任务——Node.js 22 与 pnpm 下安装前端的依赖，跑 ESLint、样式检查、类型检查与构建，再把构建结果与仓库里提交的界面文件逐字节比对，不一致就失败；`build` 任务多一步确认 wheel 里带着与仓库一致的全部界面文件（`.github/scripts/check_wheel.py`）。
 
 ## [0.3.0] - 2026-12-07
