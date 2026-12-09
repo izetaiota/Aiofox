@@ -122,7 +122,7 @@ Already shipped in the current codebase:
 - [x] Official Dockerfile and deployment examples (`Dockerfile`, `deploy/docker-compose.yml`)
 
 ### Extra Features
-- [ ] Pluggable cache backends (local disk / Redis)
+- [x] Pluggable cache backends (local disk / Redis) — shipped on `main` after `v0.4.x`, not released yet: `CacheStorage` is the hook, `FileSystemCacheStorage` and `RedisCacheStorage` ship; see [doc/middlewares.md](./doc/middlewares.md) §7
 - [x] Refined AutoThrottle (adaptive delay & concurrency based on latency) — shipped on `main` after `v0.4.x`, not released yet: `AutoThrottleMiddleware` paces every domain by the latency of its own responses and slows down at once on a refusal; see [doc/middlewares.md](./doc/middlewares.md) §10
 - [ ] Third-party middleware & pipeline plugin templates
 
@@ -139,6 +139,6 @@ Already shipped in the current codebase:
 
 ## 📋 Open Questions for Discussion
 
-1. **Default cache behavior**: keep caching **opt-in (`False` by default)** for production safety while offering one-flag local caching for development? *(Current lean: opt-in)*
+1. **Default cache behavior** *(resolved)*: caching stays **opt-in (`False` by default)**; one flag turns it on for development, and `HTTPCACHE_STORAGE` chooses where the responses are kept (disk, Redis, or a class of your own)
 2. **Web UI packaging** *(resolved)*: the Web UI ships inside the package as `aiofox web`, not as a plugin or an extra — its server is `aiohttp`, already a core dependency, and its pages are committed built, so the core gains no dependency; a plugin would have needed a second distribution and a stable internal API to plug into.
 3. **Distributed backend boundary**: ship built-in **Memory + Redis** behind minimal `BaseQueue` / `BaseDupeFilter` interfaces so users can plug in Kafka / RabbitMQ / SQL cleanly? *(Current lean: minimal abstraction + built-in Memory & Redis)*

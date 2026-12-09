@@ -18,6 +18,9 @@ NEWSPIDER_MODULE = 'spiders'
 # DOWNLOAD_HANDLER = "aiofox.core.downloader.handlers.httpx.HttpxDownloadHandler"
 # DOWNLOAD_KEEP_ALIVE = True  # HTTP 处理器在请求之间复用连接；False 时每个请求新建客户端
 # DOWNLOAD_TLS_VERIFY = True  # 是否校验 HTTPS 证书；自签名证书的站点可设为 False
+# HTTPCACHE_ENABLED = False  # HTTP 缓存：开发解析器时同一页面只抓一次（详见 doc/middlewares.md 第 7 节）
+# HTTPCACHE_DIR = "httpcache"
+# HTTPCACHE_STORAGE = "aiofox.libs.httpcache.RedisCacheStorage"  # 存进 Redis，连接取 REDIS_URI / REDIS_TCP
 # SCHEDULER = "aiofox.core.scheduler.redis.RedisScheduler"
 # SCHEDULER = "aiofox.core.scheduler.memory.MemoryScheduler"
 

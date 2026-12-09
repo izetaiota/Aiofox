@@ -278,13 +278,14 @@ DI_CREATE_CLS = {
 | `AUTO_BROWSER_URL_PATTERNS` | `[]` | 响应 URL 命中任一正则即路由到浏览器 |
 | `AUTO_BROWSER_STATUS_CODES` | `[]` | 响应状态码在列表里即路由 |
 | `AUTO_BROWSER_MISSING_SELECTORS` | `[]` | CSS 选择器列表：页面里**一个都**找不到时路由（只检查 HTML 响应）。三条规则命中任意一条即路由，另可用爬虫钩子 `needs_browser(response)` 自行判断 |
-| `HTTPCACHE_ENABLED` | `False` | `True` 时重复请求直接读磁盘缓存，命中响应带 `cached` 标志；`False` 时全部照常下载 |
-| `HTTPCACHE_DIR` | `"httpcache"` | 缓存目录（相对工作目录），按爬虫名分子目录 |
-| `HTTPCACHE_EXPIRATION_SECS` | `0` | 缓存多少秒后过期并重新下载；`0` 永不过期 |
+| `HTTPCACHE_ENABLED` | `False` | `True` 时重复请求直接读缓存，命中响应带 `cached` 标志；`False` 时全部照常下载 |
+| `HTTPCACHE_DIR` | `"httpcache"` | 缓存目录（相对工作目录），按爬虫名分子目录；只有磁盘存储用到 |
+| `HTTPCACHE_EXPIRATION_SECS` | `0` | 缓存多少秒后过期并重新下载；`0` 永不过期。存在 Redis 里时同时是 Redis 的过期时间 |
 | `HTTPCACHE_IGNORE_HTTP_CODES` | `[429, 500, 502, 503, 504]` | 这些状态码的响应不缓存 |
 | `HTTPCACHE_IGNORE_SCHEMES` | `['file']` | 这些 URL 协议的请求不缓存 |
 | `HTTPCACHE_POLICY` | `"aiofox.libs.httpcache.DummyPolicy"` | 缓存策略类路径：决定缓存什么、何时使用（实现 `CachePolicy` 接口可自定义） |
-| `HTTPCACHE_STORAGE` | `"aiofox.libs.httpcache.FileSystemCacheStorage"` | 缓存存储类路径：决定存在哪里 |
+| `HTTPCACHE_STORAGE` | `"aiofox.libs.httpcache.FileSystemCacheStorage"` | 缓存存储类路径：决定存在哪里。换成 `"aiofox.libs.httpcache.RedisCacheStorage"` 存进 Redis（连接取 `REDIS_URI` / `REDIS_TCP`），见[内置中间件与缓存 §7](./middlewares.md#7-http-缓存) |
+| `HTTPCACHE_KEY` | `"%(spider)s:httpcache"` | 存在 Redis 里时的键前缀 |
 
 ### 2.16 文件与图片管道
 

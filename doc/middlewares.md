@@ -151,11 +151,12 @@ HTTPCACHE_ENABLED = True
 | 设置 | 默认值 | 说明 |
 |---|---|---|
 | `HTTPCACHE_DIR` | `httpcache` | 缓存目录（相对工作目录），按爬虫名分子目录 |
-| `HTTPCACHE_EXPIRATION_SECS` | `0` | 缓存多少秒后过期并重新下载，`0` 永不过期 |
+| `HTTPCACHE_EXPIRATION_SECS` | `0` | 缓存多少秒后过期并重新下载，`0` 永不过期；存在 Redis 里时同时是 Redis 的过期时间 |
 | `HTTPCACHE_IGNORE_HTTP_CODES` | `[429, 500, 502, 503, 504]` | 这些状态码的响应不缓存 |
 | `HTTPCACHE_IGNORE_SCHEMES` | `['file']` | 这些协议的请求不缓存 |
 | `HTTPCACHE_POLICY` | `aiofox.libs.httpcache.DummyPolicy` | 决定缓存什么、何时使用 |
-| `HTTPCACHE_STORAGE` | `aiofox.libs.httpcache.FileSystemCacheStorage` | 决定存在哪里 |
+| `HTTPCACHE_STORAGE` | `aiofox.libs.httpcache.FileSystemCacheStorage` | 决定存在哪里：本地磁盘，或 Redis（`aiofox.libs.httpcache.RedisCacheStorage`） |
+| `HTTPCACHE_KEY` | `'%(spider)s:httpcache'` | 存在 Redis 里时的键前缀 |
 
 - **命中**：响应带 `cached` 标志（未过期时再加 `fresh`）。统计 `httpcache/hit` / `miss` / `store` / `stale`。
 - **过期**：超过 `HTTPCACHE_EXPIRATION_SECS` 的响应不使用，页面重新下载并覆盖。
@@ -183,7 +184,23 @@ class ByHeaderPolicy(CachePolicy):
 
 `HTTPCACHE_POLICY = 'myproject.policies.ByHeaderPolicy'` 即生效。
 
-`HTTPCACHE_POLICY = 'myproject.policies.ByHeaderPolicy'` 即生效。自定义存储实现 `retrieve_response(spider, key)` 与 `store_response(spider, key, response)` 两个同步方法，用 `HTTPCACHE_STORAGE` 指向它。
+**换存储**：继承 `aiofox.libs.httpcache.CacheStorage`（或照它的样子写一个类），实现 `retrieve_response(spider, key)`（返回 `TextResponse`，没有就返回 `None`）与 `store_response(spider, key, response)`。两个方法都是**同步**的，在工作线程里被调用：可以阻塞，不要碰事件循环。有 `close()` 的话，爬虫结束时会被调用。`aiofox.libs.httpcache.storage` 里的 `cache_entry(response)` 与 `response_from_entry(entry)` 是两种内置存储共用的编解码，自己写存储时可以直接用。
+
+### 存到 Redis
+
+几台机器一起开发同一个爬虫，或者本机不想留缓存目录时，把缓存放进 Redis：
+
+```python
+HTTPCACHE_ENABLED = True
+HTTPCACHE_STORAGE = "aiofox.libs.httpcache.RedisCacheStorage"
+REDIS_URI = "redis://127.0.0.1:6379/1"   # 或 REDIS_TCP，与调度器、去重是同一个约定
+```
+
+- 每个响应是 Redis 里的一个值：第一行是 JSON（状态码、URL、响应头、标志、存入时间），后面是原始正文。**不用 pickle**：共享的 Redis 上，谁都不该反序列化别人写进去的东西。
+- 键是 `<HTTPCACHE_KEY>:<缓存键>`；`HTTPCACHE_KEY` 默认 `%(spider)s:httpcache`，每个爬虫各有一段。
+- `HTTPCACHE_EXPIRATION_SECS` 直接作为 Redis 的过期时间，到期的条目由 Redis 自己删除；`0` 表示一直留着。
+- **Redis 连不上时抓取照常进行**：读不到当作未命中，写不进去记一条警告，两种情况都计入统计 `httpcache/error`（写失败的那次不计 `httpcache/store`）。连接和读写的超时都是 5 秒。
+- 缓存键、命中标志、`meta["cache_key"]`、`meta["dont_cache"]`、浏览器渲染结果的缓存，都与存在磁盘上时一样。
 
 ---
 

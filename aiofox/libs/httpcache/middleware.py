@@ -5,6 +5,7 @@ import asyncio
 import hashlib
 from typing import TYPE_CHECKING, Any, Self
 
+from aiofox import signals
 from aiofox.dupefilters import request_fingerprint
 from aiofox.exceptions import NotConfigured
 from aiofox.inject import load_object
@@ -28,6 +29,10 @@ class HttpCacheMiddleware:
 
     A response served from the cache has the ``cached`` flag; what is stored
     is decided by the policy and where by the storage (see ``aiofox.libs.httpcache``).
+
+    A storage that cannot do its work (``RedisCacheStorage`` with a Redis that
+    is down) says so in its ``errors`` attribute: the crawl goes on, without
+    the cache, and ``httpcache/error`` counts the failures.
     """
 
     def __init__(self, settings: Settings, stats: Any = None) -> None:
@@ -41,13 +46,15 @@ class HttpCacheMiddleware:
 
     @classmethod
     def from_crawler(cls, crawler: Crawler) -> Self:
-        return cls(crawler.settings, getattr(crawler, 'stats', None))
+        middleware = cls(crawler.settings, getattr(crawler, 'stats', None))
+        crawler.signals.connect(middleware.spider_closed, signal=signals.spider_closed)
+        return middleware
 
     async def process_request(self, request: Request, spider: Any) -> Response | None:
         if not self.policy.should_cache_request(request):
             return None
         key = self._cache_key(request)
-        cached = await asyncio.to_thread(self.storage.retrieve_response, spider, key)
+        cached = await self._stored_of(spider, key)
         self._count('httpcache/retrieve')
         if cached is None:
             self._count('httpcache/miss')
@@ -72,9 +79,35 @@ class HttpCacheMiddleware:
                 or not self.policy.should_cache_response(response, request):
             self._count('httpcache/uncacheable')
             return response
-        await asyncio.to_thread(self.storage.store_response, spider, self._cache_key(request), response)
-        self._count('httpcache/store')
+        key = self._cache_key(request)
+        errors = getattr(self.storage, 'errors', 0)
+        await asyncio.to_thread(self.storage.store_response, spider, key, response)
+        self._count_failures(errors)
+        if getattr(self.storage, 'errors', 0) == errors:
+            self._count('httpcache/store')
         return response
+
+    async def spider_closed(self, spider: Any, reason: str = 'finished') -> None:
+        """Let go of what the storage holds: the crawl is over."""
+        close = getattr(self.storage, 'close', None)
+        if close is not None:
+            await asyncio.to_thread(close)
+
+    async def _stored_of(self, spider: Any, key: str) -> Response | None:
+        """What the storage has for *key*; a storage that cannot be reached has nothing."""
+        errors = getattr(self.storage, 'errors', 0)
+        cached = await asyncio.to_thread(self.storage.retrieve_response, spider, key)
+        self._count_failures(errors)
+        return cached
+
+    def _count_failures(self, errors_before: int) -> None:
+        failed = getattr(self.storage, 'errors', 0) - errors_before
+        if failed:
+            self._count('httpcache/error', failed)
+
+    def _count(self, key: str, count: int = 1) -> None:
+        if self.stats:
+            self.stats.inc_value(key, count=count)
 
     @staticmethod
     def _cache_key(request: Request) -> str:
@@ -85,7 +118,3 @@ class HttpCacheMiddleware:
             mode = 'browser' if request.meta.get('playwright', False) else 'http'
             key = f'{mode}:{request_fingerprint(request)}'
         return hashlib.sha1(str(key).encode('utf-8')).hexdigest()
-
-    def _count(self, key: str) -> None:
-        if self.stats:
-            self.stats.inc_value(key)

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from redis import ConnectionPool, StrictRedis
+from redis import BlockingConnectionPool, ConnectionPool, StrictRedis
 
 from aiofox.queue import BaseQueue
 
@@ -70,10 +70,33 @@ def priority_queue(key: str, redis_tcp: dict) -> PriorityQueue:
         # queue.push({"url": "https://www.baidu.com/?kw=1", "task_id": '123'})
         print(queue.pop())
 
-    run()
+    run():
     """
     server = Redis(**redis_tcp).get_redis_pool
     return PriorityQueue(server=server, key=key)
 
 
 spider_priority_queue = priority_queue
+
+
+def create_sync_redis_client(redis_tcp: str | dict[str, Any] | None, **defaults: Any) -> StrictRedis:
+    """Build a synchronous Redis client for the connection described by *redis_tcp*.
+
+    *redis_tcp* is what ``aiofox.queue.redis.create_redis_client`` takes: a
+    connection URL (``REDIS_URI``) or a dict of keyword arguments for the
+    client (``REDIS_TCP``). *defaults* are keyword arguments too, which a
+    connection of its own overrides. Nothing is sent to the server here: the
+    connection is established by the first command.
+
+    For what runs outside the event loop: a storage or a pipeline working in
+    a thread, or a command of the command line.
+    """
+    if isinstance(redis_tcp, str):
+        redis_tcp = {'url': redis_tcp}
+    kwargs = {**defaults, **dict(redis_tcp or {})}
+    url = kwargs.pop('url', None)
+    if url:
+        pool = BlockingConnectionPool.from_url(url, **kwargs)
+    else:
+        pool = BlockingConnectionPool(**kwargs)
+    return StrictRedis(connection_pool=pool)

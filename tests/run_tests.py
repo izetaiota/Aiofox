@@ -163,6 +163,12 @@ from test_middlewares_e2e import (
     TestBrowserCacheEndToEnd,
     TestAutoRoutingEndToEnd,
 )
+from test_httpcache_redis import (
+    TestRedisCacheStorage,
+    TestRedisHttpCacheEndToEnd,
+    TestSyncRedisClient,
+    TestTheCacheMiddlewareOnRedis,
+)
 
 
 TEST_CASES = (
@@ -238,6 +244,9 @@ TEST_CASES = (
     TestHeadersContainer,
     TestIgnoredRequests,
     TestResponseJson,
+    TestSyncRedisClient,
+    TestRedisCacheStorage,
+    TestTheCacheMiddlewareOnRedis,
     TestVerboseLogging,
     TestSnapshot,
     TestListCommand,
@@ -301,6 +310,7 @@ TEST_CASES = (
     TestPageActionsWithBrowser,
     TestPageOptionsWithBrowser,
     TestAutoThrottleEndToEnd,
+    TestRedisHttpCacheEndToEnd,
 )
 
 
