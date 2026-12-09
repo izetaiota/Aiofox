@@ -1,4 +1,5 @@
 recursive-include aiofox VERSION
 recursive-include aiofox/templates/project *.tmpl *.cfg *.py
 recursive-include aiofox/templates/spiders *.tmpl
+recursive-include aiofox/templates/plugin *.tmpl *.md .gitignore
 recursive-include aiofox/libs/webui/static *

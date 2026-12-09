@@ -1,0 +1,35 @@
+"""The item pipeline of the plugin: it sees every item that reaches it."""
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from aiofox.crawler import Crawler
+    from aiofox.spider import Spider
+
+
+class ${Name}Pipeline:
+    """Keeps the latest ``${NAME}_KEEP`` items of the crawl in ``recent``, for a
+    script to read once the crawl is over."""
+
+    recent: list[Any]
+
+    def __init__(self, keep: int) -> None:
+        self.keep = keep
+        self.recent = []
+
+    @classmethod
+    def from_crawler(cls, crawler: Crawler) -> '${Name}Pipeline':
+        return cls(crawler.settings.getint('${NAME}_KEEP'))
+
+    def open_spider(self, spider: Spider) -> None:
+        self.recent = []
+
+    def process_item(self, item: Any, spider: Spider) -> Any:
+        self.recent.append(item)
+        if len(self.recent) > self.keep:
+            del self.recent[:-self.keep]
+        # returning the item hands it on to the next pipeline; raising DropItem
+        # ends it here. It may be ``async def`` as well, and there is a
+        # close_spider(spider) to match open_spider.
+        return item

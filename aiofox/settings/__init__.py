@@ -19,6 +19,8 @@ if TYPE_CHECKING:
 SETTINGS_PRIORITIES = {
     'default': 0,
     'command': 10,
+    # what a plugin stores: below what the project, the spider and the command line give
+    'addon': 15,
     'project': 20,
     'spider': 30,
     'cmdline': 40,

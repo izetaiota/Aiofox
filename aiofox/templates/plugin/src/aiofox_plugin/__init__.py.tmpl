@@ -1,0 +1,32 @@
+"""$Name, an Aiofox plugin: a downloader middleware, an item pipeline and the
+settings they go by.
+
+A project turns it on by naming :class:`Plugin` in its ``settings.py``::
+
+    PLUGINS = {"$package.Plugin": 0}
+"""
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from aiofox.settings import BaseSettings
+
+
+class Plugin:
+    """What a project names in ``PLUGINS``.
+
+    Everything stored here has the priority ``addon``, below the project's own
+    settings: the project can give each of them another value, and switch a
+    component off, e.g. with
+    ``DOWNLOADER_MIDDLEWARES = {"$package.middlewares.${Name}Middleware": None}``.
+    """
+
+    @classmethod
+    def add_or_modify_settings(cls, settings: BaseSettings) -> None:
+        settings.set('${NAME}_HEADER', '1', priority='addon')
+        settings.set('${NAME}_KEEP', 100, priority='addon')
+        # registered the way the built-in middlewares and pipelines are; the number is the order
+        settings['DOWNLOADER_MIDDLEWARES_BASE'].set(
+            '$package.middlewares.${Name}Middleware', 600, priority='addon')
+        settings['ITEM_PIPELINES_BASE'].set('$package.pipelines.${Name}Pipeline', 300, priority='addon')

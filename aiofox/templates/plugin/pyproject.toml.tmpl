@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aiofox-$name"
+version = "0.1.0"
+description = "An Aiofox plugin: $Name"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = ["aiofox"]
+
+[project.optional-dependencies]
+dev = ["mypy", "ruff"]
+
+# what makes `aiofox plugins` list it: the name, and the plugin class
+[project.entry-points."aiofox.plugins"]
+$name = "$package:Plugin"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src"]

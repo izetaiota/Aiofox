@@ -274,6 +274,14 @@ MYSQL_UNIQUE_KEY = None  # item field a row is known by: an item is stored once 
 MYSQL_BATCH_SIZE = 100
 MYSQL_FLUSH_INTERVAL = 5
 
+# Plugins (aiofox.plugins): packages outside aiofox that bring their own middlewares, pipelines and
+# settings. A plugin only acts on a crawl that names its class here (see doc/plugins.md)
+PLUGINS: dict[str, Any] = {}
+
+# what plugins register their item pipelines in; merged with ITEM_PIPELINES the way
+# DOWNLOADER_MIDDLEWARES_BASE is with DOWNLOADER_MIDDLEWARES
+ITEM_PIPELINES_BASE: dict[str, Any] = {}
+
 # Feed export settings
 FEED_ENABLED = True
 FEEDS: dict[str, dict[str, Any]] = {}

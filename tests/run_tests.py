@@ -177,6 +177,13 @@ from test_db_pipelines import (
     TestMongoStore,
     TestMySQLStore,
 )
+from test_plugins import (
+    TestPluginsEndToEnd,
+    TestPluginsOnACrawl,
+    TestTheNewPluginCommand,
+    TestThePluginsCommand,
+    TestWhatAPluginMayStore,
+)
 # Against real servers, only when the environment says where they are: they skip themselves otherwise
 from test_integration_services import (
     TestTheCacheOnAServer,
@@ -267,6 +274,10 @@ TEST_CASES = (
     TestHowTheCrawlerBuildsThem,
     TestMongoStore,
     TestMySQLStore,
+    TestWhatAPluginMayStore,
+    TestPluginsOnACrawl,
+    TestThePluginsCommand,
+    TestTheNewPluginCommand,
     TestVerboseLogging,
     TestSnapshot,
     TestListCommand,
@@ -332,6 +343,7 @@ TEST_CASES = (
     TestAutoThrottleEndToEnd,
     TestRedisHttpCacheEndToEnd,
     TestDbPipelinesEndToEnd,
+    TestPluginsEndToEnd,
     TestTheCacheOnAServer,
     TestTheMongoPipelineOnAServer,
     TestTheMySQLPipelineOnAServer,

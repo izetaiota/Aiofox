@@ -1,17 +1,14 @@
 from __future__ import annotations
 
 import re
-import os
 import string
 from importlib.util import find_spec
 from os.path import join, exists, abspath
-from shutil import ignore_patterns, copy2, copystat
-from stat import S_IWUSR as OWNER_WRITE_PERMISSION
 from typing import TYPE_CHECKING
 
 import aiofox
 from aiofox.commands import AiofoxCommand
-from aiofox.utils.template import render_templatefile, string_camelcase
+from aiofox.utils.template import copy_tree, render_templatefile, string_camelcase
 from aiofox.exceptions import UsageError
 
 if TYPE_CHECKING:
@@ -25,13 +22,6 @@ TEMPLATES_TO_RENDER = (
     ('middlewares.py.tmpl',),
     ('start.py.tmpl',),
 )
-
-IGNORE = ignore_patterns('*.pyc', '__pycache__', '.svn')
-
-
-def _make_writable(path: str) -> None:
-    current_permissions = os.stat(path).st_mode
-    os.chmod(path, current_permissions | OWNER_WRITE_PERMISSION)
 
 
 class Command(AiofoxCommand):
@@ -62,35 +52,7 @@ class Command(AiofoxCommand):
         return False
 
     def _copytree(self, src: str, dst: str) -> None:
-        """
-        Since the original function always creates the directory, to resolve
-        the issue a new function had to be created. It's a simple copy and
-        was reduced for this case.
-
-        More info at:
-        https://github.com/scrapy/scrapy/pull/2005
-        """
-        ignore = IGNORE
-        names = os.listdir(src)
-        ignored_names = ignore(src, names)
-
-        if not os.path.exists(dst):
-            os.makedirs(dst)
-
-        for name in names:
-            if name in ignored_names:
-                continue
-
-            srcname = os.path.join(src, name)
-            dstname = os.path.join(dst, name)
-            if os.path.isdir(srcname):
-                self._copytree(srcname, dstname)
-            else:
-                copy2(srcname, dstname)
-                _make_writable(dstname)
-
-        copystat(src, dst)
-        _make_writable(dst)
+        copy_tree(src, dst)
 
     def run(self, args: list[str], opts: argparse.Namespace) -> None:
         if len(args) not in (1, 2):

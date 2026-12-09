@@ -14,6 +14,7 @@ from aiofox.signalmanager import SignalManager
 from aiofox.utils.ossignal import install_shutdown_handlers, signal_names
 from aiofox.inject import DependencyInjection, load_object
 from aiofox.libs.metrics import registry as metrics_registry
+from aiofox.plugins import apply_plugins
 from aiofox import call_grace_instance
 from aiofox.spider import Spider
 
@@ -31,11 +32,18 @@ class Crawler:
         self.spidercls = spidercls
         self.settings = settings.copy()
         self.spidercls.update_settings(self.settings)
+        # after the project's and the spider's own settings, so that a plugin cannot
+        # override them; before the freeze, as it still stores settings
+        plugins = apply_plugins(self.settings)
         self.signals = SignalManager(self)
 
         if d := dict(overridden_settings(self.settings)):
             self.logger.info("Overridden settings {spider}:\n{settings}",
                         **{'settings': pprint.pformat(d), "spider": spidercls.__name__})
+        if plugins:
+            self.logger.info("Enabled plugins for {spider}:\n{plugins}",
+                             **{'plugins': pprint.pformat([plugin.__name__ for plugin in plugins]),
+                                'spider': spidercls.__name__})
 
         self.settings.freeze()
         self.crawling = False

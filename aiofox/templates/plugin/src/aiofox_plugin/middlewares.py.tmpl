@@ -1,0 +1,27 @@
+"""The downloader middleware of the plugin: it sees every request."""
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from aiofox.crawler import Crawler
+    from aiofox.http import Request
+    from aiofox.spider import Spider
+
+
+class ${Name}Middleware:
+    """Adds the header ``X-$Name`` to every request."""
+
+    def __init__(self, header: str) -> None:
+        self.header = header
+
+    @classmethod
+    def from_crawler(cls, crawler: Crawler) -> '${Name}Middleware':
+        return cls(crawler.settings['${NAME}_HEADER'])
+
+    def process_request(self, request: Request, spider: Spider) -> Any:
+        # returning None lets the request go on to the downloader; returning a
+        # Response would end the request here. A Response comes back through
+        # process_response(request, response, spider), an error through
+        # process_exception(request, exception, spider), when a spider needs them.
+        request.headers.setdefault('X-$Name', self.header)

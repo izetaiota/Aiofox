@@ -1,0 +1,28 @@
+"""The plugin against settings of its own; no server is needed."""
+import unittest
+
+from aiofox.plugins import additions_of, apply_plugins
+from aiofox.settings import Settings
+
+PLUGIN = '$package.Plugin'
+
+
+class TestThePlugin(unittest.TestCase):
+
+    def test_what_it_adds(self):
+        additions = additions_of(PLUGIN)
+        self.assertEqual(additions.downloader_middlewares,
+                         [('$package.middlewares.${Name}Middleware', 600)])
+        self.assertEqual(additions.item_pipelines, [('$package.pipelines.${Name}Pipeline', 300)])
+        self.assertEqual(additions.settings, {'${NAME}_HEADER': '1', '${NAME}_KEEP': 100})
+
+    def test_the_project_keeps_the_upper_hand(self):
+        settings = Settings({'${NAME}_KEEP': 5, 'PLUGINS': {PLUGIN: 0}})
+        apply_plugins(settings)
+        self.assertEqual(settings['${NAME}_KEEP'], 5)  # what the project gave is not replaced
+        self.assertEqual(settings['${NAME}_HEADER'], '1')
+        self.assertEqual(settings.getwithbase('ITEM_PIPELINES')['$package.pipelines.${Name}Pipeline'], 300)
+
+
+if __name__ == '__main__':
+    unittest.main()

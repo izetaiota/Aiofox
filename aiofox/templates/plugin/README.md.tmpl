@@ -1,0 +1,40 @@
+# aiofox-$name
+
+An [Aiofox](https://github.com/izetaiota/Aiofox) plugin: a downloader middleware, an item pipeline and the settings they go by.
+
+## Install
+
+```shell
+pip install -e .
+aiofox plugins            # lists it with what it adds
+```
+
+## Turn it on
+
+Installing a plugin changes nothing until a project names it in its `settings.py`:
+
+```python
+PLUGINS = {"$package.Plugin": 0}
+```
+
+Everything the plugin stores has the priority `addon`, below the project's own settings, so the project can give any of them another value, and switch a component off:
+
+```python
+${NAME}_HEADER = "2"                 # the plugin's default does not override this
+DOWNLOADER_MIDDLEWARES = {"$package.middlewares.${Name}Middleware": None}   # the project does not want the middleware
+```
+
+## What it adds
+
+| Component | Order | Setting |
+|---|---|---|
+| `$package.middlewares.${Name}Middleware` | 600 | `${NAME}_HEADER`: the value of the `X-$Name` header it adds to every request |
+| `$package.pipelines.${Name}Pipeline` | 300 | `${NAME}_KEEP`: how many of the latest items it keeps in `recent` |
+
+## Tests
+
+Once installed:
+
+```shell
+python -m unittest discover tests -v
+```

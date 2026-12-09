@@ -106,6 +106,10 @@ aiofox = [
     "templates/project/*",
     "templates/project/spiders/*",
     "templates/spiders/*",
+    "templates/plugin/*",
+    "templates/plugin/src/*",
+    "templates/plugin/src/aiofox_plugin/*",
+    "templates/plugin/tests/*",
     "libs/webui/static/*",
     "libs/webui/static/assets/*",
 ]
