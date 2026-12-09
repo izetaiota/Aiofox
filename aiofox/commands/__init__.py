@@ -188,10 +188,13 @@ class AiofoxHelpFormatter(argparse.HelpFormatter):
         """
         if part_strings and part_strings[0].startswith("usage: "):
             part_strings[0] = "Usage\n=====\n  " + part_strings[0][len('usage: '):]
-        headings = [i for i in range(len(part_strings)) if part_strings[i].endswith(':\n')]
-        for index in headings[::-1]:
-            char = '-' if "Global Options" in part_strings[index] else '='
-            part_strings[index] = part_strings[index][:-2].title()
-            underline = ''.join(["\n", (char * len(part_strings[index])), "\n"])
-            part_strings.insert(index + 1, underline)
+        # argparse hands a section in as `['\n', its heading, its items, '\n']`: only there is a part
+        # ending in a colon a heading. Anywhere else it is text, such as the help of an option
+        # that wraps right after one
+        if len(part_strings) == 4 and part_strings[0] == '\n' and part_strings[3] == '\n':
+            heading = part_strings[1]
+            if heading.endswith(':\n'):
+                char = '-' if "Global Options" in heading else '='
+                part_strings[1] = heading[:-2].title()
+                part_strings.insert(2, "\n" + char * len(part_strings[1]) + "\n")
         return part_strings

@@ -393,6 +393,24 @@ class TestCommandHelp(unittest.TestCase):
                     command.add_options(parser)
                     self.assertIn(f"aiofox {name}", parser.format_help())
 
+    def test_help_wrapped_after_a_colon_is_left_as_it_is(self):
+        # a part ending in a colon is a heading only where argparse puts one. In the help of an
+        # option it is text, and used to be titled and underlined as if it were a heading
+        from aiofox.commands import AiofoxHelpFormatter
+        parser = argparse.ArgumentParser(prog="aiofox demo", formatter_class=AiofoxHelpFormatter)
+        parser.add_argument("-s", "--set", metavar="NAME=VALUE", help="set a setting")
+        parser.add_argument("--interval", metavar="SEC",
+                            help="seconds between two refreshes with --watch (default: 2)")
+        # a terminal 78 columns wide: argparse wraps the help of --interval right after its colon
+        with patch.dict(os.environ, {"COLUMNS": "78"}):
+            lines = parser.format_help().splitlines()
+        wrapped = "seconds between two refreshes with --watch (default:"
+        at = next(index for index, line in enumerate(lines) if line.endswith(wrapped))
+        self.assertEqual(lines[at + 1].strip(), "2)")
+        self.assertEqual(lines[lines.index("Options") + 1], "=======")
+        # the underlines of the two headings are the only lines of equal signs
+        self.assertEqual([line for line in lines if line and set(line) == {"="}], ["=====", "======="])
+
 
 if __name__ == '__main__':
     unittest.main()
