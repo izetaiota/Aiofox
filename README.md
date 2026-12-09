@@ -31,6 +31,7 @@
 - **Opt-in downloader middlewares & HTTP cache** — all registered in `DOWNLOADER_MIDDLEWARES_BASE`, each off until its setting turns it on: auto-routing of pages that turn out to need JavaScript to the browser, `DEFAULT_HEADERS` / `USER_AGENT` (a list value is picked per domain and kept), redirects with cross-host credential stripping, cookies with named jars, non-2xx filtering, and an HTTP cache (on disk, or in Redis with `HTTPCACHE_STORAGE`); verbose logging and response snapshots for debugging.
 - **Item model and feed export** — declarative `Item` / `Field` with validation before the pipelines, and JSON Lines / CSV export through `-o` / `-O` / `-t` or the `FEEDS` setting.
 - **Media pipelines & `engine.download()`** — `FilesPipeline` / `ImagesPipeline` download the URLs an item lists and store them by content hash (SHA-1, no duplicates), with thumbnails and size filters for images (Pillow); `await crawler.engine.download(request, spider)` bypasses the scheduler but keeps every downloader middleware.
+- **Database pipelines** — `MongoPipeline` / `MySQLPipeline` (optional extras `aiofox[mongodb]` / `aiofox[mysql]`) store items in batches: a batch the database does not take is kept for the next try, only what the database refuses for good is given up, and a unique key stores one record per value.
 - **Playwright page actions & screenshots** — declarative `playwright_page_action` steps (click / fill / press / scroll / wait) or a callable receiving the page, screenshots into the response meta or to disk, per-request `playwright_cookies` / `playwright_proxy`, and context fingerprint settings (`PLAYWRIGHT_USER_AGENT`, `PLAYWRIGHT_VIEWPORT`, `PLAYWRIGHT_LOCALE`, `PLAYWRIGHT_TIMEZONE_ID`).
 - **Distributed crawling with Redis** — `RedisScheduler` backed by `redis.asyncio` sorted-set priority queues with per-worker heartbeats and in-flight recovery, `RedisDupeFilter` sharing fingerprints across workers, plus a synchronous producer queue for external task feeders.
 - **Debugging CLI & typed package** — `aiofox shell` interactive console (`fetch` / `view` / `--snapshot`, runs with the project's settings and middlewares) and `aiofox list`; the whole package is type-annotated and ships `py.typed`, checked with mypy (`pip install "aiofox[dev]"` then `python -m mypy`).
@@ -41,7 +42,7 @@
 ### 🚧 Roadmap Highlights (see [ROADMAP.md](https://github.com/izetaiota/Aiofox/blob/main/ROADMAP.md))
 
 - **`v0.1.x` (MVP)** — shipped in `v0.2.0`: hybrid HTTP + Playwright browser pool (`meta["playwright"] = True`, resource blocking, `session_id` context isolation, crash restart), memory `DupeFilter`, per-domain concurrency slots, exponential-backoff `RetryMiddleware`, `Item` validation + JSONL/CSV export (`-o`), and `aiofox new` / `aiofox run` CLI shortcuts.
-- **`v0.2.x` (Stable Beta)** — shipped in `v0.2.0`: crawl resume (graceful shutdown, `JOBDIR`, crash-safe Redis queue, `RedisDupeFilter`), opt-in downloader middlewares (auto browser routing, headers / UA, redirects, cookies, HTTP error filtering, HTTP cache), Playwright page actions / screenshots / per-request cookies & proxies / context fingerprint settings, `engine.download()`, `FilesPipeline` / `ImagesPipeline`, `aiofox shell` / `aiofox list`, full type annotations with `py.typed` + mypy. Still open: MongoDB / MySQL sample pipelines.
+- **`v0.2.x` (Stable Beta)** — shipped in `v0.2.0`: crawl resume (graceful shutdown, `JOBDIR`, crash-safe Redis queue, `RedisDupeFilter`), opt-in downloader middlewares (auto browser routing, headers / UA, redirects, cookies, HTTP error filtering, HTTP cache), Playwright page actions / screenshots / per-request cookies & proxies / context fingerprint settings, `engine.download()`, `FilesPipeline` / `ImagesPipeline`, `aiofox shell` / `aiofox list`, full type annotations with `py.typed` + mypy. The MongoDB / MySQL pipelines came after it and are not released yet.
 - **`v0.3.x` (Ecosystem & Advanced)** — shipped in `v0.3.0`: connection reuse in the HTTP handlers, runtime metrics with the Prometheus endpoint, the proxy pool with health checks, ban detection markers and diversions, fingerprint settings, new examples (login, JSON API, proxy pool, Redis workers), GitHub Actions CI and a Dockerfile. Still open: distributed sharding (`v1.0.0`).
 - **Web UI** — `aiofox web` starts, watches and stops a project's crawls from the browser, and shows crawls started elsewhere next to them (`WEB_REPORT_DIR`); built on the open-source template [Art Design Pro](https://artd.pro) and shipped inside the package.
 
@@ -59,9 +60,11 @@ pip install aiofox[all]
 # Specific HTTP backend
 pip install aiofox[aiohttp,httpx]
 
-# Browser rendering, image pipelines, development & testing tools
+# Browser rendering, image pipelines, database pipelines, development & testing tools
 pip install "aiofox[playwright]"
 pip install "aiofox[images]"
+pip install "aiofox[mongodb]"        # MongoPipeline
+pip install "aiofox[mysql]"          # MySQLPipeline
 pip install "aiofox[dev]"
 
 # SOCKS proxies with the httpx, requests and aiohttp backends
@@ -94,8 +97,10 @@ pip install -e .
 | `aiofox[rabbitmq]` | `pika` | RabbitMQ priority queue utilities |
 | `aiofox[playwright]` | `playwright` | Browser rendering for requests with `meta["playwright"] = True`; run `playwright install chromium` afterwards |
 | `aiofox[images]` | `Pillow` | `ImagesPipeline` thumbnails and size filters |
+| `aiofox[mongodb]` | `pymongo` | `MongoPipeline` |
+| `aiofox[mysql]` | `PyMySQL` | `MySQLPipeline` |
 | `aiofox[dev]` | `ruff`, `mypy`, `fakeredis[lua]`, `Pillow`, `prometheus_client`, the SOCKS libraries | Linting, type checking and the test suite (the Redis tests run on fakeredis) |
-| `aiofox[all]` | all optional HTTP & queue extras | Everything except the `playwright`, `images`, `pyhttpx`, `socks` and `dev` extras |
+| `aiofox[all]` | all optional HTTP & queue extras | Everything except the `playwright`, `images`, `mongodb`, `mysql`, `pyhttpx`, `socks` and `dev` extras |
 
 ### Run from Docker
 
@@ -370,6 +375,18 @@ BAN_MAX_DIVERT = 1
 PROMETHEUS_ENABLED = True                   # http://127.0.0.1:8080/metrics
 ```
 
+### Storing Items in a Database
+
+```python
+# pip install "aiofox[mongodb]"; MySQL works the same with MySQLPipeline and MYSQL_* settings
+ITEM_PIPELINES = {"aiofox.libs.pipelines.MongoPipeline": 300}
+MONGO_URI = "mongodb://127.0.0.1:27017"
+MONGO_DATABASE = "aiofox"
+MONGO_UNIQUE_KEY = "url"                    # one document per URL: a later item replaces the earlier one
+```
+
+Items are written in batches (`MONGO_BATCH_SIZE`, `MONGO_FLUSH_INTERVAL`); a batch the database does not take is kept and tried again, and what is still not written when the crawl ends is said in the log ([guide, in Chinese](https://github.com/izetaiota/Aiofox/blob/main/doc/databases.md)).
+
 ### Response Parsing API
 
 ```python
@@ -401,6 +418,7 @@ The full documentation lives in [`doc/`](https://github.com/izetaiota/Aiofox/tre
 | [Crawl Resume & Redis](https://github.com/izetaiota/Aiofox/blob/main/doc/persistence.md) | Graceful shutdown on Ctrl+C, `JOBDIR` resume on one machine, Redis queue with acknowledgements and in-flight recovery, `RedisDupeFilter` |
 | [Downloader Middlewares & Cache](https://github.com/izetaiota/Aiofox/blob/main/doc/middlewares.md) | The opt-in built-in middlewares: auto browser routing, headers / UA, redirects, cookies, HTTP error filtering, HTTP cache; writing your own |
 | [Files & Images Pipelines](https://github.com/izetaiota/Aiofox/blob/main/doc/pipelines.md) | `FilesPipeline` / `ImagesPipeline`, content-hash storage, thumbnails and size filters, `engine.download()` |
+| [Database Pipelines (中文)](https://github.com/izetaiota/Aiofox/blob/main/doc/databases.md) | `MongoPipeline` / `MySQLPipeline`: what an item becomes, batches, what happens when a write fails, unique keys, writing a store of your own |
 | [Debugging Tools](https://github.com/izetaiota/Aiofox/blob/main/doc/debugging.md) | `aiofox shell`, `aiofox list`, verbose logging, offline snapshots, type checking |
 | [Playwright Browser Rendering](https://github.com/izetaiota/Aiofox/blob/main/doc/playwright.md) | Per-request HTTP / browser routing, waits, `session_id` isolation, page actions, screenshots, per-request cookies & proxies, crash recovery |
 | [Runtime Metrics & Prometheus](https://github.com/izetaiota/Aiofox/blob/main/doc/metrics.md) | Built-in metrics per spider and domain, `crawler.metrics`, custom metrics, the `/metrics` endpoint |

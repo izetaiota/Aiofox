@@ -95,7 +95,7 @@ Scrapy 的 Item / ItemLoader、校验、清洗、多条 Pipeline 链（入库、
 | Pipeline 链 | ✅ `ITEM_PIPELINES` 按优先级组成链，支持 `process_item` 及 `open_spider` / `close_spider` 钩子（`aiofox/middleware/itempipeline.py`、`aiofox/middleware/manager.py`） | — |
 | 内置导出（Feed Exporter） | ✅ 已实现（v0.1.x）：`FeedExporter` + JSON Lines / CSV 导出器（`aiofox/libs/extensions/feedexport.py`、`aiofox/exporters.py`），CLI `-o` / `-O` / `-t` 与 `FEEDS` 生效。基线 `a367b42`：❌ CLI 的 `-o` / `-O` / `-t` 选项已声明（`aiofox/commands/__init__.py:110-115`）但从未被读取，传入后**静默无效**；文档只给了自定义 JSONL Pipeline 示例（`doc/examples.md` §4） | XML 等更多格式 |
 | 文件 / 图片批量下载 | ✅ 已实现（v0.2.x）：`FilesPipeline` / `ImagesPipeline`（`aiofox/libs/pipelines/`）下载 Item 列出的 URL，按内容 SHA-1 哈希存储（同内容只存一份，再次出现记 `uptodate`），图片管道按魔数校验并支持缩略图与尺寸过滤（Pillow），并发由 `CONCURRENT_MEDIA_REQUESTS` 控制，下载经 `engine.download()` 走全部下载器中间件。文档 [文件与图片管道](./pipelines.md)。基线 `a367b42`：❌ 无 | — |
-| 多后端输出 | 🟡 部分实现（v0.1.x）：本地文件与标准输出已内置；S3、数据库、消息队列仍需自写 Pipeline。基线 `a367b42`：❌ 无内置，需自写 Pipeline | S3、数据库（MySQL / Mongo）、消息队列 |
+| 多后端输出 | ✅ 数据库已实现（`main`，未发版）：`MongoPipeline` / `MySQLPipeline`（`aiofox/libs/pipelines/mongo.py`、`mysql.py`，可选依赖 `aiofox[mongodb]` / `aiofox[mysql]`）攒批写入、发不出去的批次保留重试、按唯一键去重，见[数据库管道](./databases.md)；本地文件与标准输出（v0.1.x）已内置；S3、消息队列仍需自写（在 `BufferedPipeline` 上给一个存储即可）。基线 `a367b42`：❌ 无内置，需自写 Pipeline | S3、消息队列 |
 
 ---
 
@@ -177,7 +177,7 @@ Scrapy 的 Item / ItemLoader、校验、清洗、多条 Pipeline 链（入库、
 | P1 | 浏览器池 + 混合调度策略（最核心差异化） | 下载器分发层（按 `meta["playwright"]` 路由）；浏览器上下文池、实例回收；HTTP 槽与浏览器槽分离；自动路由规则；崩溃 / 卡死自动重启 | 1.3、2 | 已完成：按 `meta["playwright"]` 路由、浏览器上下文池、独立浏览器 Slot、崩溃自动重启（`v0.1.x`）；自动路由规则已随 `v0.2.x` 补齐（`HybridRoutingMiddleware`） |
 | P2 | 持久队列 + 断点续爬、基础去重 | request fingerprint + seen 集合（内存 / Redis）；job 持久化、暂停恢复 | 1.1 | 已完成（`v0.2.x`）：优雅退出、`JOBDIR` 续爬、Redis 队列确认与在途回收、`RedisDupeFilter`（`MemoryDupeFilter` 为 `v0.1.x`） |
 | P3 | 标准中间件、重试、限速 | 内置 RetryMiddleware（错误分类、最大次数、指数退避、`Retry-After`）；DefaultHeaders / UA / Cookies / Redirect 中间件；按域名 slot；修复自适应并发 | 1.2、4 | 已完成（`v0.2.x`）：DefaultHeaders / UA / Cookies / Redirect / HttpCache 中间件（重试、按域名 Slot、自适应并发修复为 `v0.1.x`） |
-| P4 | Item 与 Pipeline 导出 | Item / 校验；Feed Exporter（打通已声明的 `-o` / `-O` / `-t`）；文件 / 图片 Pipeline | 3 | `Item` / 校验、Feed Exporter 已完成（`-o` / `-O` / `-t` 已打通）；文件 / 图片 Pipeline 已完成（`v0.2.x`）；MongoDB / MySQL 管道未做 |
+| P4 | Item 与 Pipeline 导出 | Item / 校验；Feed Exporter（打通已声明的 `-o` / `-O` / `-t`）；文件 / 图片 Pipeline | 3 | `Item` / 校验、Feed Exporter 已完成（`-o` / `-O` / `-t` 已打通）；文件 / 图片 Pipeline 已完成（`v0.2.x`）；MongoDB / MySQL 管道已完成（`main`，未发版） |
 | P5 | 文档、示例、CLI、调试 shell | `aiofox shell` / `list`；分场景示例；CI；issue / PR 模板 | 6、7 | 已完成：`aiofox new` / `run`、`doc/playwright.md` 与混合示例（`v0.1.x`），`shell` / `list`、调试与专题文档、自动路由示例（`v0.2.x`），CI、issue / PR 模板、登录 / JSON 接口 / 代理池 / Redis 多进程示例（`v0.3.x`） |
 | P6 | 代理健康、指纹、监控指标 | 代理池 + 健康检测 + 轮换策略；UA / TLS 指纹联动；Prometheus 指标 | 5 | 已完成（`v0.3.x`）：代理池 + 健康检测、Prometheus 指标、反爬检测标记与分流、`CURL_IMPERSONATE` 与初始化脚本；UA / TLS 指纹联动未做 |
 

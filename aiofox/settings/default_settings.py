@@ -251,6 +251,29 @@ IMAGES_MIN_WIDTH = 0  # smaller images are refused (needs Pillow)
 IMAGES_MIN_HEIGHT = 0
 CONCURRENT_MEDIA_REQUESTS = 16  # downloads in flight, across every item
 
+# MongoPipeline (aiofox.libs.pipelines.mongo), registered in ITEM_PIPELINES (see doc/databases.md);
+# its driver comes with the extra aiofox[mongodb]
+MONGO_URI = None  # e.g. "mongodb://127.0.0.1:27017"; with MONGO_DATABASE, what enables the pipeline
+MONGO_DATABASE = None
+MONGO_COLLECTION = '%(spider)s'
+MONGO_UNIQUE_KEY = None  # item field a document is known by: an item is stored once per value of it
+MONGO_BATCH_SIZE = 100  # items written at a time
+MONGO_FLUSH_INTERVAL = 5  # seconds between two writes of what is waiting
+
+# MySQLPipeline (aiofox.libs.pipelines.mysql), registered in ITEM_PIPELINES (see doc/databases.md);
+# its driver comes with the extra aiofox[mysql]
+MYSQL_HOST = '127.0.0.1'
+MYSQL_PORT = 3306
+MYSQL_USER = None  # the server's own default when left out
+MYSQL_PASSWORD = ''
+MYSQL_DB = None  # what enables the pipeline
+MYSQL_TABLE = '%(spider)s'  # created when missing: the item as JSON, and its unique key if any
+MYSQL_CHARSET = 'utf8mb4'
+MYSQL_CONNECT_ARGS: dict[str, Any] = {}  # any other argument of pymysql.connect()
+MYSQL_UNIQUE_KEY = None  # item field a row is known by: an item is stored once per value of it
+MYSQL_BATCH_SIZE = 100
+MYSQL_FLUSH_INTERVAL = 5
+
 # Feed export settings
 FEED_ENABLED = True
 FEEDS: dict[str, dict[str, Any]] = {}

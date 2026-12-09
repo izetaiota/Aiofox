@@ -149,3 +149,16 @@ NEWSPIDER_MODULE = 'spiders'
 # IMAGES_MIN_WIDTH = 0  # 小于该宽度的图片不保存，需要 Pillow
 # IMAGES_MIN_HEIGHT = 0  # 小于该高度的图片不保存，需要 Pillow
 # CONCURRENT_MEDIA_REQUESTS = 16  # 同时进行的文件 / 图片下载数（跨所有 Item）
+
+# 数据库管道（详见 doc/databases.md；pip install "aiofox[mongodb]" 或 "aiofox[mysql]"）
+# 把 'aiofox.libs.pipelines.MongoPipeline': 300 加进 ITEM_PIPELINES，并设置数据库后启用
+# MONGO_URI = 'mongodb://127.0.0.1:27017'
+# MONGO_DATABASE = None  # 数据库名
+# MONGO_UNIQUE_KEY = None  # 唯一键所在的 Item 字段：每个值只存一条，后来的覆盖先来的
+# 把 'aiofox.libs.pipelines.MySQLPipeline': 300 加进 ITEM_PIPELINES，并设置 MYSQL_DB 后启用
+# MYSQL_HOST = '127.0.0.1'
+# MYSQL_USER = None
+# MYSQL_PASSWORD = ''
+# MYSQL_TABLE = '%(spider)s'  # 表名，不存在时自动建
+# MYSQL_UNIQUE_KEY = None
+# MYSQL_CONNECT_ARGS = {}  # 传给 pymysql.connect() 的其他参数

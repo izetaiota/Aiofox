@@ -14,7 +14,7 @@
 |---|---|---|
 | `v0.1.0` | Baseline | Package rebrand (`aioscpy` → `aiofox`), Python 3.12+ upgrade, modern HTTP/Redis/logging foundations & documentation |
 | `v0.1.x` | MVP (shipped in `v0.2.0`) | End-to-end **hybrid HTTP + Playwright** loop, duplicate filter, domain concurrency slots, retry, Item/export & streamlined CLI |
-| `v0.2.x` | Stable Beta (`v0.2.0`, released 2026-12-04) | Reliability for small-to-medium production: crawl resume, Redis dupe filter, built-in opt-in middlewares & HTTP cache, Playwright interaction helpers, media pipelines, `aiofox shell`, full typing |
+| `v0.2.x` | Stable Beta (`v0.2.0`, released 2026-12-04) | Reliability for small-to-medium production: crawl resume, Redis dupe filter, built-in opt-in middlewares & HTTP cache, Playwright interaction helpers, media pipelines, `aiofox shell`, full typing; the MongoDB / MySQL pipelines came after it and are not released yet |
 | `v0.3.x` | Ecosystem & Advanced (`v0.3.0`, released 2026-12-07) | Production-ready building blocks: connection reuse in the HTTP handlers, runtime metrics + Prometheus endpoint, proxy pool with health checks, ban detection with diversions, fingerprint settings, CI, Dockerfile & more examples |
 | `v0.4.x` | Web UI (unreleased) | `aiofox web`: start, watch and stop a project's crawls from the browser, with crawls started elsewhere reporting in; built on Art Design Pro, shipped inside the package |
 | `v1.0.0` | Production & Ecosystem | Distributed sharding, pluggable cache backends, refined AutoThrottle & community templates |
@@ -69,7 +69,7 @@ Already shipped in the current codebase:
 
 **Goal:** Production-ready reliability and developer ergonomics for small-to-medium workloads.
 
-> **Status (2026-12-04):** everything below shipped in `v0.2.0`, except the MongoDB / MySQL reference pipelines, which stay open. What shipped is listed in the [Changelog](./CHANGELOG.md); the guides are [doc/persistence.md](./doc/persistence.md), [doc/middlewares.md](./doc/middlewares.md), [doc/pipelines.md](./doc/pipelines.md) and [doc/debugging.md](./doc/debugging.md).
+> **Status (2026-12-04, updated 2026-12-09):** everything below shipped in `v0.2.0`, except the MongoDB / MySQL pipelines, which shipped on `main` after `v0.4.x` and are not released yet. What shipped is listed in the [Changelog](./CHANGELOG.md); the guides are [doc/persistence.md](./doc/persistence.md), [doc/middlewares.md](./doc/middlewares.md), [doc/pipelines.md](./doc/pipelines.md), [doc/databases.md](./doc/databases.md) and [doc/debugging.md](./doc/debugging.md).
 
 ### Persistence & Resume
 - [x] `RedisDupeFilter` (pairing with existing `RedisScheduler`) — shared fingerprints across workers, `DUPEFILTER_KEY` / `DUPEFILTER_TIMEOUT`
@@ -87,7 +87,7 @@ Already shipped in the current codebase:
 
 ### Pipeline Extensions
 - [x] File / image download pipeline (content-hash storage, so equal content is stored once; thumbnails and size filters with Pillow)
-- [ ] Reference pipelines for MongoDB and MySQL
+- [x] Pipelines for MongoDB and MySQL — shipped on `main` after `v0.4.x`, not released yet: `MongoPipeline` / `MySQLPipeline` (optional extras `aiofox[mongodb]` / `aiofox[mysql]`) write items in batches, keep a batch the database does not take for the next try, and store one record per value of a unique key; see [doc/databases.md](./doc/databases.md)
 
 ### Debugging & Engineering Quality
 - [x] Interactive debug shell (`aiofox shell`) and `aiofox list`

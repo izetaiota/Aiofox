@@ -14,11 +14,12 @@
 |---|---|
 | [快速入门与开发指南](./quickstart.md) | Python 3.12+ 安装与可选依赖组、全部 CLI 命令与参数、`aiofox.cfg` 配置查找、项目/单文件开发模式、`Spider`/`Request`/`Response`/`cURL` API 与示例索引 |
 | [系统架构与运行原理](./architecture.md) | 整体异步数据流图、源码目录结构、依赖注入容器（`DI`/`CSlot`）、`task_beat` 调度节拍、背压与内存 GC、优雅信号退出 |
-| [配置项完全参考手册](./settings.md) | 5 级配置优先级、`AIOFOX_*` 环境变量规则，以及源码全量配置参考表格（含自动重试、请求去重、续爬、内置中间件与缓存、Playwright、Item 导出、Web UI 与抓取进度上报） |
+| [配置项完全参考手册](./settings.md) | 5 级配置优先级、`AIOFOX_*` 环境变量规则，以及源码全量配置参考表格（含自动重试、请求去重、续爬、内置中间件与缓存、自动限速、Playwright、Item 导出、文件 / 图片管道、数据库管道、Web UI 与抓取进度上报） |
 | [核心组件指南](./components.md) | 5 种 HTTP 下载后端（`httpx`/`aiohttp`/`requests`/`curl_cffi`/`pyhttpx`）、内存/Redis 分布式调度与 RabbitMQ 队列、请求去重过滤、下载中间件、`Item` 模型与 Item Pipeline、扩展（含 `FeedExporter`、`WebReporter`）、14 个信号、异常体系、日志系统与命令 |
 | [断点续爬与 Redis](./persistence.md) | Ctrl+C 优雅退出（在途请求放回调度器）、`JOBDIR` 单机续爬、Redis 队列的确认与在途回收、`RedisDupeFilter` 跨进程去重 |
 | [内置中间件与缓存](./middlewares.md) | 全部内置下载器中间件（按设置开启）：自动路由到浏览器、默认请求头 / UA、重定向、Cookie、HTTP 错误状态码过滤、HTTP 缓存，以及自定义中间件写法 |
 | [文件与图片管道](./pipelines.md) | `FilesPipeline` / `ImagesPipeline` 按内容哈希存储、缩略图与尺寸过滤（Pillow）、`engine.download()` 接口 |
+| [数据库管道](./databases.md) | `MongoPipeline` / `MySQLPipeline`：Item 转成的文档、攒批写入与统计、写失败时的保留重试与放弃规则、唯一键（后来覆盖先来的）、写自己的存储、可选依赖 `aiofox[mongodb]` / `aiofox[mysql]` |
 | [调试工具](./debugging.md) | `aiofox shell` 交互式控制台、`aiofox list`、`VERBOSE_LOGGING` 详细日志、`SNAPSHOT_DIR` 离线快照、类型注解与 mypy |
 | [Playwright 浏览器渲染](./playwright.md) | 按请求切换 HTTP / 浏览器、安装、等待页面渲染、页面动作与截图、按请求的 Cookie 与代理、上下文指纹设置、`session_id` 会话隔离、资源拦截、并发与崩溃恢复、当前限制与排错 |
 | [运行指标与 Prometheus](./metrics.md) | 内置指标（按爬虫和域名的尝试 / 响应 / 失败 / 耗时、Item 去向、下载器 gauge）、`crawler.metrics` 读取与自定义指标、统计汇总、`/metrics` 端点与相关设置 |
@@ -52,7 +53,7 @@ Aiofox 衍生自 [ihandmine/aioscpy](https://github.com/ihandmine/aioscpy)，保
 - **断点续爬与优雅退出**：`Ctrl+C` / `SIGTERM` 走正常关闭流程（在途请求放回调度器，`finish_reason` 为 `shutdown`）；设置 `JOBDIR` 后队列、在途请求与去重指纹落盘，中断后可从断点继续
 - **内置中间件与 HTTP 缓存**：全部登记在 `DOWNLOADER_MIDDLEWARES_BASE`、按设置开启——自动路由到浏览器、默认请求头 / UA（列表值按域名随机选取并保持）、重定向（跨主机去凭证）、Cookie、HTTP 错误状态码过滤、磁盘 HTTP 缓存
 - **HTTP / 浏览器混合采集**：带 `meta["playwright"] = True` 的请求交给 Playwright 浏览器池（会话隔离、资源拦截、崩溃自动重启），其余请求照常走 HTTP；支持声明式页面动作（点击 / 填表 / 滚动 / 等待）、截图、按请求的 Cookie 与代理、上下文指纹设置
-- **Item 模型与数据导出**：声明式 `Item` / `Field` 自动校验，`-o` / `-O` / `-t` 一键导出 JSON Lines / CSV；`FilesPipeline` / `ImagesPipeline` 按内容哈希下载文件与图片（缩略图、尺寸过滤），`engine.download()` 供回调与管道直接下载
+- **Item 模型与数据导出**：声明式 `Item` / `Field` 自动校验，`-o` / `-O` / `-t` 一键导出 JSON Lines / CSV；`FilesPipeline` / `ImagesPipeline` 按内容哈希下载文件与图片（缩略图、尺寸过滤），`engine.download()` 供回调与管道直接下载；`MongoPipeline` / `MySQLPipeline` 把 Item 攒批存进 MongoDB / MySQL（可选依赖，按唯一键去重，发不出去的批次留着重试）
 - **调试命令与完整类型注解**：`aiofox shell` 交互式控制台（`fetch` / `view` / `--snapshot`）、`aiofox list`；全包类型注解并随包发布 `py.typed`，mypy 检查保持 0 错误（配置见 `pyproject.toml`）；GitHub Actions 在 Python 3.12 / 3.13 上跑 ruff、mypy 与全量测试，并重新构建界面与提交的文件比对，仓库自带 `Dockerfile` 与 `deploy/docker-compose.yml`
 - **轻量依赖注入与日志适配**：通过 `call_grace_instance` 自动注入 `self.di` 与 `loguru` 日志器，自动适配控制台 Unicode 图标
 
@@ -127,7 +128,7 @@ python -m mypy
 ## 文档边界说明
 
 - `doc/` 目录下的功能文档均严格对应**当前仓库已实现的代码与功能**，可直接对照源码使用；唯一的例外是 [差距分析与优化路线](./gap-analysis.md)——它是前瞻性的差距分析与待办清单，描述的是**尚未实现**的能力（文中「Aiofox 现状」一栏已对照源码核实）。[本地抓包配合图片管道](./capture-pipeline.md) 里 Aiofox 的部分同样对照源码；其中的抓包脚本不属于本框架，不随仓库发布（该文开头有说明）。
-- 分布式分片、可插拔缓存后端等仍属于后续路线图扩展（见 [ROADMAP](../ROADMAP.md)），落地后会补充对应专题文档；已实现的浏览器渲染见 [Playwright 浏览器渲染](./playwright.md)，代理池与反爬检测见 [代理池与反爬检测](./anti-block.md)，运行指标见 [运行指标与 Prometheus](./metrics.md)，Web UI 见 [Web UI](./webui.md)，断点续爬、内置中间件、文件 / 图片管道与调试工具分别见 [断点续爬与 Redis](./persistence.md)、[内置中间件与缓存](./middlewares.md)、[文件与图片管道](./pipelines.md)、[调试工具](./debugging.md)。
+- 分布式分片与节点状态仍属于后续路线图扩展（见 [ROADMAP](../ROADMAP.md)），落地后会补充对应专题文档；已实现的浏览器渲染见 [Playwright 浏览器渲染](./playwright.md)，代理池与反爬检测见 [代理池与反爬检测](./anti-block.md)，运行指标见 [运行指标与 Prometheus](./metrics.md)，Web UI 见 [Web UI](./webui.md)，断点续爬、内置中间件（含可换存储的 HTTP 缓存）、文件 / 图片管道、数据库管道与调试工具分别见 [断点续爬与 Redis](./persistence.md)、[内置中间件与缓存](./middlewares.md)、[文件与图片管道](./pipelines.md)、[数据库管道](./databases.md)、[调试工具](./debugging.md)。
 
 ---
 

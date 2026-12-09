@@ -283,6 +283,23 @@ FILES_STORE = "files"   # 不设置则管道抛 NotConfigured，不参与处理
 
 可覆盖的钩子（`get_media_requests` / `media_content` / `file_path` / `media_downloaded` / `item_completed`）、全部设置与统计项见[文件与图片管道](./pipelines.md)。
 
+### 4.3 内置数据库管道：`MongoPipeline` / `MySQLPipeline`
+
+`aiofox.libs.pipelines` 另有两个把 Item 存进数据库的管道，同样需在 `ITEM_PIPELINES` 里显式注册，并装上驱动（`pip install "aiofox[mongodb]"` / `pip install "aiofox[mysql]"`）：
+
+```python
+ITEM_PIPELINES = {"aiofox.libs.pipelines.MongoPipeline": 300}
+MONGO_URI = "mongodb://127.0.0.1:27017"
+MONGO_DATABASE = "aiofox"   # 两者都设置后管道才启用；MySQL 对应 MYSQL_DB
+```
+
+- Item 先转成文档（时间 → ISO 文本、`Decimal` → 文本、`bytes` → base64 等），MongoDB 一个 Item 一个文档，MySQL 一个 Item 一行（表自动建，Item 是 `data` 列里的 JSON）；
+- 攒批写入（`*_BATCH_SIZE` / `*_FLUSH_INTERVAL`），统计 `mongo_count` / `mysql_count` 等；发不出去的批次留着下一次再试，数据库明确拒绝的条目才放弃；
+- 设置 `MONGO_UNIQUE_KEY` / `MYSQL_UNIQUE_KEY` 后，这个字段的每个值只存一条记录，后来的覆盖先来的；
+- 两个管道共用 `BufferedPipeline`（`aiofox.libs.pipelines.buffer`）：攒批、定时刷写、失败重试和统计都在它里面，给它一个有 `open()` / `write()` / `close()` 的存储就是一个新的数据库管道。
+
+写失败时的行为、唯一键的细节、自定义存储的写法与全部设置见[数据库管道](./databases.md)。
+
 ---
 
 ## 5. 扩展（Extensions）与信号系统（Signals）

@@ -304,7 +304,31 @@ DI_CREATE_CLS = {
 | `IMAGES_MIN_HEIGHT` | `0` | 高度小于该值的图片不保存；需要 Pillow |
 | `CONCURRENT_MEDIA_REQUESTS` | `16` | 同时进行的文件 / 图片下载数上限（跨该管道的所有 Item） |
 
-### 2.17 调试工具
+### 2.17 数据库管道（MongoDB / MySQL）
+
+`MongoPipeline` / `MySQLPipeline` 需要在 `ITEM_PIPELINES` 里显式注册，并装上 `aiofox[mongodb]` / `aiofox[mysql]`；没设数据库（`MONGO_URI` / `MONGO_DATABASE`、`MYSQL_DB`）时管道不启用。Item 攒批写入，发不出去的批次留着重试，数据库明确拒绝的条目才放弃。用法、唯一键、写失败时的行为与自定义存储见[数据库管道](./databases.md)。
+
+| 配置项 | 默认值 | 说明 |
+|---|---|---|
+| `MONGO_URI` | `None` | MongoDB 连接地址；与 `MONGO_DATABASE` 都设置后管道才启用 |
+| `MONGO_DATABASE` | `None` | MongoDB 数据库名 |
+| `MONGO_COLLECTION` | `"%(spider)s"` | MongoDB 集合名，可用 `%(spider)s` 代入爬虫名 |
+| `MONGO_UNIQUE_KEY` | `None` | 唯一键所在的 Item 字段：每个值只存一条文档，后来的覆盖先来的 |
+| `MONGO_BATCH_SIZE` | `100` | 攒够多少个 Item 写一批 |
+| `MONGO_FLUSH_INTERVAL` | `5` | 不满一批时每隔多少秒写一次，`0` 为不定时写 |
+| `MYSQL_HOST` | `"127.0.0.1"` | MySQL 服务器地址 |
+| `MYSQL_PORT` | `3306` | MySQL 端口 |
+| `MYSQL_USER` | `None` | MySQL 用户名，不设则由驱动决定 |
+| `MYSQL_PASSWORD` | `""` | MySQL 密码 |
+| `MYSQL_DB` | `None` | MySQL 数据库名；设置后管道才启用 |
+| `MYSQL_TABLE` | `"%(spider)s"` | MySQL 表名，不存在时自动建；字母、数字、下划线，最多 59 个字符 |
+| `MYSQL_CHARSET` | `"utf8mb4"` | MySQL 连接与表的字符集 |
+| `MYSQL_CONNECT_ARGS` | `{}` | 传给 `pymysql.connect()` 的其他参数 |
+| `MYSQL_UNIQUE_KEY` | `None` | 唯一键所在的 Item 字段：每个值只存一行，后来的覆盖先来的 |
+| `MYSQL_BATCH_SIZE` | `100` | 攒够多少个 Item 写一批 |
+| `MYSQL_FLUSH_INTERVAL` | `5` | 不满一批时每隔多少秒写一次，`0` 为不定时写 |
+
+### 2.18 调试工具
 
 两个以中间件形式实现的调试开关，以及 shell 命令的配套快照。完整用法见[调试工具](./debugging.md)。
 
@@ -314,7 +338,7 @@ DI_CREATE_CLS = {
 | `VERBOSE_LOGGING_MAX_BODY` | `2048` | 每个正文最多记录多少字符，超出部分以 `… (N more characters)` 提示 |
 | `SNAPSHOT_DIR` | `None` | 快照目录；设置后每个响应连同其请求存为一个 pickle 文件（按「方法 + URL」哈希命名），可用 `aiofox shell --snapshot FILE` 离线打开。`None` 时不存快照 |
 
-### 2.18 运行指标与 Prometheus
+### 2.19 运行指标与 Prometheus
 
 `MetricsMiddleware`（权重 845）默认开启，按爬虫和域名记录尝试、响应、失败与耗时；`PrometheusExporter` 扩展按需开启，把这些指标以 Prometheus 文本格式暴露出来。内置指标的清单、`crawler.metrics` 的读取与自定义指标写法见[运行指标与 Prometheus](./metrics.md)。
 
@@ -327,7 +351,7 @@ DI_CREATE_CLS = {
 | `PROMETHEUS_PORT` | `8080` | 端点端口，`0` 表示由系统分配（实际端口见日志）；端口被占用时记一条 ERROR，抓取照常进行 |
 | `PROMETHEUS_PATH` | `"/metrics"` | 端点路径 |
 
-### 2.19 代理池
+### 2.20 代理池
 
 `ProxyPoolMiddleware`（权重 760）给每个请求分配一个代理，连接出错时立即换一个。来源、策略、健康检查和各处理器对代理协议的支持见[代理池](./anti-block.md#1-代理池)。
 
@@ -348,7 +372,7 @@ DI_CREATE_CLS = {
 | `PROXY_RETRY_TIMES` | `2` | 一个请求最多立即换几次代理，之后交给内置重试 |
 | `PROXY_ON_EXHAUSTED` | `"fail"` | 没有可用代理时：`fail` 请求以 `ProxyExhausted` 结束，`direct` 不用代理直连 |
 
-### 2.20 反爬检测
+### 2.21 反爬检测
 
 `BanDetectionMiddleware`（权重 810）标记被站点拒绝的响应，并按 `BAN_ACTION` 换一种方式重新请求。判断规则、爬虫钩子（`is_banned` / `handle_ban`）与响应上的标记见[代理池与反爬检测](./anti-block.md)。
 
@@ -362,7 +386,7 @@ DI_CREATE_CLS = {
 | `BAN_RETRY_DELAY` | `5` | `retry` 之前等待的秒数；429 / 503 带 `Retry-After` 时取两者中较长的，不超过 `RETRY_MAX_AFTER` |
 | `BAN_MAX_DIVERT` | `1` | 每个请求最多重新请求几次，之后响应带着标记原样交给回调 |
 
-### 2.21 Web UI 与抓取进度上报
+### 2.22 Web UI 与抓取进度上报
 
 `aiofox web` 在浏览器里启动、观察和停止一个项目的爬虫；扩展 `WebReporter` 让每一次抓取把进度写进一个目录，供界面（或自己的脚本）读取。页面、任务目录、接口与安全说明见[Web UI](./webui.md)。
 

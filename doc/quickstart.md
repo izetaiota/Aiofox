@@ -40,8 +40,10 @@ pip install -e .
 | `pip install "aiofox[rabbitmq]"` | `pika` | 使用 RabbitMQ 队列模块 |
 | `pip install "aiofox[playwright]"` | `playwright` | 渲染 JS 页面的浏览器下载后端（装完还需执行 `playwright install chromium` 下载浏览器内核，见 [Playwright 浏览器渲染](./playwright.md)） |
 | `pip install "aiofox[images]"` | `Pillow>=10` | `ImagesPipeline` 的缩略图生成与尺寸过滤（见 [文件与图片管道](./pipelines.md)） |
+| `pip install "aiofox[mongodb]"` | `pymongo>=4.6` | `MongoPipeline`，把 Item 存进 MongoDB（见 [数据库管道](./databases.md)） |
+| `pip install "aiofox[mysql]"` | `pymysql>=1.1` | `MySQLPipeline`，把 Item 存进 MySQL（见 [数据库管道](./databases.md)） |
 | `pip install "aiofox[dev]"` | `mypy>=2.4`, `ruff`, `fakeredis[lua]>=2.24`, `Pillow>=10`, `prometheus_client`, `httpx[socks]`, `requests[socks]`, `aiohttp-socks` | 开发环境：静态检查、类型检查与测试（见 [测试、调试与开发贡献指南](./testing-and-contributing.md)） |
-| `pip install "aiofox[all]"` | `cryptography`, `httpx[http2]>=0.23.0`, `curl_cffi`, `pika` | 安装全部 HTTP 后端与消息队列依赖（不含 `playwright`、`pyhttpx`、`socks`，按需单独安装） |
+| `pip install "aiofox[all]"` | `cryptography`, `httpx[http2]>=0.23.0`, `curl_cffi`, `pika` | 安装全部 HTTP 后端与消息队列依赖（不含 `playwright`、`images`、`mongodb`、`mysql`、`pyhttpx`、`socks`，按需单独安装） |
 
 ### 1.3 验证安装
 

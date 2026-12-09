@@ -169,6 +169,21 @@ from test_httpcache_redis import (
     TestSyncRedisClient,
     TestTheCacheMiddlewareOnRedis,
 )
+from test_db_pipelines import (
+    TestBufferedPipeline,
+    TestDbPipelinesEndToEnd,
+    TestDocument,
+    TestHowTheCrawlerBuildsThem,
+    TestMongoStore,
+    TestMySQLStore,
+)
+# Against real servers, only when the environment says where they are: they skip themselves otherwise
+from test_integration_services import (
+    TestTheCacheOnAServer,
+    TestTheDatabasePipelinesOnACrawl,
+    TestTheMongoPipelineOnAServer,
+    TestTheMySQLPipelineOnAServer,
+)
 
 
 TEST_CASES = (
@@ -247,6 +262,11 @@ TEST_CASES = (
     TestSyncRedisClient,
     TestRedisCacheStorage,
     TestTheCacheMiddlewareOnRedis,
+    TestDocument,
+    TestBufferedPipeline,
+    TestHowTheCrawlerBuildsThem,
+    TestMongoStore,
+    TestMySQLStore,
     TestVerboseLogging,
     TestSnapshot,
     TestListCommand,
@@ -311,6 +331,11 @@ TEST_CASES = (
     TestPageOptionsWithBrowser,
     TestAutoThrottleEndToEnd,
     TestRedisHttpCacheEndToEnd,
+    TestDbPipelinesEndToEnd,
+    TestTheCacheOnAServer,
+    TestTheMongoPipelineOnAServer,
+    TestTheMySQLPipelineOnAServer,
+    TestTheDatabasePipelinesOnACrawl,
 )
 
 

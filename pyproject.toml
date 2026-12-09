@@ -66,6 +66,9 @@ socks = ["httpx[socks]", "requests[socks]", "aiohttp-socks"]
 rabbitmq = ["pika"]
 playwright = ["playwright"]
 images = ["Pillow>=10"]
+# the item pipelines of doc/databases.md
+mongodb = ["pymongo>=4.6"]
+mysql = ["pymysql>=1.1"]
 dev = [
     "mypy>=2.4",
     "fakeredis[lua]>=2.24",
@@ -129,6 +132,8 @@ module = [
     "uvloop.*",
     "execjs.*",
     "IPython.*",
+    "pymongo.*",
+    "pymysql.*",
 ]
 ignore_missing_imports = true
 

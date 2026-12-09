@@ -26,6 +26,7 @@ Aiofox is derived from [ihandmine/aioscpy](https://github.com/ihandmine/aioscpy)
 - **Opt-in Downloader Middlewares & HTTP Cache**: auto-routing of pages that need JavaScript to the browser, `DEFAULT_HEADERS` / `USER_AGENT` (a list value is picked per domain and kept), redirects, cookies with named jars, HTTP error filtering and an HTTP cache — on disk by default, in Redis with `HTTPCACHE_STORAGE` — all off until their setting turns them on.
 - **Item Model & Feed Export**: Declarative `Item` / `Field` with validation, and JSON Lines / CSV export through `-o` / `-O` / `-t` or the `FEEDS` setting.
 - **Media Pipelines & `engine.download()`**: `FilesPipeline` / `ImagesPipeline` store the files and images an item lists by content hash (SHA-1), with thumbnails and size filters for images (Pillow); `await crawler.engine.download(request, spider)` bypasses the scheduler but keeps every downloader middleware.
+- **Database Pipelines**: `MongoPipeline` / `MySQLPipeline` (optional extras `aiofox[mongodb]` / `aiofox[mysql]`) store items in batches, keep a batch the database does not take for the next try, and store one record per value of a unique key.
 - **Debugging CLI & Type Annotations**: `aiofox shell` interactive console (`fetch` / `view` / `--snapshot`) and `aiofox list`; the whole package is type-annotated and ships `py.typed`, checked with mypy (`pip install "aiofox[dev]"` then `python -m mypy`).
 - **Lightweight Dependency Injection**: Automatic `self.di` and `loguru` logger injection with console Unicode icon auto-detection (`LOG_ICON` / `LOG_FILE_ICON`).
 - **Runtime Metrics**: `MetricsMiddleware` counts attempts, responses, failures and latency per spider and domain on `crawler.metrics`; `PROMETHEUS_ENABLED` serves them at `/metrics`.
@@ -34,8 +35,7 @@ Aiofox is derived from [ihandmine/aioscpy](https://github.com/ihandmine/aioscpy)
 
 ### Planned Roadmap
 
-- MongoDB / MySQL sample pipelines.
-- Distributed sharding.
+- Distributed sharding and node status.
 
 ---
 
@@ -62,6 +62,8 @@ pip install "aiofox[socks]"        # socks5:// proxies with the httpx, requests 
 pip install "aiofox[rabbitmq]"     # RabbitMQ queue support (pika)
 pip install "aiofox[playwright]"   # JS page rendering; afterwards run: playwright install chromium
 pip install "aiofox[images]"       # Image pipelines: thumbnails and size filters (Pillow)
+pip install "aiofox[mongodb]"      # MongoPipeline (pymongo)
+pip install "aiofox[mysql]"        # MySQLPipeline (PyMySQL)
 pip install "aiofox[dev]"          # Linting, type checking and test dependencies (ruff, mypy, fakeredis, Pillow)
 pip install "aiofox[all]"          # All optional HTTP & queue dependencies
 ```
@@ -154,6 +156,7 @@ python -m mypy    # needs pip install "aiofox[dev]"; config in pyproject.toml [t
 - [Crawl Resume & Redis（断点续爬与 Redis）](./persistence.md)
 - [Downloader Middlewares & Cache（内置中间件与缓存）](./middlewares.md)
 - [Files & Images Pipelines（文件与图片管道）](./pipelines.md)
+- [Database Pipelines: MongoDB / MySQL（数据库管道）](./databases.md)
 - [Debugging Tools（调试工具）](./debugging.md)
 - [Playwright Browser Rendering](./playwright.md)
 - [Runtime Metrics & Prometheus（运行指标与 Prometheus）](./metrics.md)
