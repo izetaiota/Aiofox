@@ -419,8 +419,11 @@ class TestTheNewPluginCommand(unittest.TestCase):
     def test_the_directory_is_named_after_the_plugin_unless_given(self):
         working = join(self.root, 'working')
         os.mkdir(working)
-        os.chdir(working)
+        # back to where the test was when it is over: the temporary directory goes
+        # right after, and a process whose working directory is gone cannot even
+        # ask for it (on Linux)
         self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(working)
         said, exitcode = new_plugin(self, 'demo2')
         self.assertEqual(exitcode, 0)
         self.assertTrue(os.path.exists(join(working, 'aiofox-demo2', 'pyproject.toml')))
