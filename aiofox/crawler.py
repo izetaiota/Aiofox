@@ -115,6 +115,8 @@ class CrawlerProcess:
         self.settings = settings
         self._crawlers: set[Crawler] = set()
         self._active: set[asyncio.Task[None]] = set()
+        # a crawler that could not be started, or whose crawl raised: said by the
+        # exit code of the run commands
         self.bootstrap_failed = False
         # what run() waits for in every batch of crawlers: the shutdown cancels them
         self._group: list[asyncio.Future[list[Any]]] = []
@@ -152,11 +154,15 @@ class CrawlerProcess:
         task = asyncio.create_task(crawler.crawl())
         self._active.add(task)
 
-        def _done(result: Any) -> Any:
+        def _done(done: asyncio.Task[None]) -> None:
             self.crawlers.discard(crawler)
             self._active.discard(task)
-            self.bootstrap_failed |= not getattr(crawler, 'spider', None)
-            return result
+            # a crawl that could not start, or that raised on its way, crawled
+            # nothing: the run commands make the process exit with 1, so that what
+            # started it can tell. A cancelled task is the shutdown, not a failure
+            # (and `exception()` here says the error was looked at).
+            self.bootstrap_failed |= not getattr(crawler, 'spider', None) or (
+                not done.cancelled() and done.exception() is not None)
 
         task.add_done_callback(_done)
 

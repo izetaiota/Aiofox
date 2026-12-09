@@ -3,16 +3,18 @@ import asyncio
 import contextlib
 import importlib.util
 import io
+import itertools
 import os
 import sys
 import tempfile
+import textwrap
 import types
 import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from aiofox import call_grace_instance
-from aiofox.commands import genspider, new, onespider, run, startproject
+from aiofox.commands import genspider, new, onespider, run, runspider, startproject
 from aiofox.crawler import Crawler
 from aiofox.exceptions import UsageError
 from aiofox.http import Request, TextResponse
@@ -242,6 +244,74 @@ class TestRunCommand(unittest.TestCase):
     def test_too_many_arguments(self):
         with self.assertRaises(UsageError):
             self.command().run(['a', 'b'], SimpleNamespace(spargs={}))
+
+
+_SPIDER_FILES = itertools.count()  # a name of its own for every spider file a test makes
+
+
+class TestWhenACrawlFails(unittest.TestCase):
+    """A crawl that cannot start, or that raises on its way, ends the process
+    with 1, so that what started it (a script, a container, the Web UI) can tell."""
+
+    # nothing listens there: the one request of the spider is refused at once
+    REFUSED = 'http://127.0.0.1:9/never'
+    SOURCE = '''
+        from aiofox.spider import Spider
+
+
+        class NoDatabase:
+            @classmethod
+            def from_crawler(cls, crawler):
+                return cls()
+
+            def open_spider(self, spider):
+                raise ConnectionError('the database cannot be reached')
+
+
+        class NoScheduler:
+            @classmethod
+            def from_crawler(cls, crawler):
+                raise ValueError('SHARD_ID is not set')
+
+
+        class TheSpider(Spider):
+            name = 'the_spider'
+            start_urls = ['@@URL@@']
+        @@BODY@@
+        '''
+
+    def run_spider(self, body=''):
+        """The exit code of `aiofox runspider` on a spider whose class body is *body*."""
+        # the body goes where the placeholder is, one level in from the class; a file
+        # of its own per call, imported under a name of its own
+        source = self.SOURCE.replace('@@URL@@', self.REFUSED).replace(
+            '@@BODY@@', textwrap.indent(textwrap.dedent(body).strip('\n'), ' ' * 4).strip('\n'))
+        name = f'the_spider_{next(_SPIDER_FILES)}'
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = os.path.join(tmpdir, f'{name}.py')
+            with open(path, 'w', encoding='utf-8') as file:
+                file.write(textwrap.dedent(source))
+            command = runspider.Command()
+            command.settings = Settings({'LOG_LEVEL': 'CRITICAL', 'RETRY_ENABLED': False})
+            command.crawler_process = call_grace_instance('crawler_process', command.settings)
+            with contextlib.redirect_stdout(io.StringIO()):
+                command.run([path], SimpleNamespace(spargs={}))
+            sys.modules.pop(name, None)
+            return command.exitcode, command.crawler_process.bootstrap_failed
+
+    def test_a_crawl_that_runs_ends_with_0(self):
+        # its only request is refused: an error in the log, and a crawl that ends normally
+        self.assertEqual(self.run_spider(), (0, False))
+
+    def test_a_pipeline_that_cannot_open_makes_the_process_exit_with_1(self):
+        body = "custom_settings = {'ITEM_PIPELINES': {__name__ + '.NoDatabase': 300}}"
+        self.assertEqual(self.run_spider(body), (1, True))
+
+    def test_a_scheduler_that_cannot_be_built_makes_the_process_exit_with_1(self):
+        self.assertEqual(self.run_spider("custom_settings = {'SCHEDULER': __name__ + '.NoScheduler'}"), (1, True))
+
+    def test_a_spider_with_nothing_to_start_from(self):
+        self.assertEqual(self.run_spider('start_urls = []'), (1, True))
 
 
 class TestCliLoggingOptions(unittest.TestCase):

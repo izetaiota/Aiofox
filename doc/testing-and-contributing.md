@@ -50,7 +50,7 @@ aiofox version     # AIOFOX 0.3.0
 | `tests/test_retry_middleware.py` | `RetryMiddleware` 的状态码 / 异常重试、指数退避、`Retry-After` 与放弃规则 |
 | `tests/test_playwright_pool.py` | 用假 Playwright 测试 `BrowserPool` 与 `PlaywrightDownloadHandler`：上下文复用与回收、崩溃重启、会话上下文、资源拦截、等待与错误映射、指纹设置、页面动作（click / fill / press / scroll / wait）、截图、按请求的 Cookie 与代理、`playwright_timeout` 时间预算 |
 | `tests/test_feed_export.py` | `Item` / `Field` 校验、JSON Lines / CSV 导出器、`FeedExporter` 与 CLI 导出选项 |
-| `tests/test_cli_commands.py` | `aiofox new`（含生成的项目中间件可被启用）、`aiofox run`、`aiofox genspider`（可选域名、生成的爬虫不做修改即可运行）、每个命令的帮助都能格式化、`-L` / `--logfile` / `--nolog` 日志选项 |
+| `tests/test_cli_commands.py` | `aiofox new`（含生成的项目中间件可被启用）、`aiofox run`、`aiofox genspider`（可选域名、生成的爬虫不做修改即可运行）、抓取在启动阶段失败时进程以退出码 1 结束、每个命令的帮助都能格式化、`-L` / `--logfile` / `--nolog` 日志选项 |
 | `tests/test_queue_convert.py` | `Request` / `FormRequest` / `JsonRequest` 经调度队列序列化往返后字段完整保留 |
 | `tests/test_redis_scheduler.py` | Redis 队列（出队 + 在途集合 + Lua 脚本回收死亡 worker 的请求）、`RedisScheduler`、连接配置（`REDIS_URI` / `REDIS_TCP`）与 `RedisDupeFilter`；跑在 `fakeredis[lua]` 上，未安装时自动跳过 |
 | `tests/test_jobdir.py` | `JOBDIR` 状态写入与恢复：队列 / 在途 / 指纹三部分、临时文件原子替换、正常跑完清空、跳过 `start_requests()`，以及端到端续爬 |
