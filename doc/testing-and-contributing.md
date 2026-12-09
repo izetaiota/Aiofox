@@ -285,6 +285,8 @@ docker build \
 
 ## 5. 编写测试与贡献规范
 
+英文的贡献指南见 [CONTRIBUTING.md](../CONTRIBUTING.md)，与本节说的是同一套约定。
+
 1. **新增异步测试**：请继承 `unittest.IsolatedAsyncioTestCase`（不要把 `async def test_*` 写在普通 `unittest.TestCase` 中）。
 2. **使用真实 `Settings` 对象**：测试配置相关逻辑请使用 `aiofox.settings.Settings({...})`，避免向内置 `dict` 动态挂载属性。
 3. **新增测试纳入入口**：新增 `tests/test_*.py` 后，请把其中的测试类注册到 `tests/run_tests.py` 的 `TEST_CASES` 列表（端到端测试放在列表末尾）；只有出现在 `TEST_CASES` 里的用例才会被 `python -m tests.run_tests` 执行。
@@ -292,7 +294,7 @@ docker build \
 5. **Python 3.12 编码风格**：
    - 使用标准 `datetime.now(timezone.utc)` 而非 `datetime.utcnow()`
    - 使用 `inspect.iscoroutinefunction` 而非 `asyncio.iscoroutinefunction`
-   - 不使用 Python 2 遗留语法（`class X(object):`、`super(Cls, self)`、`from __future__ import ...`）
+   - 不使用 Python 2 遗留语法（`class X(object):`、`super(Cls, self)`、`from __future__ import division`）；`from __future__ import annotations` 不在其列——`aiofox/` 下的模块都以它开头，`tests/` 下的模块不用
    - 若新增非 `.py` 包内静态文件，请同步更新 `MANIFEST.in` 与 `pyproject.toml` 中的 `[tool.setuptools.package-data]`（界面文件和 `aiofox/templates/` 下的模板由 `.github/scripts/check_wheel.py` 核对确实进了 wheel）
 6. **开源协议合规**：本项目采用 MIT 协议并 fork 自 `ihandmine/aioscpy`，修改与分发时请保留 `LICENSE` 中上游原作者与本项目的版权声明。
 7. **改了界面**：`web/` 里的任何改动都要重新构建（`pnpm build`）并把 `aiofox/libs/webui/static/` 里的产物一起提交，否则 CI 的比对会失败；第三方许可声明 `NOTICE.txt` 由构建生成，不用手改（见 [2.6 节](#26-界面web)）。

@@ -17,7 +17,7 @@
 | `v0.2.x` | Stable Beta (`v0.2.0`, released 2026-12-04) | Reliability for small-to-medium production: crawl resume, Redis dupe filter, built-in opt-in middlewares & HTTP cache, Playwright interaction helpers, media pipelines, `aiofox shell`, full typing; the MongoDB / MySQL pipelines came after it and are not released yet |
 | `v0.3.x` | Ecosystem & Advanced (`v0.3.0`, released 2026-12-07) | Production-ready building blocks: connection reuse in the HTTP handlers, runtime metrics + Prometheus endpoint, proxy pool with health checks, ban detection with diversions, fingerprint settings, CI, Dockerfile & more examples |
 | `v0.4.x` | Web UI (unreleased) | `aiofox web`: start, watch and stop a project's crawls from the browser, with crawls started elsewhere reporting in; built on Art Design Pro, shipped inside the package |
-| `v1.0.0` | Production & Ecosystem | Distributed sharding, pluggable cache backends, refined AutoThrottle & community templates |
+| `v1.0.0` | Production & Ecosystem | Distributed sharding, pluggable cache backends, refined AutoThrottle & community templates — all implemented, not released yet |
 
 ---
 
@@ -69,7 +69,7 @@ Already shipped in the current codebase:
 
 **Goal:** Production-ready reliability and developer ergonomics for small-to-medium workloads.
 
-> **Status (2026-12-04, updated 2026-12-09):** everything below shipped in `v0.2.0`, except the MongoDB / MySQL pipelines, which shipped on `main` after `v0.4.x` and are not released yet. What shipped is listed in the [Changelog](./CHANGELOG.md); the guides are [doc/persistence.md](./doc/persistence.md), [doc/middlewares.md](./doc/middlewares.md), [doc/pipelines.md](./doc/pipelines.md), [doc/databases.md](./doc/databases.md) and [doc/debugging.md](./doc/debugging.md).
+> **Status (2026-12-04, updated 2026-12-09):** everything below shipped in `v0.2.0`, except the MongoDB / MySQL pipelines, which came later and are not released yet. What shipped is listed in the [Changelog](./CHANGELOG.md); the guides are [doc/persistence.md](./doc/persistence.md), [doc/middlewares.md](./doc/middlewares.md), [doc/pipelines.md](./doc/pipelines.md), [doc/databases.md](./doc/databases.md) and [doc/debugging.md](./doc/debugging.md).
 
 ### Persistence & Resume
 - [x] `RedisDupeFilter` (pairing with existing `RedisScheduler`) — shared fingerprints across workers, `DUPEFILTER_KEY` / `DUPEFILTER_TIMEOUT`
@@ -87,7 +87,7 @@ Already shipped in the current codebase:
 
 ### Pipeline Extensions
 - [x] File / image download pipeline (content-hash storage, so equal content is stored once; thumbnails and size filters with Pillow)
-- [x] Pipelines for MongoDB and MySQL — shipped on `main` after `v0.4.x`, not released yet: `MongoPipeline` / `MySQLPipeline` (optional extras `aiofox[mongodb]` / `aiofox[mysql]`) write items in batches, keep a batch the database does not take for the next try, and store one record per value of a unique key; see [doc/databases.md](./doc/databases.md)
+- [x] Pipelines for MongoDB and MySQL — not released yet: `MongoPipeline` / `MySQLPipeline` (optional extras `aiofox[mongodb]` / `aiofox[mysql]`) write items in batches, keep a batch the database does not take for the next try, and store one record per value of a unique key; see [doc/databases.md](./doc/databases.md)
 
 ### Debugging & Engineering Quality
 - [x] Interactive debug shell (`aiofox shell`) and `aiofox list`
@@ -119,12 +119,13 @@ Already shipped in the current codebase:
 ### Community & Deployment
 - [x] Expanded scenario examples: login flows, pagination, AJAX APIs, proxy pools, distributed setups (`example/login_quotes.py`, `example/ajax_quotes.py`, `example/proxy_pool_quotes.py`, `example/redis_workers/`, `example/redis_shards/`)
 - [x] GitHub Issue & PR templates, CI workflows (unittest, lint, build checks, the front end rebuilt and compared with what is committed)
+- [x] A contributing guide in English (`CONTRIBUTING.md`): development setup, the checks, writing tests and documentation, pull requests — the same conventions as [doc/testing-and-contributing.md](./doc/testing-and-contributing.md), in Chinese
 - [x] Official Dockerfile and deployment examples (`Dockerfile`, `deploy/docker-compose.yml`, `deploy/docker-compose.shards.yml`)
 
 ### Extra Features
-- [x] Pluggable cache backends (local disk / Redis) — shipped on `main` after `v0.4.x`, not released yet: `CacheStorage` is the hook, `FileSystemCacheStorage` and `RedisCacheStorage` ship; see [doc/middlewares.md](./doc/middlewares.md) §7
-- [x] Refined AutoThrottle (adaptive delay & concurrency based on latency) — shipped on `main` after `v0.4.x`, not released yet: `AutoThrottleMiddleware` paces every domain by the latency of its own responses and slows down at once on a refusal; see [doc/middlewares.md](./doc/middlewares.md) §10
-- [x] Third-party middleware & pipeline plugin templates — shipped on `main` after `v0.4.x`, not released yet: a project turns a plugin on by naming it in `PLUGINS`, `aiofox newplugin` creates a plugin package from a template and `aiofox plugins` lists the plugins installed and what each of them adds; see [doc/plugins.md](./doc/plugins.md)
+- [x] Pluggable cache backends (local disk / Redis) — not released yet: `CacheStorage` is the hook, `FileSystemCacheStorage` and `RedisCacheStorage` ship; see [doc/middlewares.md](./doc/middlewares.md) §7
+- [x] Refined AutoThrottle (adaptive delay & concurrency based on latency) — not released yet: `AutoThrottleMiddleware` paces every domain by the latency of its own responses and slows down at once on a refusal; see [doc/middlewares.md](./doc/middlewares.md) §10
+- [x] Third-party middleware & pipeline plugin templates — not released yet: a project turns a plugin on by naming it in `PLUGINS`, `aiofox newplugin` creates a plugin package from a template and `aiofox plugins` lists the plugins installed and what each of them adds; see [doc/plugins.md](./doc/plugins.md)
 
 ---
 

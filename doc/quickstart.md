@@ -388,6 +388,7 @@ req = Request(**kwargs)
 | `example/login_quotes.py` | 登录：取出表单里的 CSRF 令牌，用 `FormRequest` 提交，带着会话 Cookie 抓取（`COOKIES_ENABLED`，见[实战场景示例手册 §14](./examples.md)） |
 | `example/ajax_quotes.py` | JSON 接口：读 `/api/quotes`，翻页信息来自返回的 JSON（见[实战场景示例手册 §15](./examples.md)） |
 | `example/proxy_pool_quotes.py` | 代理池：每个请求经池里的代理发出，被站点拒绝的页面换代理重抓（见[代理池与反爬检测](./anti-block.md)） |
+| `example/boss_zhipin.py` | 另一个站点的 Playwright 示例：BOSS 直聘的职位列表在一段 JavaScript 质询之后——整次抓取共用一个浏览器会话，页面动作在滚动加载时截下接口返回的 JSON，解析回落到 CSS 选择器，要求验证的页面由反爬检测标记 |
 | `example/redis_workers/` | 多进程共享 Redis 队列：`quotes_worker.py` 每个 worker 进程跑一份，`feeder.py` 从外部投递种子请求（见[实战场景示例手册 §16](./examples.md)） |
 | `example/redis_shards/` | 分片抓取：每片一个队列、一个节点负责，`quotes_shard.py` 每个节点跑一份并给自己的编号，`feeder.py` 往各片的队列投递（见[分布式分片与节点状态](./distributed.md)） |
 | `example/project_quotes/` | 标准项目模式完整示例（含 `aiofox.cfg`、`settings.py`、`spiders/quotes.py`、`start.py`） |

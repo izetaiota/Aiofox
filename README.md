@@ -203,6 +203,8 @@ More runnable examples, all against the same site:
 | [`example/redis_workers/`](https://github.com/izetaiota/Aiofox/tree/main/example/redis_workers) | A crawl shared by several worker processes through a Redis queue, fed from outside (`feeder.py`) |
 | [`example/redis_shards/`](https://github.com/izetaiota/Aiofox/tree/main/example/redis_shards) | The same crawl split in shards: one Redis queue and one node per shard, every request routed by a stable hash; `aiofox nodes` shows what each node has done |
 
+Against another site, [`example/boss_zhipin.py`](https://github.com/izetaiota/Aiofox/blob/main/example/boss_zhipin.py) crawls the job listings of BOSS Zhipin, whose search API sits behind a JavaScript challenge: one browser session for the whole crawl, a page action that captures the API's JSON while the page scrolls, CSS selectors as the fallback, and ban detection for the pages that ask for verification.
+
 ### Run Spiders
 
 ```shell
@@ -464,6 +466,7 @@ The full documentation lives in [`doc/`](https://github.com/izetaiota/Aiofox/tre
 | [FAQ & Troubleshooting](https://github.com/izetaiota/Aiofox/blob/main/doc/faq.md) | Redis callback rules, empty `start_urls`, `custom_settings` scope, `Settings.freeze`, resume after Ctrl+C, unencodable requests, files not downloading, performance |
 | [Migration from aioscpy](https://github.com/izetaiota/Aiofox/blob/main/doc/migrate-from-aioscpy.md) | Rename mapping, step-by-step migration, Python 3.12 changes |
 | [Testing & Contributing](https://github.com/izetaiota/Aiofox/blob/main/doc/testing-and-contributing.md) | Unit tests, coverage, profiling, type checking, ruff, the front end's checks and build, GitHub Actions, PEP 621 packaging, the Docker image |
+| [Contributing](https://github.com/izetaiota/Aiofox/blob/main/CONTRIBUTING.md) | Development setup, the checks to run, writing tests and documentation, pull requests |
 | [Roadmap](https://github.com/izetaiota/Aiofox/blob/main/ROADMAP.md) | Versioned roadmap (`v0.1.x` MVP → `v1.0.0`) & design tradeoffs |
 | [Gap Analysis & Backlog (中文)](https://github.com/izetaiota/Aiofox/blob/main/doc/gap-analysis.md) | Competitor gap analysis (Scrapy / Crawlee / scrapy-playwright / aioscpy), code-verified status, P1–P6 priorities, known defects |
 | [Changelog](https://github.com/izetaiota/Aiofox/blob/main/CHANGELOG.md) | Release history |
@@ -474,7 +477,7 @@ The full documentation lives in [`doc/`](https://github.com/izetaiota/Aiofox/tre
 python -W default -m tests.run_tests
 ```
 
-The suite runs 578 tests (about ten minutes); the end-to-end crawls dominate the runtime because each waits for the engine's 5-second idle heartbeat. The browser tests skip themselves unless the optional extra and a browser binary are installed (`pip install "aiofox[playwright]" && python -m playwright install chromium`), as do the Redis tests without `fakeredis` and the image-pipeline tests without Pillow (`pip install "aiofox[dev]"` installs both).
+The suite runs 876 tests (about thirteen minutes); the end-to-end crawls dominate the runtime because each waits for the engine's 5-second idle heartbeat. The browser tests skip themselves unless the optional extra and a browser binary are installed (`pip install "aiofox[playwright]" && python -m playwright install chromium`), as do the Redis tests without `fakeredis` and the image-pipeline tests without Pillow (`pip install "aiofox[dev]"` installs both).
 
 Type check the package with (configuration in `pyproject.toml` under `[tool.mypy]`):
 
@@ -494,7 +497,7 @@ See [Testing & Contributing](https://github.com/izetaiota/Aiofox/blob/main/doc/t
 
 ## 🤝 Contributing & Acknowledgements
 
-Issues and pull requests are welcome.
+Issues and pull requests are welcome. [CONTRIBUTING.md](https://github.com/izetaiota/Aiofox/blob/main/CONTRIBUTING.md) says how to set up a development environment, which checks to run, how tests and documentation are written, and what a pull request should look like.
 
 Aiofox stands on the shoulders of these excellent open-source projects:
 

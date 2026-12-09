@@ -4,7 +4,7 @@
 
 > **适用基线**：`v0.1.0`，`main` @ `a367b42`（2026-12-03）。
 >
-> **更新（2026-12-09）**：`v1.0.x` 的工作已实现、尚未发布：按域名的响应延迟自动限速（`AutoThrottleMiddleware`）、可插拔的缓存存储（`CacheStorage` 与 Redis 存储）、MongoDB / MySQL 管道、第三方插件模板（`PLUGINS`、`aiofox newplugin` / `aiofox plugins`）、多节点分片与节点状态（`ShardedRedisScheduler`、`NodeStatus`、`aiofox nodes`）。文中标注「`v1.0.x`，`main` 上未发版」的条目是落地后的最新状态。
+> **更新（2026-12-09）**：`v1.0.x` 的工作已实现、尚未发布：按域名的响应延迟自动限速（`AutoThrottleMiddleware`）、可插拔的缓存存储（`CacheStorage` 与 Redis 存储）、MongoDB / MySQL 管道、第三方插件模板（`PLUGINS`、`aiofox newplugin` / `aiofox plugins`）、多节点分片与节点状态（`ShardedRedisScheduler`、`NodeStatus`、`aiofox nodes`）。文中标注「`v1.0.x`，未发版」的条目是落地后的最新状态。
 >
 > **更新（2026-12-07）**：`v0.3.x` 阶段的 HTTP 处理器连接复用与证书校验、运行指标与 Prometheus 导出、代理池、反爬检测与分流钩子、指纹配置（`CURL_IMPERSONATE`、`PLAYWRIGHT_INIT_SCRIPTS`）、ruff、GitHub Actions、Dockerfile 与 compose、新示例（登录、JSON 接口、代理池、Redis 多进程）已实现并随 `v0.3.0` 发布（2026-12-07）。标注「（v0.3.x）」的「已实现」条目是落地后的最新状态。
 >
@@ -43,7 +43,7 @@ Scrapy / Crawlee / aioscpy 已经沉淀了很稳的调度底座，差距最先�
 | 能力 | 成熟框架做法 | Aiofox 现状 | 差距与待办 |
 |---|---|---|---|
 | 队列后端 | Redis / 外部队列 | ✅ 内存队列（默认）与 Redis 队列（`redis.asyncio` 有序集合优先级队列 + 同步生产者队列）；RabbitMQ 队列模块已存在，但没有对应的调度器类 | — |
-| 分布式多节点 | scrapy-redis 等分布式方案 | ✅ `RedisScheduler` 多实例共用同一队列键；worker 心跳、请求确认与在途回收（死亡 worker 的在途请求立即回队，`v0.2.x`）；显式分片（`v1.0.x`，`main` 上未发版）：`ShardedRedisScheduler` 每片一个队列、一个节点负责一片，请求按稳定哈希归片（`SHARD_BY`：按域名，或按请求指纹），各节点的状态由 `NodeStatus` 扩展写进 Redis、`aiofox nodes` 查看，见[分布式分片与节点状态](./distributed.md) | 🟡 静态分片：分片数与归片规则在一轮抓取里不能变，没有运行中的再均衡，也不跨多个 Redis 实例 |
+| 分布式多节点 | scrapy-redis 等分布式方案 | ✅ `RedisScheduler` 多实例共用同一队列键；worker 心跳、请求确认与在途回收（死亡 worker 的在途请求立即回队，`v0.2.x`）；显式分片（`v1.0.x`，未发版）：`ShardedRedisScheduler` 每片一个队列、一个节点负责一片，请求按稳定哈希归片（`SHARD_BY`：按域名，或按请求指纹），各节点的状态由 `NodeStatus` 扩展写进 Redis、`aiofox nodes` 查看，见[分布式分片与节点状态](./distributed.md) | 🟡 静态分片：分片数与归片规则在一轮抓取里不能变，没有运行中的再均衡，也不跨多个 Redis 实例 |
 | 暂停恢复、断点续爬 | Scrapy job 持久化；Crawlee 状态持久化 | ✅ 已实现（v0.2.x）：Ctrl+C / SIGTERM 走正常关闭（在途请求放回调度器，`finish_reason = shutdown`，`SHUTDOWN_TIMEOUT`）；`JOBDIR` 单机续爬（队列 / 在途 / 指纹三部分，原子写入，`finished` 时清空，`aiofox/libs/job.py`）；Redis 队列带确认与在途回收（`REDIS_WORKER_TTL` / `REDIS_INFLIGHT_TIMEOUT`）。文档 [断点续爬与 Redis](./persistence.md)。基线 `a367b42`：❌ 无 job 持久化机制；内存队列随进程退出清空 | —（两次快照之间的请求会重抓，可调小 `JOBDIR_SAVE_INTERVAL`） |
 | 去重过滤器（dupefilter） | dupefilter | ✅ 已实现（v0.1.x）：`aiofox.dupefilters.MemoryDupeFilter` + `request_fingerprint()`（HTTP 方法 + 规范化 URL + 请求体），`MemoryScheduler` / `RedisScheduler` 入队前判重，`DUPEFILTER_CLASS = None` 关闭；`RedisDupeFilter` 用 `ZADD NX` 让所有 worker 共享同一份指纹，`DUPEFILTER_TIMEOUT` 可设过期（v0.2.x）。基线 `a367b42`：❌ `Request.dont_filter` 只被透传和序列化（`aiofox/queue/convert.py:38`），调度器从不判重，重复入队的 URL 会被重复抓取 | — |
 
@@ -55,7 +55,7 @@ Scrapy / Crawlee / aioscpy 已经沉淀了很稳的调度底座，差距最先�
 | 按域名 / IP 独立并发 | 每域名一个 slot，各自限并发，避免封 IP | ✅ 已实现（v0.1.x）：下载器按主机名（或 `meta["download_slot"]`）为每个请求划分 Slot，各自限并发与延迟；浏览器请求走独立的 `playwright:<host>` Slot（`aiofox/core/downloader/__init__.py`）。基线 `a367b42`：🟡 `CONCURRENT_REQUESTS_PER_DOMAIN` / `_PER_IP` 配置项存在，但下载器只创建**一个全局 `Slot`**（`aiofox/core/downloader/__init__.py:78-79`），`DOWNLOAD_SLOT` 常量定义后从未使用——实际效果是所有域名共用一个并发上限 | —（按 IP 划分需自行用 `download_slot` 指定分组键） |
 | 请求延迟 | 按域名独立延迟，带随机抖动 | ✅ 已实现（v0.1.x）：`DOWNLOAD_DELAY` / `RANDOMIZE_DOWNLOAD_DELAY` 下沉到各 Slot，按域名独立计时。基线 `a367b42`：🟡 `DOWNLOAD_DELAY` + `RANDOMIZE_DOWNLOAD_DELAY` 生效，但延迟加在全局出队循环里（`aiofox/core/downloader/__init__.py:97-98`），是全局节拍而非按域名 | — |
 | 自动限流 | AutoThrottle：根据响应速度自动降速，避免封 IP | ✅ 已实现（v0.1.x）：改为 `Downloader.set_total_concurrency()` 直接作用于运行中的下载器（全局与各 Slot 一起缩放），不再写 `Settings`；默认仍关闭。基线 `a367b42`：🟡 `AdaptiveConcurrencyMiddleware` 存在但默认关闭，且**开启后启动即失败**：初始化调用 `settings.set('CONCURRENT_REQUESTS', …)`（`aiofox/middleware/adaptive_concurrency.py:36`），而 `Crawler.__init__` 已执行 `settings.freeze()`（`aiofox/crawler.py:34`），实测抛出 `TypeError: Trying to modify an immutable Settings object`。即使写入成功，`Downloader` 也只在启动时读取一次并发值，运行期修改设置不会生效 | —（按域名的延迟调节见下一行） |
-| AutoThrottle 式延迟调节 | 按域名的响应延迟调整请求间隔，被拒绝时放慢 | ✅ 已实现（`v1.0.x`，`main` 上未发版）：下载器中间件 `AutoThrottleMiddleware`（权重 805，`AUTOTHROTTLE_ENABLED`）给每个下载槽位记最近 `AUTOTHROTTLE_WINDOW_SIZE` 次响应的延迟，间隔定为 `max(平均延迟, 目标延迟) / 目标并发`；429 / 5xx、传输出错、被判为封禁时间隔立刻乘以 `AUTOTHROTTLE_PENALTY`，之后每个健康的窗口回落 10%。见 `doc/middlewares.md` 第 10 节 | — |
+| AutoThrottle 式延迟调节 | 按域名的响应延迟调整请求间隔，被拒绝时放慢 | ✅ 已实现（`v1.0.x`，未发版）：下载器中间件 `AutoThrottleMiddleware`（权重 805，`AUTOTHROTTLE_ENABLED`）给每个下载槽位记最近 `AUTOTHROTTLE_WINDOW_SIZE` 次响应的延迟，间隔定为 `max(平均延迟, 目标延迟) / 目标并发`；429 / 5xx、传输出错、被判为封禁时间隔立刻乘以 `AUTOTHROTTLE_PENALTY`，之后每个健康的窗口回落 10%。见 `doc/middlewares.md` 第 10 节 | — |
 
 ### 1.3 混合模式调度（最核心的差异化点）
 
@@ -97,7 +97,7 @@ Scrapy 的 Item / ItemLoader、校验、清洗、多条 Pipeline 链（入库、
 | Pipeline 链 | ✅ `ITEM_PIPELINES` 按优先级组成链，支持 `process_item` 及 `open_spider` / `close_spider` 钩子（`aiofox/middleware/itempipeline.py`、`aiofox/middleware/manager.py`） | — |
 | 内置导出（Feed Exporter） | ✅ 已实现（v0.1.x）：`FeedExporter` + JSON Lines / CSV 导出器（`aiofox/libs/extensions/feedexport.py`、`aiofox/exporters.py`），CLI `-o` / `-O` / `-t` 与 `FEEDS` 生效。基线 `a367b42`：❌ CLI 的 `-o` / `-O` / `-t` 选项已声明（`aiofox/commands/__init__.py:110-115`）但从未被读取，传入后**静默无效**；文档只给了自定义 JSONL Pipeline 示例（`doc/examples.md` §4） | XML 等更多格式 |
 | 文件 / 图片批量下载 | ✅ 已实现（v0.2.x）：`FilesPipeline` / `ImagesPipeline`（`aiofox/libs/pipelines/`）下载 Item 列出的 URL，按内容 SHA-1 哈希存储（同内容只存一份，再次出现记 `uptodate`），图片管道按魔数校验并支持缩略图与尺寸过滤（Pillow），并发由 `CONCURRENT_MEDIA_REQUESTS` 控制，下载经 `engine.download()` 走全部下载器中间件。文档 [文件与图片管道](./pipelines.md)。基线 `a367b42`：❌ 无 | — |
-| 多后端输出 | ✅ 数据库已实现（`main`，未发版）：`MongoPipeline` / `MySQLPipeline`（`aiofox/libs/pipelines/mongo.py`、`mysql.py`，可选依赖 `aiofox[mongodb]` / `aiofox[mysql]`）攒批写入、发不出去的批次保留重试、按唯一键去重，见[数据库管道](./databases.md)；本地文件与标准输出（v0.1.x）已内置；S3、消息队列仍需自写（在 `BufferedPipeline` 上给一个存储即可）。基线 `a367b42`：❌ 无内置，需自写 Pipeline | S3、消息队列 |
+| 多后端输出 | ✅ 数据库已实现（`v1.0.x`，未发版）：`MongoPipeline` / `MySQLPipeline`（`aiofox/libs/pipelines/mongo.py`、`mysql.py`，可选依赖 `aiofox[mongodb]` / `aiofox[mysql]`）攒批写入、发不出去的批次保留重试、按唯一键去重，见[数据库管道](./databases.md)；本地文件与标准输出（v0.1.x）已内置；S3、消息队列仍需自写（在 `BufferedPipeline` 上给一个存储即可）。基线 `a367b42`：❌ 无内置，需自写 Pipeline | S3、消息队列 |
 
 ---
 
@@ -107,9 +107,9 @@ Scrapy 的 Item / ItemLoader、校验、清洗、多条 Pipeline 链（入库、
 
 | 能力 | Aiofox 现状 | 差距与待办 |
 |---|---|---|
-| 扩展机制（不改源码接入自定义逻辑） | ✅ `MiddlewareManager` + `DOWNLOADER_MIDDLEWARES` / `ITEM_PIPELINES` / `EXTENSIONS`；Spider 上也可直接定义 `process_request` / `process_response` / `process_exception` 钩子（`aiofox/core/downloader/__init__.py:104-120`）。插件（`v1.0.x`，`main` 上未发版）：中间件、管道、扩展和设置可以做成独立的包，项目在 `PLUGINS` 里点名才生效，插件写的配置都在 `addon` 优先级（项目始终说了算），`aiofox newplugin` 从模板生成插件包、`aiofox plugins` 列出已安装的插件，见[插件](./plugins.md) | — |
+| 扩展机制（不改源码接入自定义逻辑） | ✅ `MiddlewareManager` + `DOWNLOADER_MIDDLEWARES` / `ITEM_PIPELINES` / `EXTENSIONS`；Spider 上也可直接定义 `process_request` / `process_response` / `process_exception` 钩子（`aiofox/core/downloader/__init__.py:104-120`）。插件（`v1.0.x`，未发版）：中间件、管道、扩展和设置可以做成独立的包，项目在 `PLUGINS` 里点名才生效，插件写的配置都在 `addon` 优先级（项目始终说了算），`aiofox newplugin` 从模板生成插件包、`aiofox plugins` 列出已安装的插件，见[插件](./plugins.md) | — |
 | 内置下载中间件 | ✅ 已实现（v0.2.x）：12 个全部登记在 `DOWNLOADER_MIDDLEWARES_BASE`（`aiofox/settings/default_settings.py`）——默认开启 `AdaptiveConcurrencyMiddleware` / `RetryMiddleware` / `DownloaderStats`，其余按设置启用：`HttpError` / `UserAgent` / `DefaultHeaders` / `Redirect` / `Cookies` / `HttpCache` / `HybridRouting` / `VerboseLogging` / `Snapshot`。文档 [内置中间件与缓存](./middlewares.md)。基线 `a367b42`：🟡 只有 `AdaptiveConcurrencyMiddleware` 和 `DownloaderStats` 两个（`aiofox/settings/default_settings.py:105-110`） | — |
-| Header、Cookie、UA、缓存中间件 | ✅ 已实现（v0.2.x）：`DefaultHeadersMiddleware`（只补缺失的头，列表值按域轮换）、`UserAgentMiddleware`（str / 列表 / callable）、`CookiesMiddleware`（`meta["cookiejar"]`、`dont_merge_cookies`、`COOKIES_DEBUG`）、`HttpCacheMiddleware`（自定义 Policy / Storage，浏览器渲染结果也缓存；存储后端可插拔——`v1.0.x`，`main` 上未发版：基类 `CacheStorage`，内置磁盘与 Redis 两种，见[内置中间件与缓存 §7](./middlewares.md#7-http-缓存)）。文档 [内置中间件与缓存](./middlewares.md)。基线 `a367b42`：❌ 均无；UA 随机化需借助 `anti-header` / `anti-useragent` 在 `process_request` 里手写 | — |
+| Header、Cookie、UA、缓存中间件 | ✅ 已实现（v0.2.x）：`DefaultHeadersMiddleware`（只补缺失的头，列表值按域轮换）、`UserAgentMiddleware`（str / 列表 / callable）、`CookiesMiddleware`（`meta["cookiejar"]`、`dont_merge_cookies`、`COOKIES_DEBUG`）、`HttpCacheMiddleware`（自定义 Policy / Storage，浏览器渲染结果也缓存；存储后端可插拔——`v1.0.x`，未发版：基类 `CacheStorage`，内置磁盘与 Redis 两种，见[内置中间件与缓存 §7](./middlewares.md#7-http-缓存)）。文档 [内置中间件与缓存](./middlewares.md)。基线 `a367b42`：❌ 均无；UA 随机化需借助 `anti-header` / `anti-useragent` 在 `process_request` 里手写 | — |
 | 代理 | 🟢 `meta["proxy"]` 指定单个代理（5 个 HTTP 后端均支持）；浏览器请求另有 `meta["playwright_proxy"]`（v0.2.x，绑定到该次请求的上下文）；代理池（v0.3.x，`PROXY_POOL_ENABLED`）自动分配、失败即换、健康检查，见[代理池](./anti-block.md) | — |
 | 重定向 | ✅ 已实现（v0.2.x）：`RedirectMiddleware` 在引擎里跟随（`REDIRECT_ENABLED` 开启后由中间件接管；默认跟随 `301 / 302 / 303 / 307 / 308`，上限 `REDIRECT_MAX_TIMES`，跨主机去掉凭证，`meta["dont_redirect"]` 按请求关闭）。文档 [内置中间件与缓存](./middlewares.md)。基线 `a367b42`：🟡 交给 HTTP 客户端库处理，没有 Redirect 中间件；httpx 后端写死 `follow_redirects=True` | — |
 | 重试 | ✅ 已实现（v0.1.x）：`aiofox.libs.downloadermiddlewares.retry.RetryMiddleware`，对超时 / 连接类异常与 `RETRY_HTTP_CODES` 自动重试。基线 `a367b42`：❌ 包内没有任何重试逻辑：下载失败后除非中间件 / Spider 钩子把请求转回队列，否则该请求只会留下错误日志，不会重试 | — |
@@ -139,14 +139,14 @@ Scrapy 的 Item / ItemLoader、校验、清洗、多条 Pipeline 链（入库、
 
 | 能力 | Aiofox 现状 | 差距与待办 |
 |---|---|---|
-| CLI 基础命令 | ✅ `startproject`、`genspider`、`onespider`、`crawl`、`runspider`、`version`；`v0.1.x` 新增 `new`、`run`；`v0.2.x` 新增 `shell`、`list`；`v1.0.x` 新增 `newplugin`、`plugins`（`main` 上未发版） | — |
+| CLI 基础命令 | ✅ `startproject`、`genspider`、`onespider`、`crawl`、`runspider`、`version`；`v0.1.x` 新增 `new`、`run`；`v0.2.x` 新增 `shell`、`list`；`v1.0.x` 新增 `newplugin`、`plugins`、`nodes`（未发版） | — |
 | 交互调试 | 🟡 部分实现（v0.2.x）：`aiofox shell`（`fetch` / `view` / `await_`、`--snapshot` / `-c` / 标准输入 / `--spider`，下载走真实引擎与中间件）与 `aiofox list` 已实现（`aiofox/commands/shell.py`、`aiofox/commands/list.py`，文档 [调试工具](./debugging.md)）；`parse`、`fetch`、`bench` 命令仍无 | `parse`、`fetch`、`bench` |
-| 完整文档 | ✅ `doc/` 下 19 篇（快速开始、架构、配置参考、组件、示例、FAQ、API、迁移、测试贡献、中英文索引、Playwright、续爬与 Redis、内置中间件与缓存、文件与图片管道、调试工具、差距分析、运行指标与 Prometheus、代理池与反爬检测）+ `CHANGELOG.md`；`v0.2.x` 新增 `doc/persistence.md`、`doc/middlewares.md`、`doc/pipelines.md`、`doc/debugging.md`，`v0.3.x` 新增 `doc/metrics.md`、`doc/anti-block.md` | — |
-| 示例 | ✅ `doc/examples.md` 16 个场景（`v0.2.x` 新增自动路由、HTTP 缓存、文件 / 图片管道、断点续爬四节，`v0.3.x` 新增登录、JSON 接口、Redis 多进程三节，代理一节改为内置代理池）+ `example/` 七个示例：`v0.1.x` 的 `hybrid_quotes.py`（静态 HTTP + JS 渲染混合），`v0.2.x` 的 `auto_routing_quotes.py`（自动路由 + 截图），`v0.3.x` 的 `login_quotes.py`（CSRF 登录）、`ajax_quotes.py`（JSON 接口翻页）、`proxy_pool_quotes.py`（代理池 + 反爬检测）与 `redis_workers/`（多进程共享 Redis 队列 + 外部投递）。基线 `a367b42`：🟡 三个示例，缺登录态、代理池、分布式场景 | — |
+| 完整文档 | ✅ `doc/` 下 24 篇（快速开始、架构、配置参考、组件、示例、FAQ、API、迁移、测试贡献、中英文索引、Playwright、续爬与 Redis、内置中间件与缓存、文件与图片管道、调试工具、差距分析、运行指标与 Prometheus、代理池与反爬检测、Web UI、本地抓包配合图片管道、数据库管道、插件、分布式分片与节点状态）+ `CHANGELOG.md` + 根目录的英文贡献指南 `CONTRIBUTING.md`；`v0.2.x` 新增 `doc/persistence.md`、`doc/middlewares.md`、`doc/pipelines.md`、`doc/debugging.md`，`v0.3.x` 新增 `doc/metrics.md`、`doc/anti-block.md`，Web UI 阶段新增 `doc/webui.md`，`v1.0.x` 新增 `doc/databases.md`、`doc/plugins.md`、`doc/distributed.md` | — |
+| 示例 | ✅ `doc/examples.md` 17 个场景（`v0.2.x` 新增自动路由、HTTP 缓存、文件 / 图片管道、断点续爬四节，`v0.3.x` 新增登录、JSON 接口、Redis 多进程三节，代理一节改为内置代理池，`v1.0.x` 新增分片一节）+ `example/` 十个示例：`v0.1.x` 的 `hybrid_quotes.py`（静态 HTTP + JS 渲染混合），`v0.2.x` 的 `auto_routing_quotes.py`（自动路由 + 截图），`v0.3.x` 的 `login_quotes.py`（CSRF 登录）、`ajax_quotes.py`（JSON 接口翻页）、`proxy_pool_quotes.py`（代理池 + 反爬检测）与 `redis_workers/`（多进程共享 Redis 队列 + 外部投递），以及 `boss_zhipin.py`（BOSS 直聘：浏览器会话、截取接口 JSON 的页面动作、反爬检测）与 `v1.0.x` 的 `redis_shards/`（分片抓取：每片一个队列、一个节点负责）。基线 `a367b42`：🟡 三个示例，缺登录态、代理池、分布式场景 | — |
 | 日志分级 | ✅ loguru 分级、级别图标、文件轮转（`LOG_FILE`） | — |
 | 请求 / 响应快照、错误栈 | ✅ 已实现（v0.2.x）：`SnapshotMiddleware`（`SNAPSHOT_DIR`，每个响应连同请求存一个 pickle，`meta["dont_snapshot"]` 排除），`aiofox shell --snapshot` 离线回放，`load_snapshot()` 可在代码里打开。文档 [调试工具](./debugging.md)。基线 `a367b42`：🟡 异常有 traceback 日志；没有请求 / 响应快照 | — |
 | 监控 | 🟢 Prometheus 指标已实现（v0.3.x，`PROMETHEUS_ENABLED`，文本格式自带渲染、无运行时依赖）；`LogStats` 周期日志带失败数与已用时间；Web UI 已实现（`aiofox web`：在浏览器里启动、观察、停止爬虫，带实时日志、item 与进度，别处启动的抓取设置 `WEB_REPORT_DIR` 后同样出现在里面，见 [Web UI](./webui.md)） | — |
-| 测试与 CI | ✅ 37 个测试模块共 684 个用例（`python -W default -m tests.run_tests`，含本地 HTTP 服务端到端、真实浏览器（抓取与 Web UI 的冒烟测试）、fakeredis 上的 Redis、连接复用 / 代理池 / 反爬检测与类型注解 / mypy 测试；依赖缺失时相应用例自动跳过）；GitHub Actions（`.github/workflows/ci.yml`）：`lint`（`ruff check` + `compileall` + `mypy`）、`test`（Ubuntu 上 Python 3.12 / 3.13 各跑一遍全量，装好 chromium）、`build`（`python -m build` + `twine check` + 确认 wheel 带着全部界面文件和模板文件）、`web`（重新构建界面并与提交的文件逐字节比对），失败的用例在运行页面上有注解与汇总，失败时保留测试日志 | — |
+| 测试与 CI | ✅ 44 个测试模块共 876 个用例（`python -W default -m tests.run_tests`，含本地 HTTP 服务端到端、真实浏览器（抓取与 Web UI 的冒烟测试）、fakeredis 上的 Redis、连接复用 / 代理池 / 反爬检测与类型注解 / mypy 测试；依赖缺失时相应用例自动跳过）；GitHub Actions（`.github/workflows/ci.yml`）：`lint`（`ruff check` + `compileall` + `mypy`）、`test`（Ubuntu 上 Python 3.12 / 3.13 各跑一遍全量，装好 chromium）、`build`（`python -m build` + `twine check` + 确认 wheel 带着全部界面文件和模板文件）、`web`（重新构建界面并与提交的文件逐字节比对），失败的用例在运行页面上有注解与汇总，失败时保留测试日志 | — |
 
 ---
 
@@ -157,8 +157,8 @@ Scrapy 的 Item / ItemLoader、校验、清洗、多条 Pipeline 链（入库、
 | 标准打包 | ✅ PEP 621 `pyproject.toml`，`requires-python >= 3.12` | — |
 | 版本号、changelog、semver | ✅ `aiofox/VERSION` + `CHANGELOG.md`（Keep a Changelog + Semantic Versioning） | 持续维护 |
 | 类型注解 | ✅ 已实现（v0.2.x）：全包类型注解并随包发布 `py.typed`，`pyproject.toml` 配置 `[tool.mypy]`（仓库根目录 `python -m mypy`，0 错误），`tests/test_type_annotations.py` 守住注解完整。基线 `a367b42`：🟡 约 7% 的函数带返回类型注解（522 个中 38 个） | — |
-| 社区流程 | 🟡 issue 模板与 PR 模板已有（`v0.3.x`，`.github/ISSUE_TEMPLATE`、`.github/pull_request_template.md`）；`CONTRIBUTING.md` 仍无，贡献指南在 `doc/testing-and-contributing.md` | 英文贡献指南（`CONTRIBUTING.md`） |
-| 兼容性 | ✅ 声明 Python 3.12 / 3.13，Windows / macOS / Linux；`Dockerfile` 已有（`v0.3.x`：`python:3.12-slim` 上的 `http` 与带 Playwright + Chromium 的 `browser` 两个 target）与 `deploy/docker-compose.yml`（Redis + 共享队列的 worker） | — |
+| 社区流程 | ✅ issue 模板与 PR 模板（`v0.3.x`，`.github/ISSUE_TEMPLATE`、`.github/pull_request_template.md`）与英文贡献指南 `CONTRIBUTING.md`（`v1.0.x`；中文的约定在 `doc/testing-and-contributing.md` 第 5 节） | — |
+| 兼容性 | ✅ 声明 Python 3.12 / 3.13，Windows / macOS / Linux；`Dockerfile` 已有（`v0.3.x`：`python:3.12-slim` 上的 `http` 与带 Playwright + Chromium 的 `browser` 两个 target）与 `deploy/docker-compose.yml`（Redis + 共享队列的 worker）、`deploy/docker-compose.shards.yml`（Redis + 三个分片节点） | — |
 | 依赖锁定 | 🟡 `playwright` extra 未锁版本；浏览器内核需手动执行 `playwright install chromium`，没有自动安装流程 | None |
 | 工具链配置 | ✅ `[tool.mypy]`（v0.2.x）与 `[tool.ruff]`（v0.3.x，最小规则集 `E9` + `F`）已配置；测试用标准库 `unittest`（`python -m tests.run_tests`） | — |
 
@@ -179,7 +179,7 @@ Scrapy 的 Item / ItemLoader、校验、清洗、多条 Pipeline 链（入库、
 | P1 | 浏览器池 + 混合调度策略（最核心差异化） | 下载器分发层（按 `meta["playwright"]` 路由）；浏览器上下文池、实例回收；HTTP 槽与浏览器槽分离；自动路由规则；崩溃 / 卡死自动重启 | 1.3、2 | 已完成：按 `meta["playwright"]` 路由、浏览器上下文池、独立浏览器 Slot、崩溃自动重启（`v0.1.x`）；自动路由规则已随 `v0.2.x` 补齐（`HybridRoutingMiddleware`） |
 | P2 | 持久队列 + 断点续爬、基础去重 | request fingerprint + seen 集合（内存 / Redis）；job 持久化、暂停恢复 | 1.1 | 已完成（`v0.2.x`）：优雅退出、`JOBDIR` 续爬、Redis 队列确认与在途回收、`RedisDupeFilter`（`MemoryDupeFilter` 为 `v0.1.x`）；多节点分片与节点状态已完成（`v1.0.x`，未发版） |
 | P3 | 标准中间件、重试、限速 | 内置 RetryMiddleware（错误分类、最大次数、指数退避、`Retry-After`）；DefaultHeaders / UA / Cookies / Redirect 中间件；按域名 slot；修复自适应并发 | 1.2、4 | 已完成（`v0.2.x`）：DefaultHeaders / UA / Cookies / Redirect / HttpCache 中间件（重试、按域名 Slot、自适应并发修复为 `v0.1.x`） |
-| P4 | Item 与 Pipeline 导出 | Item / 校验；Feed Exporter（打通已声明的 `-o` / `-O` / `-t`）；文件 / 图片 Pipeline | 3 | `Item` / 校验、Feed Exporter 已完成（`-o` / `-O` / `-t` 已打通）；文件 / 图片 Pipeline 已完成（`v0.2.x`）；MongoDB / MySQL 管道已完成（`main`，未发版） |
+| P4 | Item 与 Pipeline 导出 | Item / 校验；Feed Exporter（打通已声明的 `-o` / `-O` / `-t`）；文件 / 图片 Pipeline | 3 | `Item` / 校验、Feed Exporter 已完成（`-o` / `-O` / `-t` 已打通）；文件 / 图片 Pipeline 已完成（`v0.2.x`）；MongoDB / MySQL 管道已完成（`v1.0.x`，未发版） |
 | P5 | 文档、示例、CLI、调试 shell | `aiofox shell` / `list`；分场景示例；CI；issue / PR 模板 | 6、7 | 已完成：`aiofox new` / `run`、`doc/playwright.md` 与混合示例（`v0.1.x`），`shell` / `list`、调试与专题文档、自动路由示例（`v0.2.x`），CI、issue / PR 模板、登录 / JSON 接口 / 代理池 / Redis 多进程示例（`v0.3.x`） |
 | P6 | 代理健康、指纹、监控指标 | 代理池 + 健康检测 + 轮换策略；UA / TLS 指纹联动；Prometheus 指标 | 5 | 已完成（`v0.3.x`）：代理池 + 健康检测、Prometheus 指标、反爬检测标记与分流、`CURL_IMPERSONATE` 与初始化脚本；UA / TLS 指纹联动未做 |
 

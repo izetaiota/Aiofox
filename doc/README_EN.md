@@ -168,6 +168,7 @@ python -m mypy    # needs pip install "aiofox[dev]"; config in pyproject.toml [t
 - [FAQ & Troubleshooting](./faq.md)
 - [Migration from aioscpy & Python 3.12 Upgrade](./migrate-from-aioscpy.md)
 - [Testing & Contributing](./testing-and-contributing.md)
+- [Contributing (English)](../CONTRIBUTING.md)
 - [Gap Analysis & Engineering Backlog（差距分析与优化路线）](./gap-analysis.md)
 
 ---
