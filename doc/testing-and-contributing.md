@@ -60,6 +60,7 @@ aiofox version     # AIOFOX 0.3.0
 | `tests/test_files_pipeline.py` | `FilesPipeline` / `ImagesPipeline` 单元测试（用假 `engine.download` 代替真实下载）：内容哈希存储、`uptodate` 复用、统计、管道构造，缩略图与尺寸过滤（未装 Pillow 时自动跳过） |
 | `tests/test_db_pipelines.py` | MongoDB / MySQL 管道：Item 转文档、攒批与定时刷写、发不出去的批次保留重试、整批被拒时对半分开、收尾时正在写的刷写被等完、唯一键、MySQL 断线重连、按设置构造与缺驱动时的报错，以及用替身存储和 SQLite 存储的端到端抓取；两个存储的用例未装驱动时自动跳过 |
 | `tests/test_integration_services.py` | 对真实服务器：Redis 上的 HTTP 缓存（两次抓取）、MongoDB / MySQL 管道真写真读（唯一键覆盖、17 MB 的条目、连接被服务器断开后的重连）和两次真实抓取。只有设置了 `TEST_REDIS_URI` / `TEST_MONGO_URI` / `TEST_MYSQL_HOST` 才会连，否则整组跳过 |
+| `tests/test_plugins.py` | 插件：插件能写什么（压到 `addon` 优先级、项目 / 爬虫 / 命令行优先、删不掉项目给的配置、出错后配置对象恢复原状）、点了名的插件在 `Crawler` 上的结果（组件、顺序、项目关掉插件的组件、不是插件时的报错）、`aiofox plugins`（用假的入口点验输出与退出码）、`aiofox newplugin`（生成的文件、名字校验、生成的包能加载并把它自带的测试跑一遍），以及两次真实抓取 |
 | `tests/test_debugging.py` | 调试工具：`VERBOSE_LOGGING` 详细日志、快照存取（`load_snapshot`）、`aiofox list`、`aiofox shell`（`-c`、标准输入、`fetch` / `view` / `await_`、`--snapshot`、`--spider`、退出码与引擎停止） |
 | `tests/test_downloader_signals.py` | 下载器发送 `request_reached_downloader` / `response_downloaded` 的时机与顺序、失败的信号处理器不影响下载、`request_left_downloader` 不发送 |
 | `tests/test_error_logs.py` | 引擎从错误中恢复时的 ERROR 日志带 traceback（起始请求失败、向调度器确认失败、爬取状态保存与心跳失败、关闭爬虫失败） |
@@ -72,7 +73,7 @@ aiofox version     # AIOFOX 0.3.0
 | `tests/test_webui_server.py` | `aiofox web` 的接口与页面：登录（默认账号 aiofox / aiofox、免密、密码、令牌与 Cookie、失败延时）、请求来源的限制、从界面启动抓取并读回（参数、状态、停止、重跑、删除、清理）、列表分页与汇总、事件流（Server-Sent Events）、静态文件与单页应用的回退、未构建界面时的说明、`aiofox web` 在独立进程里运行 |
 | `tests/test_webui_external.py` | 别处启动的抓取：任务目录的扫描（只认写完整的文件、启动中的不被抢占）、上报目录与任务目录是否同一个、真实的 `aiofox run` 进程被界面接管、读回、停止、被强杀记为失败、界面启动前就跑完的抓取作为历史出现 |
 | `tests/test_webui_browser.py` | 用 Playwright 打开构建好的界面：从爬虫页启动一个抓取，在它的任务页看到结束，在任务列表里看到它已完成（没有 chromium 或没有构建产物时自动跳过） |
-| `tests/test_check_wheel.py` | `.github/scripts/check_wheel.py`：wheel 里是否带着与仓库一致的全部界面文件 |
+| `tests/test_check_wheel.py` | `.github/scripts/check_wheel.py`：wheel 里是否带着与仓库一致的全部界面文件和全部模板文件（`aiofox startproject` / `aiofox newplugin` 复制的那一批） |
 
 运行全部测试（建议开启 `-W default` 检查弃用警告）：
 
@@ -175,7 +176,7 @@ python -m mypy
 |---|---|
 | `lint` | Python 3.12：`ruff check .`、`compileall`（告警视为错误）、`python -m mypy` |
 | `test` | Python 3.12 与 3.13 各一遍：安装 `.[dev,playwright]` 与 chromium 后运行 `python -W default -m tests.run_tests`；每个失败的用例以注解的形式标在运行页面上（测试名、抛出位置、异常），页面顶部有汇总；失败时保留测试日志产物 |
-| `build` | `python -m build`、`twine check dist/*`，确认 wheel 里带着与仓库一致的全部界面文件（`.github/scripts/check_wheel.py`），并上传构建出的分发包 |
+| `build` | `python -m build`、`twine check dist/*`，确认 wheel 里带着与仓库一致的全部界面文件和全部模板文件（`.github/scripts/check_wheel.py`），并上传构建出的分发包 |
 | `web` | Node.js 22 与 pnpm：安装前端的依赖，ESLint、样式检查、类型检查与构建，然后把构建结果与仓库里提交的界面文件逐字节比对（见 [2.6 节](#26-界面web)） |
 
 Pull Request 模板（`.github/pull_request_template.md`）里的清单就是这几项：测试全绿、`ruff` 与 `mypy` 无报告、文档与实际行为一致。Issue 模板在 `.github/ISSUE_TEMPLATE/`。
@@ -244,7 +245,7 @@ python -m pstats crawl.prof
 pip install build twine
 python -m build
 twine check dist/*
-python .github/scripts/check_wheel.py dist/*.whl   # wheel 里带着与仓库一致的全部界面文件
+python .github/scripts/check_wheel.py dist/*.whl   # wheel 里带着与仓库一致的全部界面文件和模板文件
 ```
 
 更新版本号只需修改 `aiofox/VERSION`（例如改为 `0.1.1`），重新构建即可，构建过程不会自动篡改版本号。
@@ -287,6 +288,6 @@ docker build \
    - 使用标准 `datetime.now(timezone.utc)` 而非 `datetime.utcnow()`
    - 使用 `inspect.iscoroutinefunction` 而非 `asyncio.iscoroutinefunction`
    - 不使用 Python 2 遗留语法（`class X(object):`、`super(Cls, self)`、`from __future__ import ...`）
-   - 若新增非 `.py` 包内静态文件，请同步更新 `MANIFEST.in` 与 `pyproject.toml` 中的 `[tool.setuptools.package-data]`
+   - 若新增非 `.py` 包内静态文件，请同步更新 `MANIFEST.in` 与 `pyproject.toml` 中的 `[tool.setuptools.package-data]`（界面文件和 `aiofox/templates/` 下的模板由 `.github/scripts/check_wheel.py` 核对确实进了 wheel）
 6. **开源协议合规**：本项目采用 MIT 协议并 fork 自 `ihandmine/aioscpy`，修改与分发时请保留 `LICENSE` 中上游原作者与本项目的版权声明。
 7. **改了界面**：`web/` 里的任何改动都要重新构建（`pnpm build`）并把 `aiofox/libs/webui/static/` 里的产物一起提交，否则 CI 的比对会失败；第三方许可声明 `NOTICE.txt` 由构建生成，不用手改（见 [2.6 节](#26-界面web)）。

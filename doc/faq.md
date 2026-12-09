@@ -334,3 +334,24 @@ python -m playwright install chromium
 
 **解决**：
 想换成自己的，在项目的 `settings.py` 里设置 `WEB_USERNAME` 和 `WEB_PASSWORD`（或者启动时用 `-s WEB_PASSWORD=…`）。设了之后忘了，密码就在这个文件里。不想登录，把 `WEB_PASSWORD` 设成空字符串（`WEB_PASSWORD = ''`），这只在监听本机地址时允许；监听别的机器能访问的地址（`--host 0.0.0.0` 等）时，密码不能为空，也不能还是默认的 `aiofox`。详见 [Web UI](./webui.md) 第 5 节。
+
+---
+
+## Q27：装了一个插件包，为什么抓取里没有它？怎么覆盖插件给的设置、关掉它的某个组件？
+
+**原因**：
+装上包什么都不变。插件只在一个项目把它点名进 `PLUGINS` 之后才生效：
+
+```python
+PLUGINS = {"aiofox_demo.Plugin": 0}
+```
+
+**解决**：
+在项目的 `settings.py` 里加上这一行（`aiofox plugins` 列出机器上装了哪些插件、各自的插件类在哪），启动日志里会有一行 `Enabled plugins`。插件写的每一样东西都在 `addon` 优先级，低于项目自己的配置，所以在 `settings.py` 里直接写同名设置就是覆盖它：
+
+```python
+DEMO_HEADER = "2"                                                    # 插件给的默认值不再生效
+DOWNLOADER_MIDDLEWARES = {"aiofox_demo.middlewares.DemoMiddleware": None}   # 不要这个中间件
+```
+
+详见[插件](./plugins.md)。

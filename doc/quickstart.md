@@ -66,6 +66,7 @@ Aiofox 安装后会注册命令行入口 `aiofox`（也可通过 `python -m aiof
 |---|---|---|---|
 | `startproject` | `aiofox startproject <project_name> [project_dir]` | 否 | 生成标准 Aiofox 项目脚手架 |
 | `new` | `aiofox new <project_name> [project_dir]` | 否 | `startproject` 的快捷写法 |
+| `newplugin` | `aiofox newplugin <name> [project_dir]` | 否 | 从模板生成一个可 `pip install` 的插件包（默认建在 `aiofox-<name>/`），见 [插件](./plugins.md) |
 | `genspider` | `aiofox genspider [options] <name> [domain]` | 否（项目内写入 `spiders/`） | 根据模板生成爬虫（默认 `basic` 模板），从 `domain` 开始抓取 |
 | `onespider` | `aiofox onespider [options] <name> [domain]` | 否 | 生成可独立运行的单文件爬虫（默认 `crawl` 模板），从 `domain` 开始抓取 |
 | `crawl` | `aiofox crawl [options] <spider>` | **是** | 在项目目录中按 `Spider.name` 启动爬虫 |
@@ -73,6 +74,7 @@ Aiofox 安装后会注册命令行入口 `aiofox`（也可通过 `python -m aiof
 | `run` | `aiofox run [options] [<spider_file> \| <spider>]` | 否 | 传入 `.py` 文件时等同 `runspider`；传入爬虫名时等同 `crawl`；在只有一个爬虫的项目目录中不带参数可直接运行 |
 | `shell` | `aiofox shell [options] [url]` | 否 | 抓取一个 URL（或用 `--snapshot` 打开离线快照）并进入带完整抓取上下文的交互式控制台，试选择器（见 [调试工具](./debugging.md)） |
 | `list` | `aiofox list` | **是** | 列出项目内全部爬虫名，每行一个，按名称排序 |
+| `plugins` | `aiofox plugins` | 否 | 列出已安装的插件和每个插件登记的中间件、管道、扩展与设置；在项目目录内还标出哪些已被 `PLUGINS` 启用（见 [插件](./plugins.md)） |
 | `web` | `aiofox web [--host ADDRESS] [--port PORT] [--no-browser]` | **是** | 打开项目的 Web UI：在浏览器里启动、观察和停止爬虫，默认监听 `127.0.0.1:8090` 并打开浏览器，登录的账号和密码默认都是 `aiofox`（见 [Web UI](./webui.md)） |
 | `version` | `aiofox version [-v]` | 否 | 打印当前 Aiofox 版本号 |
 

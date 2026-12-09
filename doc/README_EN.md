@@ -27,6 +27,7 @@ Aiofox is derived from [ihandmine/aioscpy](https://github.com/ihandmine/aioscpy)
 - **Item Model & Feed Export**: Declarative `Item` / `Field` with validation, and JSON Lines / CSV export through `-o` / `-O` / `-t` or the `FEEDS` setting.
 - **Media Pipelines & `engine.download()`**: `FilesPipeline` / `ImagesPipeline` store the files and images an item lists by content hash (SHA-1), with thumbnails and size filters for images (Pillow); `await crawler.engine.download(request, spider)` bypasses the scheduler but keeps every downloader middleware.
 - **Database Pipelines**: `MongoPipeline` / `MySQLPipeline` (optional extras `aiofox[mongodb]` / `aiofox[mysql]`) store items in batches, keep a batch the database does not take for the next try, and store one record per value of a unique key.
+- **Plugins**: middlewares, item pipelines, extensions and settings can ship as packages of their own; a project turns one on by naming it in `PLUGINS`, and whatever a plugin stores has the `addon` priority, below everything the project, the spider and the command line give. `aiofox newplugin <name>` creates a plugin package from a template, `aiofox plugins` lists the plugins installed and what each of them adds ([guide, in Chinese](./plugins.md)).
 - **Debugging CLI & Type Annotations**: `aiofox shell` interactive console (`fetch` / `view` / `--snapshot`) and `aiofox list`; the whole package is type-annotated and ships `py.typed`, checked with mypy (`pip install "aiofox[dev]"` then `python -m mypy`).
 - **Lightweight Dependency Injection**: Automatic `self.di` and `loguru` logger injection with console Unicode icon auto-detection (`LOG_ICON` / `LOG_FILE_ICON`).
 - **Runtime Metrics**: `MetricsMiddleware` counts attempts, responses, failures and latency per spider and domain on `crawler.metrics`; `PROMETHEUS_ENABLED` serves them at `/metrics`.
@@ -157,6 +158,7 @@ python -m mypy    # needs pip install "aiofox[dev]"; config in pyproject.toml [t
 - [Downloader Middlewares & Cache（内置中间件与缓存）](./middlewares.md)
 - [Files & Images Pipelines（文件与图片管道）](./pipelines.md)
 - [Database Pipelines: MongoDB / MySQL（数据库管道）](./databases.md)
+- [Plugins: `PLUGINS`, `aiofox newplugin`, `aiofox plugins`（插件）](./plugins.md)
 - [Debugging Tools（调试工具）](./debugging.md)
 - [Playwright Browser Rendering](./playwright.md)
 - [Runtime Metrics & Prometheus（运行指标与 Prometheus）](./metrics.md)

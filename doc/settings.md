@@ -12,6 +12,7 @@ Aiofox 使用带优先级的 `Settings` 对象，数值越高优先级越高：
 |---|---|---|
 | `default` | `0` | 框架内置 `aiofox/settings/default_settings.py` |
 | `command` | `10` | CLI 子命令的 `default_settings` |
+| `addon` | `15` | `PLUGINS` 里点名的插件写入的配置（不管插件自己要哪个优先级，见[插件](./plugins.md)） |
 | `project` | `20` | 项目 `settings.py` 与 `AIOFOX_*` 环境变量 |
 | `spider` | `30` | Spider 类属性 `custom_settings` |
 | `cmdline` | `40` | CLI 命令行 `-s NAME=VALUE` / `-L` / `--logfile` 等参数 |
@@ -138,10 +139,12 @@ Aiofox 底层采用 `loguru` 记录彩色结构化日志：
 | 配置项 | 默认值 | 说明 |
 |---|---|---|
 | `DOWNLOADER_MIDDLEWARES` | `{}` | 用户自定义下载器中间件 `{类路径: 权重}`，设为 `None` 可禁用基础中间件 |
-| `DOWNLOADER_MIDDLEWARES_BASE` | `HttpErrorMiddleware: 50`, `UserAgentMiddleware: 400`, `AdaptiveConcurrencyMiddleware: 500`, `DefaultHeadersMiddleware: 550`, `RetryMiddleware: 550`, `RedirectMiddleware: 600`, `CookiesMiddleware: 700`, `HttpCacheMiddleware: 750`, `ProxyPoolMiddleware: 760`, `HybridRoutingMiddleware: 800`, `BanDetectionMiddleware: 810`, `MetricsMiddleware: 845`, `DownloaderStats: 850`, `VerboseLoggingMiddleware: 900`, `SnapshotMiddleware: 950` | 框架内置下载器中间件清单（建议勿直接覆写，通过 `DOWNLOADER_MIDDLEWARES` 增删）。其中 `AdaptiveConcurrencyMiddleware`、`RetryMiddleware`、`MetricsMiddleware`、`DownloaderStats` 默认生效，其余按需开启，见 §2.15、§2.17、§2.18、§2.19 与 §2.20 |
+| `DOWNLOADER_MIDDLEWARES_BASE` | `HttpErrorMiddleware: 50`, `UserAgentMiddleware: 400`, `AdaptiveConcurrencyMiddleware: 500`, `DefaultHeadersMiddleware: 550`, `RetryMiddleware: 550`, `RedirectMiddleware: 600`, `CookiesMiddleware: 700`, `HttpCacheMiddleware: 750`, `ProxyPoolMiddleware: 760`, `HybridRoutingMiddleware: 800`, `AutoThrottleMiddleware: 805`, `BanDetectionMiddleware: 810`, `MetricsMiddleware: 845`, `DownloaderStats: 850`, `VerboseLoggingMiddleware: 900`, `SnapshotMiddleware: 950` | 框架内置下载器中间件清单（建议勿直接覆写，通过 `DOWNLOADER_MIDDLEWARES` 增删）。其中 `AdaptiveConcurrencyMiddleware`、`RetryMiddleware`、`MetricsMiddleware`、`DownloaderStats` 默认生效，其余按需开启，见 §2.15、§2.18、§2.19、§2.20 与 §2.21 |
 | `ITEM_PIPELINES` | `{}` | 用户自定义 Item 处理管道 `{类路径: 权重}`，按权重从小到大执行；管道抛出 `DropItem` 的 Item 不会被导出 |
+| `ITEM_PIPELINES_BASE` | `{}` | 插件登记的 Item 管道 `{类路径: 权重}`，与 `ITEM_PIPELINES` 合并后执行；项目在 `ITEM_PIPELINES` 里写 `None` 关掉、写数字改顺序，见[插件](./plugins.md) |
+| `PLUGINS` | `{}` | 要启用的插件 `{插件类路径: 任意值}`，按字典顺序生效，值不参与排序；装了包不写在这里就不生效，见[插件](./plugins.md) |
 | `EXTENSIONS` | `{}` | 用户自定义扩展 `{类路径: 权重}` |
-| `EXTENSIONS_BASE` | `CoreStats: 0`, `LogStats: 0`, `PrometheusExporter: 0`, `FeedExporter: 500` | 框架内置扩展（`PrometheusExporter` 由 `PROMETHEUS_ENABLED` 打开，见 §2.18） |
+| `EXTENSIONS_BASE` | `CoreStats: 0`, `LogStats: 0`, `PrometheusExporter: 0`, `FeedExporter: 500` | 框架内置扩展（`PrometheusExporter` 由 `PROMETHEUS_ENABLED` 打开，见 §2.19） |
 | `DOWNLOADER_STATS` | `True` | 是否启用 `DownloaderStats` 统计请求/响应字节数与状态码分布 |
 | `LOGSTATS_INTERVAL` | `60.0` | `LogStats` 打印抓取速率（pages/min、items/min）、失败请求数与已用时间的时间间隔（秒），设为 `0` 关闭 |
 | `STATS_CLASS` | `"aiofox.libs.statscollectors.MemoryStatsCollector"` | 统计数据收集器类 |

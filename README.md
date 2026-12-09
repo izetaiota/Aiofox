@@ -32,6 +32,7 @@
 - **Item model and feed export** — declarative `Item` / `Field` with validation before the pipelines, and JSON Lines / CSV export through `-o` / `-O` / `-t` or the `FEEDS` setting.
 - **Media pipelines & `engine.download()`** — `FilesPipeline` / `ImagesPipeline` download the URLs an item lists and store them by content hash (SHA-1, no duplicates), with thumbnails and size filters for images (Pillow); `await crawler.engine.download(request, spider)` bypasses the scheduler but keeps every downloader middleware.
 - **Database pipelines** — `MongoPipeline` / `MySQLPipeline` (optional extras `aiofox[mongodb]` / `aiofox[mysql]`) store items in batches: a batch the database does not take is kept for the next try, only what the database refuses for good is given up, and a unique key stores one record per value.
+- **Plugins** — package middlewares, item pipelines, extensions and settings of your own as a pip-installable plugin and name it in `PLUGINS`; installing the package alone changes nothing, and whatever a plugin stores has the `addon` priority, so the project's own settings always win. `aiofox newplugin <name>` creates a plugin package from a template and `aiofox plugins` lists the plugins installed and what each of them adds.
 - **Playwright page actions & screenshots** — declarative `playwright_page_action` steps (click / fill / press / scroll / wait) or a callable receiving the page, screenshots into the response meta or to disk, per-request `playwright_cookies` / `playwright_proxy`, and context fingerprint settings (`PLAYWRIGHT_USER_AGENT`, `PLAYWRIGHT_VIEWPORT`, `PLAYWRIGHT_LOCALE`, `PLAYWRIGHT_TIMEZONE_ID`).
 - **Distributed crawling with Redis** — `RedisScheduler` backed by `redis.asyncio` sorted-set priority queues with per-worker heartbeats and in-flight recovery, `RedisDupeFilter` sharing fingerprints across workers, plus a synchronous producer queue for external task feeders.
 - **Debugging CLI & typed package** — `aiofox shell` interactive console (`fetch` / `view` / `--snapshot`, runs with the project's settings and middlewares) and `aiofox list`; the whole package is type-annotated and ships `py.typed`, checked with mypy (`pip install "aiofox[dev]"` then `python -m mypy`).
@@ -222,6 +223,10 @@ aiofox list
 # (sign in as aiofox / aiofox, the defaults)
 aiofox web
 
+# Plugins: create one from a template, and list those installed with what they add
+aiofox newplugin demo
+aiofox plugins
+
 # List all CLI commands
 aiofox -h
 ```
@@ -387,6 +392,16 @@ MONGO_UNIQUE_KEY = "url"                    # one document per URL: a later item
 
 Items are written in batches (`MONGO_BATCH_SIZE`, `MONGO_FLUSH_INTERVAL`); a batch the database does not take is kept and tried again, and what is still not written when the crawl ends is said in the log ([guide, in Chinese](https://github.com/izetaiota/Aiofox/blob/main/doc/databases.md)).
 
+### Plugins
+
+```python
+# A plugin is a package of its own; naming its class here is what turns it on
+PLUGINS = {"aiofox_demo.Plugin": 0}
+DEMO_HEADER = "2"                 # what the project gives wins over the plugin's default
+```
+
+`aiofox newplugin demo` creates the package this names (a downloader middleware, an item pipeline and their settings); `aiofox plugins` lists what each installed plugin adds. Whatever a plugin stores has the `addon` priority, below the project's settings, so a project can override any of it or switch one of its components off ([guide, in Chinese](https://github.com/izetaiota/Aiofox/blob/main/doc/plugins.md)).
+
 ### Response Parsing API
 
 ```python
@@ -419,6 +434,7 @@ The full documentation lives in [`doc/`](https://github.com/izetaiota/Aiofox/tre
 | [Downloader Middlewares & Cache](https://github.com/izetaiota/Aiofox/blob/main/doc/middlewares.md) | The opt-in built-in middlewares: auto browser routing, headers / UA, redirects, cookies, HTTP error filtering, HTTP cache; writing your own |
 | [Files & Images Pipelines](https://github.com/izetaiota/Aiofox/blob/main/doc/pipelines.md) | `FilesPipeline` / `ImagesPipeline`, content-hash storage, thumbnails and size filters, `engine.download()` |
 | [Database Pipelines (中文)](https://github.com/izetaiota/Aiofox/blob/main/doc/databases.md) | `MongoPipeline` / `MySQLPipeline`: what an item becomes, batches, what happens when a write fails, unique keys, writing a store of your own |
+| [Plugins (中文)](https://github.com/izetaiota/Aiofox/blob/main/doc/plugins.md) | `PLUGINS`, the `addon` priority, writing a plugin, `aiofox newplugin`, `aiofox plugins` |
 | [Debugging Tools](https://github.com/izetaiota/Aiofox/blob/main/doc/debugging.md) | `aiofox shell`, `aiofox list`, verbose logging, offline snapshots, type checking |
 | [Playwright Browser Rendering](https://github.com/izetaiota/Aiofox/blob/main/doc/playwright.md) | Per-request HTTP / browser routing, waits, `session_id` isolation, page actions, screenshots, per-request cookies & proxies, crash recovery |
 | [Runtime Metrics & Prometheus](https://github.com/izetaiota/Aiofox/blob/main/doc/metrics.md) | Built-in metrics per spider and domain, `crawler.metrics`, custom metrics, the `/metrics` endpoint |

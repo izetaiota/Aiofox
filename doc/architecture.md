@@ -72,6 +72,7 @@ aiofox/
 ├── VERSION                     # 版本号文件（当前 0.3.0）
 ├── cmdline.py                  # CLI 命令发现、参数解析与执行分发
 ├── crawler.py                  # Crawler 与 CrawlerProcess
+├── plugins.py                  # 插件：应用 PLUGINS、把插件写的配置压到 addon 优先级、查插件登记了什么
 ├── inject.py                   # 依赖注入容器（DependencyInjection / CSlot / call_grace_instance）
 ├── spider.py                   # Spider 基类
 ├── signals.py                  # 全局事件信号定义
@@ -92,6 +93,8 @@ aiofox/
 │   ├── run.py                  # 运行单文件或项目内爬虫
 │   ├── shell.py                # aiofox shell：交互式调试控制台（可离线打开快照）
 │   ├── list.py                 # aiofox list：列出项目内爬虫
+│   ├── plugins.py              # aiofox plugins：列出已安装的插件和它们登记的组件
+│   ├── newplugin.py            # aiofox newplugin：从模板生成插件包
 │   └── version.py              # 打印版本信息
 ├── core/
 │   ├── engine.py               # ExecutionEngine 与引擎 Slot（task_beat / heart_beat、在途请求跟踪、engine.download）
@@ -151,7 +154,7 @@ aiofox/
 ├── settings/
 │   ├── __init__.py             # Settings / BaseSettings / 优先级管理
 │   └── default_settings.py     # 框架全部默认配置
-├── templates/                  # startproject / genspider / onespider 代码模板
+├── templates/                  # startproject / genspider / onespider 的代码模板，与 newplugin 的插件包模板（plugin/）
 └── utils/                      # 工具集（log / tools / common / signal / ossignal / curl / template / othtypes）
 ```
 

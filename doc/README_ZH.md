@@ -14,12 +14,13 @@
 |---|---|
 | [快速入门与开发指南](./quickstart.md) | Python 3.12+ 安装与可选依赖组、全部 CLI 命令与参数、`aiofox.cfg` 配置查找、项目/单文件开发模式、`Spider`/`Request`/`Response`/`cURL` API 与示例索引 |
 | [系统架构与运行原理](./architecture.md) | 整体异步数据流图、源码目录结构、依赖注入容器（`DI`/`CSlot`）、`task_beat` 调度节拍、背压与内存 GC、优雅信号退出 |
-| [配置项完全参考手册](./settings.md) | 5 级配置优先级、`AIOFOX_*` 环境变量规则，以及源码全量配置参考表格（含自动重试、请求去重、续爬、内置中间件与缓存、自动限速、Playwright、Item 导出、文件 / 图片管道、数据库管道、Web UI 与抓取进度上报） |
+| [配置项完全参考手册](./settings.md) | 6 级配置优先级（含插件写入的 `addon`）、`AIOFOX_*` 环境变量规则，以及源码全量配置参考表格（含自动重试、请求去重、续爬、内置中间件与缓存、自动限速、插件、Playwright、Item 导出、文件 / 图片管道、数据库管道、Web UI 与抓取进度上报） |
 | [核心组件指南](./components.md) | 5 种 HTTP 下载后端（`httpx`/`aiohttp`/`requests`/`curl_cffi`/`pyhttpx`）、内存/Redis 分布式调度与 RabbitMQ 队列、请求去重过滤、下载中间件、`Item` 模型与 Item Pipeline、扩展（含 `FeedExporter`、`WebReporter`）、14 个信号、异常体系、日志系统与命令 |
 | [断点续爬与 Redis](./persistence.md) | Ctrl+C 优雅退出（在途请求放回调度器）、`JOBDIR` 单机续爬、Redis 队列的确认与在途回收、`RedisDupeFilter` 跨进程去重 |
 | [内置中间件与缓存](./middlewares.md) | 全部内置下载器中间件（按设置开启）：自动路由到浏览器、默认请求头 / UA、重定向、Cookie、HTTP 错误状态码过滤、HTTP 缓存，以及自定义中间件写法 |
 | [文件与图片管道](./pipelines.md) | `FilesPipeline` / `ImagesPipeline` 按内容哈希存储、缩略图与尺寸过滤（Pillow）、`engine.download()` 接口 |
 | [数据库管道](./databases.md) | `MongoPipeline` / `MySQLPipeline`：Item 转成的文档、攒批写入与统计、写失败时的保留重试与放弃规则、唯一键（后来覆盖先来的）、写自己的存储、可选依赖 `aiofox[mongodb]` / `aiofox[mysql]` |
+| [插件](./plugins.md) | 把中间件、管道、扩展和设置做成 Aiofox 之外的包：项目在 `PLUGINS` 里点名才生效，插件写的一切都在 `addon` 优先级（项目始终说了算）；`aiofox newplugin` 从模板生成插件包，`aiofox plugins` 列出已安装的插件和它们登记的组件 |
 | [调试工具](./debugging.md) | `aiofox shell` 交互式控制台、`aiofox list`、`VERBOSE_LOGGING` 详细日志、`SNAPSHOT_DIR` 离线快照、类型注解与 mypy |
 | [Playwright 浏览器渲染](./playwright.md) | 按请求切换 HTTP / 浏览器、安装、等待页面渲染、页面动作与截图、按请求的 Cookie 与代理、上下文指纹设置、`session_id` 会话隔离、资源拦截、并发与崩溃恢复、当前限制与排错 |
 | [运行指标与 Prometheus](./metrics.md) | 内置指标（按爬虫和域名的尝试 / 响应 / 失败 / 耗时、Item 去向、下载器 gauge）、`crawler.metrics` 读取与自定义指标、统计汇总、`/metrics` 端点与相关设置 |
@@ -55,6 +56,7 @@ Aiofox 衍生自 [ihandmine/aioscpy](https://github.com/ihandmine/aioscpy)，保
 - **HTTP / 浏览器混合采集**：带 `meta["playwright"] = True` 的请求交给 Playwright 浏览器池（会话隔离、资源拦截、崩溃自动重启），其余请求照常走 HTTP；支持声明式页面动作（点击 / 填表 / 滚动 / 等待）、截图、按请求的 Cookie 与代理、上下文指纹设置
 - **Item 模型与数据导出**：声明式 `Item` / `Field` 自动校验，`-o` / `-O` / `-t` 一键导出 JSON Lines / CSV；`FilesPipeline` / `ImagesPipeline` 按内容哈希下载文件与图片（缩略图、尺寸过滤），`engine.download()` 供回调与管道直接下载；`MongoPipeline` / `MySQLPipeline` 把 Item 攒批存进 MongoDB / MySQL（可选依赖，按唯一键去重，发不出去的批次留着重试）
 - **调试命令与完整类型注解**：`aiofox shell` 交互式控制台（`fetch` / `view` / `--snapshot`）、`aiofox list`；全包类型注解并随包发布 `py.typed`，mypy 检查保持 0 错误（配置见 `pyproject.toml`）；GitHub Actions 在 Python 3.12 / 3.13 上跑 ruff、mypy 与全量测试，并重新构建界面与提交的文件比对，仓库自带 `Dockerfile` 与 `deploy/docker-compose.yml`
+- **插件**：自己的中间件、管道、扩展和设置可以做成独立的 pip 包，项目在 `PLUGINS` 里点名才生效，插件写的配置都低于项目自己的；`aiofox newplugin` 生成一个现成的插件包，`aiofox plugins` 列出装了哪些、各自登记了什么
 - **轻量依赖注入与日志适配**：通过 `call_grace_instance` 自动注入 `self.di` 与 `loguru` 日志器，自动适配控制台 Unicode 图标
 
 ---

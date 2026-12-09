@@ -124,7 +124,7 @@ Already shipped in the current codebase:
 ### Extra Features
 - [x] Pluggable cache backends (local disk / Redis) — shipped on `main` after `v0.4.x`, not released yet: `CacheStorage` is the hook, `FileSystemCacheStorage` and `RedisCacheStorage` ship; see [doc/middlewares.md](./doc/middlewares.md) §7
 - [x] Refined AutoThrottle (adaptive delay & concurrency based on latency) — shipped on `main` after `v0.4.x`, not released yet: `AutoThrottleMiddleware` paces every domain by the latency of its own responses and slows down at once on a refusal; see [doc/middlewares.md](./doc/middlewares.md) §10
-- [ ] Third-party middleware & pipeline plugin templates
+- [x] Third-party middleware & pipeline plugin templates — shipped on `main` after `v0.4.x`, not released yet: a project turns a plugin on by naming it in `PLUGINS`, `aiofox newplugin` creates a plugin package from a template and `aiofox plugins` lists the plugins installed and what each of them adds; see [doc/plugins.md](./doc/plugins.md)
 
 ---
 
