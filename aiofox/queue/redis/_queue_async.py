@@ -194,6 +194,12 @@ class PriorityQueue(BaseQueue):
         """Leave the worker set (on a normal shutdown)."""
         await self.server.zrem(self.workers_key, self.worker_id)
 
+    async def live_workers_size(self) -> int:
+        """Workers whose heartbeat is recent, this one included: the queue is
+        being served while there are some."""
+        since = time.time() - self.worker_ttl
+        return int(await self.server.zcount(self.workers_key, since, '+inf') or 0)
+
     async def inflight_size(self) -> int:
         """Requests in flight, for every worker."""
         workers = await self.server.zrange(self.workers_key, 0, -1)

@@ -62,6 +62,11 @@ class Scheduler:
         dupefilter_cls = crawler.DI.load_object(path)
         return crawler.DI.create_instance(dupefilter_cls, crawler.settings, crawler)
 
+    def queue_for(self, request: Request) -> Any:
+        """The queue *request* goes to: the scheduler's own, unless a scheduler
+        keeps several and finds the right one from the request."""
+        return self.queue
+
     async def enqueue_request(self, request: Request) -> bool:
         if not request.dont_filter and self.dupefilter is not None \
                 and await _resolve(self.dupefilter.request_seen(request)):
@@ -72,7 +77,7 @@ class Scheduler:
         if self.stats:
             self.stats.inc_value('scheduler/enqueued/redis', spider=self.spider)
         try:
-            await self.queue.push(request)
+            await self.queue_for(request).push(request)
         except (TypeError, ValueError, AttributeError, pickle.PickleError) as exc:
             # a meta value the queue cannot serialize (a lambda, a closure...): one
             # request is lost, which must not take the whole crawl down with it
@@ -141,7 +146,7 @@ class Scheduler:
             # queue can resume them in a later run.
             if self.stats:
                 self.stats.inc_value('scheduler/enqueued/redis', spider=self.spider)
-            await self.queue.push(request)
+            await self.queue_for(request).push(request)
             await self.release(request)
             remove_request = getattr(slot, 'remove_request', None)
             if remove_request is not None:

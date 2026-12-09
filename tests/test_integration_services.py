@@ -4,7 +4,8 @@ Nothing here has an address of its own, so nothing here reaches a server that
 was not meant for these tests: a class skips itself unless its variable is set
 (as it never is on CI).
 
-- ``TEST_REDIS_URI``, for example ``redis://127.0.0.1:26379/0``: the HTTP cache kept in Redis.
+- ``TEST_REDIS_URI``, for example ``redis://127.0.0.1:26379/0``: the HTTP cache kept in Redis, and a
+  crawl in two shards.
 - ``TEST_MONGO_URI``, for example ``mongodb://127.0.0.1:27018``: the MongoDB pipeline.
 - ``TEST_MYSQL_HOST``, with ``TEST_MYSQL_PORT``, ``TEST_MYSQL_USER``, ``TEST_MYSQL_PASSWORD`` and
   ``TEST_MYSQL_DB`` (which default to 3306, ``root``, ``''`` and ``aiofox``): the MySQL pipeline.
@@ -13,11 +14,13 @@ The servers are asked for what a crawl asks of them, a document of 17 MB
 included. What a test writes goes under a name of its own (a key prefix, a
 database, a table) and is removed when it is over.
 """
+import asyncio
 import json
 import os
 import unittest
 from unittest.mock import MagicMock
 
+from aiofox import call_grace_instance
 from aiofox.libs.pipelines import MongoPipeline, MongoStore, MySQLPipeline, MySQLStore
 from aiofox.settings import Settings
 from aiofox.utils.log import LogFormatter, logger
@@ -25,6 +28,7 @@ from aiofox.utils.log import LogFormatter, logger
 from test_crawl_e2e import _CrawlCase
 from test_db_pipelines import _Pages, _Stats
 from test_middlewares_e2e import _Recording
+from test_sharded_scheduler import _ShardSpider
 
 REDIS_URI = os.environ.get('TEST_REDIS_URI')
 MONGO_URI = os.environ.get('TEST_MONGO_URI')
@@ -90,6 +94,39 @@ class TestTheCacheOnAServer(_CrawlCase):
         self.assertEqual(len(keys), 2)
         self.assertTrue(all(0 < self.redis.ttl(key) <= 300 for key in keys))
         self.assertTrue(all(self.redis.get(key).endswith(b'</body></html>') for key in keys))
+
+
+@unittest.skipUnless(REDIS_URI, 'TEST_REDIS_URI is not set')
+class TestACrawlInShardsOnAServer(_CrawlCase):
+    """Two nodes of one crawl, each serving its shard, on a real Redis."""
+
+    def setUp(self):
+        super().setUp()
+        import redis
+        self.redis = redis.Redis.from_url(REDIS_URI)
+        self.prefix = own_name('shards')
+        self.addCleanup(lambda: self.redis.delete(*self.redis.keys(f'{self.prefix}*')))
+
+    async def test_each_page_is_fetched_once_by_whichever_node_serves_its_shard(self):
+        settings = {'REDIS_URI': REDIS_URI, 'QUEUE_KEY': f'{self.prefix}:%(spider)s:requests',
+                    'DUPEFILTER_KEY': f'{self.prefix}:%(spider)s:dupefilter', 'SHARD_BY': 'request'}
+        process = call_grace_instance("crawler_process", Settings({
+            'LOG_LEVEL': 'ERROR', 'RETRY_BACKOFF_BASE': 0, **_ShardSpider.custom_settings, **settings}))
+        crawlers = [process.create_crawler(_ShardSpider, start_urls=[f'{self.base}/job'],
+                                           settings=Settings({**settings, 'SHARD_ID': shard}))
+                    for shard in (0, 1)]
+        for crawler in crawlers:
+            process.crawl(crawler)
+        await asyncio.wait_for(process.run(), timeout=90)
+
+        self.assertEqual(self.hits('/job'), 1)
+        for n in range(1, 13):
+            self.assertEqual(self.hits(f'/job/{n}'), 1, n)
+        pages = [crawler.stats.get_value('response_received_count') or 0 for crawler in crawlers]
+        self.assertEqual(sum(pages), 13)
+        # a crawl that ended cleanly leaves nothing behind but the fingerprints
+        keys = sorted(key.decode() for key in self.redis.keys(f'{self.prefix}*'))
+        self.assertTrue(keys and all(':dupefilter' in key for key in keys), keys)
 
 
 # -- MongoDB ------------------------------------------------------------------

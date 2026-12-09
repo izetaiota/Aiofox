@@ -142,6 +142,11 @@ DI_CREATE_CLS = {
 QUEUE_KEY = '%(spider)s:requests'
 REDIS_WORKER_TTL = 30  # seconds without a heartbeat before a RedisScheduler worker counts as dead
 REDIS_INFLIGHT_TIMEOUT = 600  # seconds a live worker may keep a request in flight before it is given back; 0 disables
+# Shards (aiofox.core.scheduler.redis.ShardedRedisScheduler, see doc/distributed.md): a crawl split
+# in SHARD_COUNT queues, each served by one node, the one given its number in SHARD_ID
+SHARD_COUNT = 1
+SHARD_ID = None  # the shard this node serves; it has to be set when SHARD_COUNT is above 1
+SHARD_BY = 'domain'  # what decides the shard of a request: 'domain' (its host) or 'request' (its fingerprint)
 
 # Crawl state of the in-memory scheduler (see doc/persistence.md)
 JOBDIR = None  # directory the crawl state is written to; set it to resume an interrupted crawl

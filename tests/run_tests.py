@@ -184,8 +184,14 @@ from test_plugins import (
     TestThePluginsCommand,
     TestWhatAPluginMayStore,
 )
+from test_sharded_scheduler import (
+    TestACrawlOnShards,
+    TestTheShardedScheduler,
+    TestWhichShardARequestBelongsTo,
+)
 # Against real servers, only when the environment says where they are: they skip themselves otherwise
 from test_integration_services import (
+    TestACrawlInShardsOnAServer,
     TestTheCacheOnAServer,
     TestTheDatabasePipelinesOnACrawl,
     TestTheMongoPipelineOnAServer,
@@ -278,6 +284,8 @@ TEST_CASES = (
     TestPluginsOnACrawl,
     TestThePluginsCommand,
     TestTheNewPluginCommand,
+    TestWhichShardARequestBelongsTo,
+    TestTheShardedScheduler,
     TestVerboseLogging,
     TestSnapshot,
     TestListCommand,
@@ -344,7 +352,9 @@ TEST_CASES = (
     TestRedisHttpCacheEndToEnd,
     TestDbPipelinesEndToEnd,
     TestPluginsEndToEnd,
+    TestACrawlOnShards,
     TestTheCacheOnAServer,
+    TestACrawlInShardsOnAServer,
     TestTheMongoPipelineOnAServer,
     TestTheMySQLPipelineOnAServer,
     TestTheDatabasePipelinesOnACrawl,
