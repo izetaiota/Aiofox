@@ -50,16 +50,18 @@ aiofox version     # AIOFOX 0.3.0
 | `tests/test_retry_middleware.py` | `RetryMiddleware` 的状态码 / 异常重试、指数退避、`Retry-After` 与放弃规则 |
 | `tests/test_playwright_pool.py` | 用假 Playwright 测试 `BrowserPool` 与 `PlaywrightDownloadHandler`：上下文复用与回收、崩溃重启、会话上下文、资源拦截、等待与错误映射、指纹设置、页面动作（click / fill / press / scroll / wait）、截图、按请求的 Cookie 与代理、`playwright_timeout` 时间预算 |
 | `tests/test_feed_export.py` | `Item` / `Field` 校验、JSON Lines / CSV 导出器、`FeedExporter` 与 CLI 导出选项 |
-| `tests/test_cli_commands.py` | `aiofox new`（含生成的项目中间件可被启用）、`aiofox run`、`aiofox genspider`（可选域名、生成的爬虫不做修改即可运行）、抓取在启动阶段失败时进程以退出码 1 结束、每个命令的帮助都能格式化、`-L` / `--logfile` / `--nolog` 日志选项 |
+| `tests/test_cli_commands.py` | `aiofox new`（含生成的项目中间件可被启用）、`aiofox run`、`aiofox genspider`（可选域名、生成的爬虫不做修改即可运行）、抓取在启动阶段失败时进程以退出码 1 结束、每个命令的帮助都能格式化（恰好折在冒号后面的帮助文字不会被当成标题）、`-L` / `--logfile` / `--nolog` 日志选项 |
 | `tests/test_queue_convert.py` | `Request` / `FormRequest` / `JsonRequest` 经调度队列序列化往返后字段完整保留 |
 | `tests/test_redis_scheduler.py` | Redis 队列（出队 + 在途集合 + Lua 脚本回收死亡 worker 的请求）、`RedisScheduler`、连接配置（`REDIS_URI` / `REDIS_TCP`）与 `RedisDupeFilter`；跑在 `fakeredis[lua]` 上，未安装时自动跳过 |
+| `tests/test_sharded_scheduler.py` | 分片调度器 `ShardedRedisScheduler`：请求归哪一片（主机名而不是端口或大小写决定、`download_slot` 优先、按请求指纹、映射与 `Request` 结果一致、换个进程结果不变）、每个节点只取自己那一片、发现的请求进它该去的队列、共享指纹、挂掉的节点的在途回请求回到自己那一片、什么时候等别的分片、设置错误时的提示与内存去重的警告，以及两次真实抓取（本地测试站的 13 页各抓一次）；跑在 `fakeredis[lua]` 上，未安装时自动跳过 |
+| `tests/test_node_status.py` | `NodeStatus` 扩展（按周期写、键的过期时间、停止写入后自动消失、结束时写关闭原因并保留、Redis 写不进去只是警告）、状态的读取（按爬虫、字节与文本、缺字段）、`aiofox nodes` 的表格 / JSON / `--watch` / 没有节点 / 连不上 Redis，以及一次自己报告自己的真实抓取；跑在 fakeredis 上，未安装时自动跳过 |
 | `tests/test_jobdir.py` | `JOBDIR` 状态写入与恢复：队列 / 在途 / 指纹三部分、临时文件原子替换、正常跑完清空、跳过 `start_requests()`，以及端到端续爬 |
 | `tests/test_graceful_shutdown.py` | Ctrl+C / SIGTERM 走正常关闭：在途请求放回调度器、`finish_reason = shutdown`、状态落盘，含端到端用例 |
 | `tests/test_builtin_middlewares.py` | 内置下载器中间件单元测试（按中间件管理器的方式经依赖注入构建）：请求头工具、按设置启用（opt-in）、`DefaultHeaders`、`UserAgent`、`Redirect`、`HttpError`、`Cookies`、自动路由 `HybridRouting`、HTTP 缓存（含自定义 Policy / Storage）、下载异常映射与被忽略的请求 |
 | `tests/test_middlewares_e2e.py` | 内置中间件的端到端抓取：重定向、Cookie、请求头、HTTP 错误过滤、HTTP 缓存（含浏览器渲染页缓存）与自动路由；浏览器用例未装 Playwright 时自动跳过 |
 | `tests/test_files_pipeline.py` | `FilesPipeline` / `ImagesPipeline` 单元测试（用假 `engine.download` 代替真实下载）：内容哈希存储、`uptodate` 复用、统计、管道构造，缩略图与尺寸过滤（未装 Pillow 时自动跳过） |
 | `tests/test_db_pipelines.py` | MongoDB / MySQL 管道：Item 转文档、攒批与定时刷写、发不出去的批次保留重试、整批被拒时对半分开、收尾时正在写的刷写被等完、唯一键、MySQL 断线重连、按设置构造与缺驱动时的报错，以及用替身存储和 SQLite 存储的端到端抓取；两个存储的用例未装驱动时自动跳过 |
-| `tests/test_integration_services.py` | 对真实服务器：Redis 上的 HTTP 缓存（两次抓取）、MongoDB / MySQL 管道真写真读（唯一键覆盖、17 MB 的条目、连接被服务器断开后的重连）和两次真实抓取。只有设置了 `TEST_REDIS_URI` / `TEST_MONGO_URI` / `TEST_MYSQL_HOST` 才会连，否则整组跳过 |
+| `tests/test_integration_services.py` | 对真实服务器：Redis 上的 HTTP 缓存（两次抓取）、分片抓取（同一进程里两个分片抓本地测试站，每页恰好一次）、MongoDB / MySQL 管道真写真读（唯一键覆盖、17 MB 的条目、连接被服务器断开后的重连）和两次真实抓取。只有设置了 `TEST_REDIS_URI` / `TEST_MONGO_URI` / `TEST_MYSQL_HOST` 才会连，否则整组跳过 |
 | `tests/test_plugins.py` | 插件：插件能写什么（压到 `addon` 优先级、项目 / 爬虫 / 命令行优先、删不掉项目给的配置、出错后配置对象恢复原状）、点了名的插件在 `Crawler` 上的结果（组件、顺序、项目关掉插件的组件、不是插件时的报错）、`aiofox plugins`（用假的入口点验输出与退出码）、`aiofox newplugin`（生成的文件、名字校验、生成的包能加载并把它自带的测试跑一遍），以及两次真实抓取 |
 | `tests/test_debugging.py` | 调试工具：`VERBOSE_LOGGING` 详细日志、快照存取（`load_snapshot`）、`aiofox list`、`aiofox shell`（`-c`、标准输入、`fetch` / `view` / `await_`、`--snapshot`、`--spider`、退出码与引擎停止） |
 | `tests/test_downloader_signals.py` | 下载器发送 `request_reached_downloader` / `response_downloaded` 的时机与顺序、失败的信号处理器不影响下载、`request_left_downloader` 不发送 |
@@ -84,18 +86,21 @@ python -W default -m tests.run_tests
 端到端抓取是整套测试的主要耗时来源：每个用例都要等待引擎 5 秒心跳判定空闲。以下用例在依赖缺失时自动跳过（`pip install "aiofox[playwright]" && python -m playwright install chromium` 装齐浏览器环境；`pip install "aiofox[dev]"` 装齐 fakeredis / Pillow / mypy / SOCKS 库）：
 
 - 真实浏览器用例（`test_crawl_e2e.py`、`test_middlewares_e2e.py`、`test_ban_detection.py`、`test_fingerprints.py` 与 `test_debugging.py` 中驱动真实浏览器的部分）需要 Playwright 与 chromium；`test_webui_browser.py` 还需要构建好的界面（构建产物在仓库里，只有把它删掉时才会跳过）；
-- `test_redis_scheduler.py` 里连接 Redis 的用例（`TestRedisQueue` / `TestProducerQueue` / `TestRedisScheduler` / `TestRedisDupeFilter`）需要 `fakeredis[lua]`（`TestRedisConfiguration` 只构造客户端，不需要）；
+- `test_redis_scheduler.py` 里连接 Redis 的用例（`TestRedisQueue` / `TestProducerQueue` / `TestRedisScheduler` / `TestRedisDupeFilter`）需要 `fakeredis[lua]`（`TestRedisConfiguration` 只构造客户端，不需要）；`test_sharded_scheduler.py` 同样需要 `fakeredis[lua]`（回收走 Lua 脚本），`test_node_status.py` 只需要 `fakeredis`；
 - `test_proxy_pool.py` 的 SOCKS 用例只跑装了对应 SOCKS 库的处理器（httpx 需要 `socksio`，requests 需要 `PySocks`，aiohttp 需要 `aiohttp-socks`），curl_cffi 用例与 `test_fingerprints.py` 的 `CURL_IMPERSONATE` 用例需要 curl_cffi；
 - `test_files_pipeline.py` 的图片管道用例（`TestImagesPipeline`，含缩略图与尺寸过滤）需要 Pillow；
 - `test_db_pipelines.py` 的 `TestMongoStore` / `TestMySQLStore` 需要 pymongo / pymysql（`pip install "aiofox[mongodb]"` / `pip install "aiofox[mysql]"`）；其余用例用替身，不需要驱动；
 - `test_integration_services.py` 只在环境变量指明服务器时才连：`TEST_REDIS_URI`、`TEST_MONGO_URI`、`TEST_MYSQL_HOST`（可配 `TEST_MYSQL_PORT` / `TEST_MYSQL_USER` / `TEST_MYSQL_PASSWORD` / `TEST_MYSQL_DB`）。它对服务器是真写（含 17 MB 的条目），只该指向一次性的测试服务器，例如：
 
   ```shell
+  docker run -d --rm -p 127.0.0.1:26379:6379 redis:7-alpine
   docker run -d --rm -p 127.0.0.1:27018:27017 mongo:7
   docker run -d --rm -p 127.0.0.1:23306:3306 -e MYSQL_ROOT_PASSWORD=secret mysql:8.3
-  TEST_MONGO_URI=mongodb://127.0.0.1:27018 TEST_MYSQL_HOST=127.0.0.1 TEST_MYSQL_PORT=23306 \
-      TEST_MYSQL_PASSWORD=secret python -m unittest tests/test_integration_services.py -v
+  TEST_REDIS_URI=redis://127.0.0.1:26379/0 TEST_MONGO_URI=mongodb://127.0.0.1:27018 TEST_MYSQL_HOST=127.0.0.1 \
+      TEST_MYSQL_PORT=23306 TEST_MYSQL_PASSWORD=secret python -m unittest tests/test_integration_services.py -v
   ```
+
+  Redis 上的两组用例用自己的键前缀并在结束时删掉它们（缓存条目、分片的队列和指纹），不清空整个库。
 - `test_type_annotations.py` 的 `TestMypy` 需要 mypy。
 
 其余用例不依赖这些可选包。

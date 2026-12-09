@@ -101,7 +101,7 @@ Already shipped in the current codebase:
 
 **Goal:** Align with mainstream production scraping expectations while keeping the core lean.
 
-> **Status (2026-12-07):** the ticked items below shipped in `v0.3.0` (released 2026-12-07), together with connection reuse in the HTTP handlers (`DOWNLOAD_KEEP_ALIVE`, `DOWNLOAD_TLS_VERIFY`) that came out of it, except the Web UI, which came after it and is not released yet; the unticked ones stay open for `v1.0.0`. What shipped is listed in the [Changelog](./CHANGELOG.md); the guides are [doc/anti-block.md](./doc/anti-block.md), [doc/metrics.md](./doc/metrics.md) and [doc/webui.md](./doc/webui.md).
+> **Status (2026-12-07, updated 2026-12-09):** the ticked items below shipped in `v0.3.0` (released 2026-12-07), together with connection reuse in the HTTP handlers (`DOWNLOAD_KEEP_ALIVE`, `DOWNLOAD_TLS_VERIFY`) that came out of it; the items marked *not released yet* came after it and wait for the next release. What shipped is listed in the [Changelog](./CHANGELOG.md); the guides are [doc/anti-block.md](./doc/anti-block.md), [doc/metrics.md](./doc/metrics.md), [doc/webui.md](./doc/webui.md), [doc/distributed.md](./doc/distributed.md), [doc/plugins.md](./doc/plugins.md), [doc/middlewares.md](./doc/middlewares.md) and [doc/databases.md](./doc/databases.md).
 
 ### Anti-Crawling & Proxy Pool
 - [x] Proxy pool (`http` / `socks5` / `socks5h`; `https` proxies depend on the HTTP library) with health checks, auto-eviction of dead proxies, and rotation (`PROXY_POOL_ENABLED`)
@@ -114,12 +114,12 @@ Already shipped in the current codebase:
 - [x] Web UI (`aiofox web`): start, watch and stop a project's crawls from the browser — a live log, the latest items, counts and a progress chart per crawl — and see crawls started elsewhere once the project sets `WEB_REPORT_DIR`; shipped inside the package rather than as a plugin
 
 ### Distributed Crawling
-- [ ] Multi-node task sharding and status synchronization built on minimal `BaseQueue` / `BaseDupeFilter` abstractions
+- [x] Multi-node task sharding and status synchronization built on minimal `BaseQueue` / `BaseDupeFilter` abstractions — not released yet: `ShardedRedisScheduler` keeps one queue per shard on the same Redis and every node sends the requests it finds to the queue of their shard, found from the request alone (by host with `SHARD_BY = 'domain'`, by fingerprint with `'request'`), on the existing Redis queue and the shared `RedisDupeFilter`; the `NodeStatus` extension and `aiofox nodes` show what each node has done; see [doc/distributed.md](./doc/distributed.md)
 
 ### Community & Deployment
-- [x] Expanded scenario examples: login flows, pagination, AJAX APIs, proxy pools, distributed setups (`example/login_quotes.py`, `example/ajax_quotes.py`, `example/proxy_pool_quotes.py`, `example/redis_workers/`)
+- [x] Expanded scenario examples: login flows, pagination, AJAX APIs, proxy pools, distributed setups (`example/login_quotes.py`, `example/ajax_quotes.py`, `example/proxy_pool_quotes.py`, `example/redis_workers/`, `example/redis_shards/`)
 - [x] GitHub Issue & PR templates, CI workflows (unittest, lint, build checks, the front end rebuilt and compared with what is committed)
-- [x] Official Dockerfile and deployment examples (`Dockerfile`, `deploy/docker-compose.yml`)
+- [x] Official Dockerfile and deployment examples (`Dockerfile`, `deploy/docker-compose.yml`, `deploy/docker-compose.shards.yml`)
 
 ### Extra Features
 - [x] Pluggable cache backends (local disk / Redis) — shipped on `main` after `v0.4.x`, not released yet: `CacheStorage` is the hook, `FileSystemCacheStorage` and `RedisCacheStorage` ship; see [doc/middlewares.md](./doc/middlewares.md) §7
@@ -141,4 +141,4 @@ Already shipped in the current codebase:
 
 1. **Default cache behavior** *(resolved)*: caching stays **opt-in (`False` by default)**; one flag turns it on for development, and `HTTPCACHE_STORAGE` chooses where the responses are kept (disk, Redis, or a class of your own)
 2. **Web UI packaging** *(resolved)*: the Web UI ships inside the package as `aiofox web`, not as a plugin or an extra — its server is `aiohttp`, already a core dependency, and its pages are committed built, so the core gains no dependency; a plugin would have needed a second distribution and a stable internal API to plug into.
-3. **Distributed backend boundary**: ship built-in **Memory + Redis** behind minimal `BaseQueue` / `BaseDupeFilter` interfaces so users can plug in Kafka / RabbitMQ / SQL cleanly? *(Current lean: minimal abstraction + built-in Memory & Redis)*
+3. **Distributed backend boundary** *(resolved)*: stays built-in **Memory + Redis** behind the minimal `BaseQueue` / `BaseDupeFilter` interfaces — sharding is several Redis queues of one crawl on those same interfaces; a Kafka / RabbitMQ / SQL backend is left to a queue and a dupefilter class of your own, and `aiofox.queue.shards` still says which shard a request belongs to

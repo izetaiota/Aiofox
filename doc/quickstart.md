@@ -75,6 +75,7 @@ Aiofox 安装后会注册命令行入口 `aiofox`（也可通过 `python -m aiof
 | `shell` | `aiofox shell [options] [url]` | 否 | 抓取一个 URL（或用 `--snapshot` 打开离线快照）并进入带完整抓取上下文的交互式控制台，试选择器（见 [调试工具](./debugging.md)） |
 | `list` | `aiofox list` | **是** | 列出项目内全部爬虫名，每行一个，按名称排序 |
 | `plugins` | `aiofox plugins` | 否 | 列出已安装的插件和每个插件登记的中间件、管道、扩展与设置；在项目目录内还标出哪些已被 `PLUGINS` 启用（见 [插件](./plugins.md)） |
+| `nodes` | `aiofox nodes [spider] [--watch] [--json]` | 否 | 从 Redis 读出各抓取节点报告的进度（节点以 `NODE_STATUS_ENABLED` 打开报告）：按爬虫列出每个节点的主机、分片、状态、页数、Item 数与失败数；连接取 `REDIS_URI` / `REDIS_TCP` 设置（见 [分布式分片与节点状态](./distributed.md)） |
 | `web` | `aiofox web [--host ADDRESS] [--port PORT] [--no-browser]` | **是** | 打开项目的 Web UI：在浏览器里启动、观察和停止爬虫，默认监听 `127.0.0.1:8090` 并打开浏览器，登录的账号和密码默认都是 `aiofox`（见 [Web UI](./webui.md)） |
 | `version` | `aiofox version [-v]` | 否 | 打印当前 Aiofox 版本号 |
 
@@ -388,6 +389,7 @@ req = Request(**kwargs)
 | `example/ajax_quotes.py` | JSON 接口：读 `/api/quotes`，翻页信息来自返回的 JSON（见[实战场景示例手册 §15](./examples.md)） |
 | `example/proxy_pool_quotes.py` | 代理池：每个请求经池里的代理发出，被站点拒绝的页面换代理重抓（见[代理池与反爬检测](./anti-block.md)） |
 | `example/redis_workers/` | 多进程共享 Redis 队列：`quotes_worker.py` 每个 worker 进程跑一份，`feeder.py` 从外部投递种子请求（见[实战场景示例手册 §16](./examples.md)） |
+| `example/redis_shards/` | 分片抓取：每片一个队列、一个节点负责，`quotes_shard.py` 每个节点跑一份并给自己的编号，`feeder.py` 往各片的队列投递（见[分布式分片与节点状态](./distributed.md)） |
 | `example/project_quotes/` | 标准项目模式完整示例（含 `aiofox.cfg`、`settings.py`、`spiders/quotes.py`、`start.py`） |
 | `cegex/baidu.py` | 切换 `RequestsDownloadHandler` 与 `TLS_CIPHERS` 的演示脚本 |
 | `cegex/httpbin.py` | 异步解析 JSON（`await response.json`）与并发控制示例 |

@@ -4,6 +4,8 @@
 
 > **适用基线**：`v0.1.0`，`main` @ `a367b42`（2026-12-03）。
 >
+> **更新（2026-12-09）**：`v1.0.x` 的工作已实现、尚未发布：按域名的响应延迟自动限速（`AutoThrottleMiddleware`）、可插拔的缓存存储（`CacheStorage` 与 Redis 存储）、MongoDB / MySQL 管道、第三方插件模板（`PLUGINS`、`aiofox newplugin` / `aiofox plugins`）、多节点分片与节点状态（`ShardedRedisScheduler`、`NodeStatus`、`aiofox nodes`）。文中标注「`v1.0.x`，`main` 上未发版」的条目是落地后的最新状态。
+>
 > **更新（2026-12-07）**：`v0.3.x` 阶段的 HTTP 处理器连接复用与证书校验、运行指标与 Prometheus 导出、代理池、反爬检测与分流钩子、指纹配置（`CURL_IMPERSONATE`、`PLAYWRIGHT_INIT_SCRIPTS`）、ruff、GitHub Actions、Dockerfile 与 compose、新示例（登录、JSON 接口、代理池、Redis 多进程）已实现并随 `v0.3.0` 发布（2026-12-07）。标注「（v0.3.x）」的「已实现」条目是落地后的最新状态。
 >
 > **更新（2026-12-04）**：`v0.2.x` 阶段的续爬与优雅退出、Redis 队列确认与在途回收、`RedisDupeFilter`、内置下载器中间件与 HTTP 缓存、自动路由、Playwright 页面动作 / 截图 / 按请求 Cookie 与代理、`engine.download()` 与文件 / 图片管道、`aiofox shell` / `list`、全包类型注解 + mypy 已在 `main` 上实现并随 `v0.2.0` 发布（2026-12-04）。标注「已实现（v0.2.x）」的条目是落地后的最新状态；第 9 节进度与附录 B 已同步更新。
@@ -41,7 +43,7 @@ Scrapy / Crawlee / aioscpy 已经沉淀了很稳的调度底座，差距最先�
 | 能力 | 成熟框架做法 | Aiofox 现状 | 差距与待办 |
 |---|---|---|---|
 | 队列后端 | Redis / 外部队列 | ✅ 内存队列（默认）与 Redis 队列（`redis.asyncio` 有序集合优先级队列 + 同步生产者队列）；RabbitMQ 队列模块已存在，但没有对应的调度器类 | — |
-| 分布式多节点 | scrapy-redis 等分布式方案 | ✅ `RedisScheduler` 多实例共用同一队列键；worker 心跳、请求确认与在途回收（死亡 worker 的在途请求立即回队，`v0.2.x`） | ❌ 无显式分片 / 任务分配策略 |
+| 分布式多节点 | scrapy-redis 等分布式方案 | ✅ `RedisScheduler` 多实例共用同一队列键；worker 心跳、请求确认与在途回收（死亡 worker 的在途请求立即回队，`v0.2.x`）；显式分片（`v1.0.x`，`main` 上未发版）：`ShardedRedisScheduler` 每片一个队列、一个节点负责一片，请求按稳定哈希归片（`SHARD_BY`：按域名，或按请求指纹），各节点的状态由 `NodeStatus` 扩展写进 Redis、`aiofox nodes` 查看，见[分布式分片与节点状态](./distributed.md) | 🟡 静态分片：分片数与归片规则在一轮抓取里不能变，没有运行中的再均衡，也不跨多个 Redis 实例 |
 | 暂停恢复、断点续爬 | Scrapy job 持久化；Crawlee 状态持久化 | ✅ 已实现（v0.2.x）：Ctrl+C / SIGTERM 走正常关闭（在途请求放回调度器，`finish_reason = shutdown`，`SHUTDOWN_TIMEOUT`）；`JOBDIR` 单机续爬（队列 / 在途 / 指纹三部分，原子写入，`finished` 时清空，`aiofox/libs/job.py`）；Redis 队列带确认与在途回收（`REDIS_WORKER_TTL` / `REDIS_INFLIGHT_TIMEOUT`）。文档 [断点续爬与 Redis](./persistence.md)。基线 `a367b42`：❌ 无 job 持久化机制；内存队列随进程退出清空 | —（两次快照之间的请求会重抓，可调小 `JOBDIR_SAVE_INTERVAL`） |
 | 去重过滤器（dupefilter） | dupefilter | ✅ 已实现（v0.1.x）：`aiofox.dupefilters.MemoryDupeFilter` + `request_fingerprint()`（HTTP 方法 + 规范化 URL + 请求体），`MemoryScheduler` / `RedisScheduler` 入队前判重，`DUPEFILTER_CLASS = None` 关闭；`RedisDupeFilter` 用 `ZADD NX` 让所有 worker 共享同一份指纹，`DUPEFILTER_TIMEOUT` 可设过期（v0.2.x）。基线 `a367b42`：❌ `Request.dont_filter` 只被透传和序列化（`aiofox/queue/convert.py:38`），调度器从不判重，重复入队的 URL 会被重复抓取 | — |
 
@@ -175,7 +177,7 @@ Scrapy 的 Item / ItemLoader、校验、清洗、多条 Pipeline 链（入库、
 | 优先级 | 主题 | 关键事项 | 对应章节 | 现状要点 |
 |---|---|---|---|---|
 | P1 | 浏览器池 + 混合调度策略（最核心差异化） | 下载器分发层（按 `meta["playwright"]` 路由）；浏览器上下文池、实例回收；HTTP 槽与浏览器槽分离；自动路由规则；崩溃 / 卡死自动重启 | 1.3、2 | 已完成：按 `meta["playwright"]` 路由、浏览器上下文池、独立浏览器 Slot、崩溃自动重启（`v0.1.x`）；自动路由规则已随 `v0.2.x` 补齐（`HybridRoutingMiddleware`） |
-| P2 | 持久队列 + 断点续爬、基础去重 | request fingerprint + seen 集合（内存 / Redis）；job 持久化、暂停恢复 | 1.1 | 已完成（`v0.2.x`）：优雅退出、`JOBDIR` 续爬、Redis 队列确认与在途回收、`RedisDupeFilter`（`MemoryDupeFilter` 为 `v0.1.x`） |
+| P2 | 持久队列 + 断点续爬、基础去重 | request fingerprint + seen 集合（内存 / Redis）；job 持久化、暂停恢复 | 1.1 | 已完成（`v0.2.x`）：优雅退出、`JOBDIR` 续爬、Redis 队列确认与在途回收、`RedisDupeFilter`（`MemoryDupeFilter` 为 `v0.1.x`）；多节点分片与节点状态已完成（`v1.0.x`，未发版） |
 | P3 | 标准中间件、重试、限速 | 内置 RetryMiddleware（错误分类、最大次数、指数退避、`Retry-After`）；DefaultHeaders / UA / Cookies / Redirect 中间件；按域名 slot；修复自适应并发 | 1.2、4 | 已完成（`v0.2.x`）：DefaultHeaders / UA / Cookies / Redirect / HttpCache 中间件（重试、按域名 Slot、自适应并发修复为 `v0.1.x`） |
 | P4 | Item 与 Pipeline 导出 | Item / 校验；Feed Exporter（打通已声明的 `-o` / `-O` / `-t`）；文件 / 图片 Pipeline | 3 | `Item` / 校验、Feed Exporter 已完成（`-o` / `-O` / `-t` 已打通）；文件 / 图片 Pipeline 已完成（`v0.2.x`）；MongoDB / MySQL 管道已完成（`main`，未发版） |
 | P5 | 文档、示例、CLI、调试 shell | `aiofox shell` / `list`；分场景示例；CI；issue / PR 模板 | 6、7 | 已完成：`aiofox new` / `run`、`doc/playwright.md` 与混合示例（`v0.1.x`），`shell` / `list`、调试与专题文档、自动路由示例（`v0.2.x`），CI、issue / PR 模板、登录 / JSON 接口 / 代理池 / Redis 多进程示例（`v0.3.x`） |
@@ -184,7 +186,7 @@ Scrapy 的 Item / ItemLoader、校验、清洗、多条 Pipeline 链（入库、
 ### 9.1 进度跟踪
 
 - [x] **P1** 浏览器池 + 混合调度策略 — 已完成（`v0.1.x`；自动路由规则随 `v0.2.x` 补齐）
-- [x] **P2** 持久队列 + 断点续爬、基础去重 — 已完成（优雅退出、`JOBDIR` 续爬、Redis 队列确认与在途回收、`RedisDupeFilter`，`v0.2.x`）
+- [x] **P2** 持久队列 + 断点续爬、基础去重 — 已完成（优雅退出、`JOBDIR` 续爬、Redis 队列确认与在途回收、`RedisDupeFilter`，`v0.2.x`；多节点分片与节点状态为 `v1.0.x`，未发版）
 - [x] **P3** 标准中间件、重试、限速 — 已完成（重试、按域名 Slot、自适应并发修复为 `v0.1.x`；DefaultHeaders / UA / Cookies / Redirect / HttpCache 为 `v0.2.x`）
 - [x] **P4** Item 与 Pipeline 导出 — 已完成（Item / 校验 / Feed Exporter 为 `v0.1.x`；文件 / 图片 Pipeline 为 `v0.2.x`）
 - [x] **P5** 文档、示例、CLI、调试 shell — 已完成（`shell` / `list`、调试与专题文档、自动路由示例为 `v0.2.x`；CI、issue / PR 模板、登录 / JSON 接口 / 代理池 / Redis 多进程示例为 `v0.3.x`）
@@ -211,7 +213,7 @@ Scrapy 的 Item / ItemLoader、校验、清洗、多条 Pipeline 链（入库、
 | 本文优先级 | 对应 ROADMAP 条目 |
 |---|---|
 | P1 浏览器池 + 混合调度策略 | `v0.1.x` Core Hybrid Scheduler（浏览器池、统一路由、资源拦截、会话隔离、异常兜底）；`v0.2.x` Browser Capabilities（交互封装、指纹配置、上下文级代理绑定） |
-| P2 持久队列 + 断点续爬、基础去重 | `v0.1.x` Basic Scheduler（`MemoryDupeFilter`）；`v0.2.x` Persistence & Resume（`RedisDupeFilter`、断点续爬） |
+| P2 持久队列 + 断点续爬、基础去重 | `v0.1.x` Basic Scheduler（`MemoryDupeFilter`）；`v0.2.x` Persistence & Resume（`RedisDupeFilter`、断点续爬）；`v0.3.x ~ v1.0.0` Distributed Crawling（分片调度器、节点状态） |
 | P3 标准中间件、重试、限速 | `v0.1.x` Basic Scheduler（按域名 slot、`RetryMiddleware`、运行时可调并发）；`v0.2.x` Middleware & Caching；`v0.3.x` Extra Features（AutoThrottle、可插拔缓存后端、第三方插件模板） |
 | P4 Item 与 Pipeline 导出 | `v0.1.x` Data Model & Export（Item、JSONL / CSV 导出打通 `-o` / `-O` / `-t`）；`v0.2.x` Pipeline Extensions（文件 / 图片下载、MongoDB / MySQL 参考管道） |
 | P5 文档、示例、CLI、调试 shell | `v0.1.x` Minimal CLI、Documentation & Examples；`v0.2.x` Debugging & Engineering Quality（`aiofox shell`、请求快照、类型注解、集成测试）；`v0.3.x` Community & Deployment |

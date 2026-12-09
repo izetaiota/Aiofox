@@ -88,6 +88,8 @@ SPIDER_IDLE = True  # 可选：队列空时不退出，持续监听新任务
 
 完整说明见[断点续爬与 Redis](./persistence.md)。
 
+**分片调度器 `ShardedRedisScheduler`**（`aiofox.core.scheduler.redis`，`RedisScheduler` 的子类）：把一次抓取分成 `SHARD_COUNT` 片，Redis 里每片一个队列（`<QUEUE_KEY>:<分片>`），每个节点用 `SHARD_ID` 指定自己负责的一片，只从这一片取。入队时 `queue_for(request)` 算出请求的分片并推进那一片的队列——这是 `Scheduler` 基类上的钩子（默认返回本队列），分片调度器用 `aiofox.queue.shards.shard_of()` 实现：按 `SHARD_BY`（`"domain"` 是下载槽位的键，`"request"` 是请求指纹）取稳定哈希，每个节点算得一样。去重过滤器仍是共用的一份（分片时要配 `RedisDupeFilter`）；回收检查对每一片都做，挂掉节点的在途请求回到它自己那一片。节点结束的条件：自己的队列空了，且其它每一片要么没有存活节点（`PriorityQueue.live_workers_size()`），要么没有排队和在途的请求。完整说明见[分布式分片与节点状态](./distributed.md)。
+
 ### 2.3 RabbitMQ 独立队列模块
 
 `aiofox.queue.rabbitmq` 提供了基于 `pika` 的优先级队列封装（需安装 `aiofox[rabbitmq]`），可供外部任务投递器或自定义调度器直接调用：
@@ -313,6 +315,7 @@ MONGO_DATABASE = "aiofox"   # 两者都设置后管道才启用；MySQL 对应 M
 - **`PrometheusExporter`**（`aiofox.libs.metrics.prometheus.PrometheusExporter`）：`PROMETHEUS_ENABLED = True` 时在 `PROMETHEUS_HOST:PROMETHEUS_PORT` 上提供 `/metrics` 端点，以 Prometheus 文本格式给出运行指标；一个进程只有一个端点，随第一个启用的爬虫启动、最后一个结束而关闭。见[运行指标与 Prometheus](./metrics.md)。
 - **`FeedExporter`**（`aiofox.libs.extensions.feedexport.FeedExporter`）：监听 `item_scraped`，把通过 Pipeline 的 Item 写入 `FEEDS` 配置的导出目标（JSON Lines / CSV，本地文件或标准输出）。CLI 的 `-o` / `-O` / `-t` 会写入同一配置；每个成功写入的 Item 计入统计项 `feedexport/success_count/<uri>`。受 `FEED_ENABLED` 控制，配置项见[配置手册 §2.12](./settings.md)。
 - **`WebReporter`**（`aiofox.libs.webui.reporter.WebReporter`）：`WEB_REPORT_DIR` 设置后才生效（否则抛出 `NotConfigured`，对抓取没有影响）。监听 `spider_opened` / `spider_closed` / `item_scraped`，把这次抓取的进度写进该目录下一个属于它的子目录：`status.json` 是最新快照（开始时、每 `WEB_REPORT_INTERVAL` 秒、结束时各写一次，原子替换），`items.jsonl` 保留最近 `WEB_REPORT_ITEMS` 条 Item，`WEB_REPORT_LOG` 开启时日志另写一份到 `log.txt`；任务目录里还没有 `job.json` 时补写一份。往该目录放一个名为 `STOP` 的文件，抓取就按 `Ctrl+C` 的方式收尾。文件写不进去只记一次 ERROR，抓取照常进行。`aiofox web` 靠它读取任务的进度，见[Web UI](./webui.md)。
+- **`NodeStatus`**（`aiofox.libs.extensions.nodestatus.NodeStatus`）：`NODE_STATUS_ENABLED = True` 时生效（否则抛出 `NotConfigured`）。监听 `spider_opened` / `spider_closed`，运行中每 `NODE_STATUS_INTERVAL` 秒把自己的状态写进 Redis 的一个哈希（键是 `NODE_STATUS_KEY` 加节点 id；内容是主机名、进程号、分片、状态、开始时间和各项统计），结束时写最后一次，带关闭原因并保留 `NODE_STATUS_TTL` 秒。Redis 写不进去只告警，抓取不受影响。`aiofox nodes` 读的就是它写的内容，见[分布式分片与节点状态](./distributed.md)。
 
 ### 5.2 全局信号一览（`aiofox/signals.py`）
 
@@ -409,12 +412,13 @@ LogFormatter.setter_log_handler(logger, callback=my_sink)
 
 ## 9. 命令（Commands）
 
-CLI 子命令都实现 `aiofox.commands.AiofoxCommand`（`syntax()` / `short_desc()` / `add_options()` / `run()`），由 `aiofox.cmdline` 按名称分发。除 `startproject` / `genspider` / `crawl` 等之外，还有两个调试与检查命令、两个与插件有关的命令，和一个打开 Web UI 的命令：
+CLI 子命令都实现 `aiofox.commands.AiofoxCommand`（`syntax()` / `short_desc()` / `add_options()` / `run()`），由 `aiofox.cmdline` 按名称分发。除 `startproject` / `genspider` / `crawl` 等之外，还有两个调试与检查命令、两个与插件有关的命令、一个查看抓取节点进度的命令，和一个打开 Web UI 的命令：
 
 - **`aiofox shell`**（`aiofox.commands.shell.Command`）：抓取一个 URL（或 `--snapshot FILE` 离线打开快照），进入带完整抓取上下文的控制台——`response` / `request` 已绑定，`fetch(url, browser=False, **kwargs)` 经引擎（全部下载器中间件生效）再抓，`view(response)` 用浏览器打开响应，`await_(coro)` 在引擎事件循环上执行协程，`-c CODE` 非交互执行一段代码。引擎运行在独立线程里为控制台服务，退出时以 `shell` 为原因关闭；该命令忽略 `JOBDIR` 并关闭 `STATS_DUMP`，不会读取或清掉进行中的抓取状态。
 - **`aiofox list`**（`aiofox.commands.list.Command`）：加载 `NEWSPIDER_MODULE`（默认 `spiders/`）目录，打印每个爬虫的 `name`，每行一个、按名称排序；仅在项目目录内可用。
 - **`aiofox plugins`**（`aiofox.commands.plugins.Command`）：列出已安装的插件（在入口点分组 `aiofox.plugins` 里声明了自己的包）和每个插件登记的中间件、管道、扩展与设置；在项目目录里运行时还标出哪些已被 `PLUGINS` 启用。加载不了的插件会说明原因，退出码为 1。
 - **`aiofox newplugin <name> [project_dir]`**（`aiofox.commands.newplugin.Command`）：从 `aiofox/templates/plugin/` 生成一个可 `pip install` 的插件包（插件类、一个下载器中间件、一个 Item 管道、测试与 README），包名是 `aiofox_<name>`，默认建在 `aiofox-<name>/`。
+- **`aiofox nodes [spider]`**（`aiofox.commands.nodes.Command`）：从 Redis 读出各个节点报告的状态（`NodeStatus` 扩展写的），按爬虫列出每个节点的主机、分片、状态、页数、Item 数、失败数、已用时间和开始时间，以及合计；`--watch` 持续刷新，`--json` 输出一次 JSON。连接取 `REDIS_URI` / `REDIS_TCP` 设置，不需要在项目目录内运行；Redis 连不上时退出码为 1。见[分布式分片与节点状态](./distributed.md)。
 - **`aiofox web`**（`aiofox.commands.web.Command`，实现见 `aiofox.libs.webui`）：在项目目录内提供 Web UI（`aiohttp`，不引入新的运行时依赖），默认监听 `127.0.0.1:8090` 并打开浏览器。界面启动的每个抓取是一个独立的 `aiofox run` 子进程，输出写进任务目录；`Ctrl+C` 只结束界面，抓取继续运行。接口、任务目录与相关设置见[Web UI](./webui.md)。
 
 全部选项与用法见[调试工具](./debugging.md)。插件的写法、优先级规则与两个命令的完整输出见[插件](./plugins.md)。

@@ -312,7 +312,7 @@ for page in range(1, 11):
     )
 ```
 
-在多台机器上执行 `aiofox crawl quotes`，所有实例会自动共同消费 `quotes:requests` 队列。完整的多进程示例（两个 worker 进程 + 外部投递脚本 + `docker-compose.yml`）见 [§16](#16-多进程共享一个-redis-队列exampleredis_workers)。
+在多台机器上执行 `aiofox crawl quotes`，所有实例会自动共同消费 `quotes:requests` 队列。完整的多进程示例（两个 worker 进程 + 外部投递脚本 + `docker-compose.yml`）见 [§16](#16-多进程共享一个-redis-队列exampleredis_workers)。要让请求固定分给各个节点（每片一个队列），用 `ShardedRedisScheduler`，见 [§17](#17-一个节点负责一片exampleredis_shards)。
 
 ---
 
@@ -668,3 +668,31 @@ REDIS_URI=redis://127.0.0.1:6379/0 python example/redis_workers/feeder.py 10
 - `SPIDER_IDLE = False`（默认）时，队列空了、别的 worker 也没有在途请求之后 worker 自己退出；设为 `True` 则常驻等待新任务。
 - `DUPEFILTER_TIMEOUT` 让指纹一小时后过期，示例可以反复运行。
 - `deploy/docker-compose.yml` 起一个 Redis 和常驻的 worker（`SPIDER_IDLE=True`），在宿主机上运行 `feeder.py` 投递即可；加 `--scale worker=3` 多起几个，共用同一个队列。
+
+---
+
+## 17. 一个节点负责一片：`example/redis_shards/`
+
+第 16 节的 worker 是「谁空闲谁取」。要让请求固定分给各个节点——比如一个站点始终由一台机器抓——用 `ShardedRedisScheduler`：Redis 里每一片一个队列，每个节点只取自己那一片，发现的请求按同一个哈希送进它该去的队列。
+
+完整示例：[`example/redis_shards/`](../example/redis_shards)，`quotes_shard.py` 是每个节点运行的爬虫，`feeder.py` 从外部往各片的队列投递。
+
+```shell
+# 每个终端一个节点，各给一个编号
+SHARD_ID=0 REDIS_URI=redis://127.0.0.1:6379/0 aiofox runspider example/redis_shards/quotes_shard.py -L INFO
+SHARD_ID=1 REDIS_URI=redis://127.0.0.1:6379/0 aiofox runspider example/redis_shards/quotes_shard.py -L INFO
+SHARD_ID=2 REDIS_URI=redis://127.0.0.1:6379/0 aiofox runspider example/redis_shards/quotes_shard.py -L INFO
+
+# 看各节点的进度
+aiofox nodes sharded_quotes -s REDIS_URI=redis://127.0.0.1:6379/0 --watch
+
+# 节点以 -s SPIDER_IDLE=True 常驻时，由 feeder.py 从外部往各片的队列投递种子
+REDIS_URI=redis://127.0.0.1:6379/0 python example/redis_shards/feeder.py 10
+```
+
+- 爬虫的 `custom_settings` 里指定 `ShardedRedisScheduler`、`SHARD_COUNT`、`SHARD_BY` 和 `RedisDupeFilter`。示例站点只有一个主机，按域名分片会整个落在一片上，所以示例按请求分片，三片都有活干。
+- `SHARD_ID`、`SHARD_COUNT`、`REDIS_URI` 取自环境变量，三个终端跑的是同一个文件；也可以在命令行上用 `-s SHARD_ID=1` 给出，命令行优先于爬虫里的设置。
+- 三个节点都从第一页出发，去重过滤器只放第一个节点的那份通过；全部抓完后各自退出，`aiofox nodes` 里能看到每个节点抓了多少。
+- `deploy/docker-compose.shards.yml` 起一个 Redis 和三个分片节点（`docker compose -f deploy/docker-compose.shards.yml up --build`）。
+
+分片规则、结束判定、节点状态与注意事项见[分布式分片与节点状态](./distributed.md)。

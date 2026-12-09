@@ -15,8 +15,9 @@
 | [快速入门与开发指南](./quickstart.md) | Python 3.12+ 安装与可选依赖组、全部 CLI 命令与参数、`aiofox.cfg` 配置查找、项目/单文件开发模式、`Spider`/`Request`/`Response`/`cURL` API 与示例索引 |
 | [系统架构与运行原理](./architecture.md) | 整体异步数据流图、源码目录结构、依赖注入容器（`DI`/`CSlot`）、`task_beat` 调度节拍、背压与内存 GC、优雅信号退出 |
 | [配置项完全参考手册](./settings.md) | 6 级配置优先级（含插件写入的 `addon`）、`AIOFOX_*` 环境变量规则，以及源码全量配置参考表格（含自动重试、请求去重、续爬、内置中间件与缓存、自动限速、插件、Playwright、Item 导出、文件 / 图片管道、数据库管道、Web UI 与抓取进度上报） |
-| [核心组件指南](./components.md) | 5 种 HTTP 下载后端（`httpx`/`aiohttp`/`requests`/`curl_cffi`/`pyhttpx`）、内存/Redis 分布式调度与 RabbitMQ 队列、请求去重过滤、下载中间件、`Item` 模型与 Item Pipeline、扩展（含 `FeedExporter`、`WebReporter`）、14 个信号、异常体系、日志系统与命令 |
+| [核心组件指南](./components.md) | 5 种 HTTP 下载后端（`httpx`/`aiohttp`/`requests`/`curl_cffi`/`pyhttpx`）、内存/Redis 分布式调度与分片调度、RabbitMQ 队列、请求去重过滤、下载中间件、`Item` 模型与 Item Pipeline、扩展（含 `FeedExporter`、`WebReporter`、`NodeStatus`）、14 个信号、异常体系、日志系统与命令 |
 | [断点续爬与 Redis](./persistence.md) | Ctrl+C 优雅退出（在途请求放回调度器）、`JOBDIR` 单机续爬、Redis 队列的确认与在途回收、`RedisDupeFilter` 跨进程去重 |
+| [分布式分片与节点状态](./distributed.md) | `ShardedRedisScheduler`：每片一个 Redis 队列、一个节点负责，请求按稳定哈希归片（按域名或按请求）；节点什么时候结束、挂了之后怎么接着抓；从外部往各片投递；`NodeStatus` 扩展与 `aiofox nodes` 查看各节点进度 |
 | [内置中间件与缓存](./middlewares.md) | 全部内置下载器中间件（按设置开启）：自动路由到浏览器、默认请求头 / UA、重定向、Cookie、HTTP 错误状态码过滤、HTTP 缓存，以及自定义中间件写法 |
 | [文件与图片管道](./pipelines.md) | `FilesPipeline` / `ImagesPipeline` 按内容哈希存储、缩略图与尺寸过滤（Pillow）、`engine.download()` 接口 |
 | [数据库管道](./databases.md) | `MongoPipeline` / `MySQLPipeline`：Item 转成的文档、攒批写入与统计、写失败时的保留重试与放弃规则、唯一键（后来覆盖先来的）、写自己的存储、可选依赖 `aiofox[mongodb]` / `aiofox[mysql]` |
@@ -27,7 +28,7 @@
 | [Web UI](./webui.md) | `aiofox web`：启动与退出、登录页（默认账号 `aiofox` / `aiofox`）与五个页面、任务目录与任务的结束判定、别处启动的爬虫（`WEB_REPORT_DIR`）、登录与访问安全、设置一览、接口一览、开发与构建界面、当前限制 |
 | [代理池与反爬检测](./anti-block.md) | 内置代理池中间件：三种来源与定时刷新、轮换策略、连接失败立即换代理、暂停与健康检查、池子耗尽时的两种选择、各处理器对 http / SOCKS 代理的支持与统计；内置反爬检测中间件：状态码 / 正则 / 选择器 / 爬虫钩子四种判断、响应标记、等一会儿 / 换代理 / 改走浏览器三种重新请求方式与次数上限；curl_cffi 与 Playwright 的指纹配置 |
 | [本地抓包配合图片管道](./capture-pipeline.md) | 接口带客户端签名、HTTP 下载器与浏览器都抓不到时怎么办：真实客户端发请求，本机 `mitmproxy` 记下返回的 JSON（只解包目标域名、系统代理可恢复、每轮一个目录），合并去重后交给 Aiofox 的 `ImagesPipeline` 下载图片；`Item` 声明、用 `file_path` 钩子改文件名、缩略图地址换成原图、这一过程实际用到的框架能力；以美团小程序的推荐菜为例，含局限与不做的事 |
-| [实战场景示例手册](./examples.md) | 表单/JSON POST、登录（CSRF 令牌）、JSON 接口翻页、代理池、内置重试配置与自定义重试中间件、`Item` 模型与 JSONL/CSV 导出、自定义 Pipeline、Redis 分布式采集与外部投递（多进程共享队列示例）、多 Spider 编排、`curl_cffi` TLS 指纹、cURL 导入与 Node.js JS 签名、JS 渲染页面抓取 |
+| [实战场景示例手册](./examples.md) | 表单/JSON POST、登录（CSRF 令牌）、JSON 接口翻页、代理池、内置重试配置与自定义重试中间件、`Item` 模型与 JSONL/CSV 导出、自定义 Pipeline、Redis 分布式采集与外部投递（多进程共享队列示例）、一个节点负责一片的分片抓取、多 Spider 编排、`curl_cffi` TLS 指纹、cURL 导入与 Node.js JS 签名、JS 渲染页面抓取 |
 | [核心类与工具集 API 参考](./api-reference.md) | `Settings` 类型安全读取、`StatsCollector`、队列工厂与序列化转换、`call_grace_instance` 依赖注入、`aiofox.utils.tools` 与 `othtypes` 工具集 |
 | [高频问题与源码级踩坑指南（FAQ）](./faq.md) | Redis 回调序列化限制、POST Body 恢复规则、空 `start_urls` 校验、`custom_settings` 生效范围、`Settings.freeze`、`-o` 导出格式与追加规则、重复请求被去重丢弃、自动重试开关、按域名并发、CLI 日志选项、Playwright 安装、`SPIDER_IDLE`、Windows 图标兼容与性能排障、别处启动的爬虫没出现在 Web UI 里、界面尚未构建、Web UI 登录页的账号和密码 |
 | [从 aioscpy 迁移与 Python 3.12 升级指南](./migrate-from-aioscpy.md) | `aioscpy` → `aiofox` 全量命名对照、分步迁移清单、Python 3.12 与现代依赖（`httpx`/`aiohttp`/`redis`）变更说明及排错表 |
@@ -45,7 +46,7 @@ Aiofox 衍生自 [ihandmine/aioscpy](https://github.com/ihandmine/aioscpy)，保
 - **全异步引擎**：基于 `asyncio` + `anyio`，配合 `task_beat` 批量调度与 `heart_beat` 周期垃圾回收
 - **Scrapy 风格开发体验**：提供 `Spider`、`Request`/`FormRequest`/`JsonRequest`、`TextResponse`（CSS / XPath / `follow` / `follow_all`）、Middleware、Pipeline、Extension 与 Signal 完整生态
 - **多 HTTP 下载后端**：原生内置 `httpx`（默认）、`aiohttp`、`requests`、`curl_cffi`、`pyhttpx` 五种下载器，支持 http / socks5 代理与 TLS 指纹切换；前四个在请求之间复用连接，默认校验 HTTPS 证书
-- **开箱即用的分布式能力**：内置基于 `redis.asyncio` 的异步优先级队列调度器（`RedisScheduler`，带 worker 心跳、请求确认与在途回收）及同步生产者队列，`RedisDupeFilter` 跨进程共享指纹
+- **开箱即用的分布式能力**：内置基于 `redis.asyncio` 的异步优先级队列调度器（`RedisScheduler`，带 worker 心跳、请求确认与在途回收）及同步生产者队列，`RedisDupeFilter` 跨进程共享指纹；`ShardedRedisScheduler` 把一次抓取分成几片、每片由一个节点负责，`aiofox nodes` 查看各节点的进度
 - **自适应并发与背压保护**：内置 `AdaptiveConcurrencyMiddleware` 与下载/解析双侧背压机制，下载并发按域名分 Slot 隔离
 - **内置重试与去重**：`RetryMiddleware` 指数退避重试并遵循 `Retry-After`，`MemoryDupeFilter` 在调度前过滤重复请求
 - **代理池与反爬检测**：`ProxyPoolMiddleware` 给每个请求分配代理（列表 / 文件 / 接口三种来源），连接出错立即换，连续失败暂停并做健康检查；`BanDetectionMiddleware` 按状态码、正文正则、CSS 选择器或爬虫钩子认出被站点拒绝的响应，打上标记并等一会儿 / 换代理 / 改走浏览器重新请求
@@ -110,6 +111,11 @@ aiofox runspider example/proxy_pool_quotes.py -s PROXY_LIST=127.0.0.1:7890,127.0
 REDIS_URI=redis://127.0.0.1:6379/0 aiofox runspider example/redis_workers/quotes_worker.py -L INFO
 REDIS_URI=redis://127.0.0.1:6379/0 python example/redis_workers/feeder.py 10
 
+# 分片示例：每个终端一个节点，各给一个编号；aiofox nodes 看各节点的进度
+SHARD_ID=0 REDIS_URI=redis://127.0.0.1:6379/0 aiofox runspider example/redis_shards/quotes_shard.py -L INFO
+SHARD_ID=1 REDIS_URI=redis://127.0.0.1:6379/0 aiofox runspider example/redis_shards/quotes_shard.py -L INFO
+aiofox nodes sharded_quotes -s REDIS_URI=redis://127.0.0.1:6379/0
+
 # 项目模式示例
 cd example/project_quotes
 aiofox crawl quotes
@@ -130,7 +136,7 @@ python -m mypy
 ## 文档边界说明
 
 - `doc/` 目录下的功能文档均严格对应**当前仓库已实现的代码与功能**，可直接对照源码使用；唯一的例外是 [差距分析与优化路线](./gap-analysis.md)——它是前瞻性的差距分析与待办清单，描述的是**尚未实现**的能力（文中「Aiofox 现状」一栏已对照源码核实）。[本地抓包配合图片管道](./capture-pipeline.md) 里 Aiofox 的部分同样对照源码；其中的抓包脚本不属于本框架，不随仓库发布（该文开头有说明）。
-- 分布式分片与节点状态仍属于后续路线图扩展（见 [ROADMAP](../ROADMAP.md)），落地后会补充对应专题文档；已实现的浏览器渲染见 [Playwright 浏览器渲染](./playwright.md)，代理池与反爬检测见 [代理池与反爬检测](./anti-block.md)，运行指标见 [运行指标与 Prometheus](./metrics.md)，Web UI 见 [Web UI](./webui.md)，断点续爬、内置中间件（含可换存储的 HTTP 缓存）、文件 / 图片管道、数据库管道与调试工具分别见 [断点续爬与 Redis](./persistence.md)、[内置中间件与缓存](./middlewares.md)、[文件与图片管道](./pipelines.md)、[数据库管道](./databases.md)、[调试工具](./debugging.md)。
+- 已实现的浏览器渲染见 [Playwright 浏览器渲染](./playwright.md)，代理池与反爬检测见 [代理池与反爬检测](./anti-block.md)，运行指标见 [运行指标与 Prometheus](./metrics.md)，Web UI 见 [Web UI](./webui.md)，断点续爬、内置中间件（含可换存储的 HTTP 缓存）、文件 / 图片管道、数据库管道与调试工具分别见 [断点续爬与 Redis](./persistence.md)、[内置中间件与缓存](./middlewares.md)、[文件与图片管道](./pipelines.md)、[数据库管道](./databases.md)、[调试工具](./debugging.md)，分布式分片与节点状态见 [分布式分片与节点状态](./distributed.md)。
 
 ---
 

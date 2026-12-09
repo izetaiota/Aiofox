@@ -18,6 +18,7 @@ Aiofox is derived from [ihandmine/aioscpy](https://github.com/ihandmine/aioscpy)
 - **Scrapy-like Developer Experience**: `Spider`, `Request` / `FormRequest` / `JsonRequest`, `TextResponse` (CSS / XPath / `follow` / `follow_all` / `await response.json`), Downloader Middlewares, Item Pipelines, Extensions, and 14 Signals.
 - **Multiple HTTP Backends**: Built-in `httpx` (default, compatible with `httpx >= 0.28`), `aiohttp` (`>= 3.10`), `requests`, `curl_cffi`, and `pyhttpx` handlers with per-request proxy (`http` / `socks5` / `socks5h`) and TLS cipher/impersonation options; the first four keep their connections open between requests.
 - **Distributed Crawling**: Built-in `RedisScheduler` backed by `redis.asyncio` ZSET priority queues with per-worker heartbeats, request acknowledgements and in-flight recovery, `RedisDupeFilter` sharing fingerprints across workers, plus standalone synchronous Redis and RabbitMQ queue utilities.
+- **Sharding & Node Status**: `ShardedRedisScheduler` splits a crawl in shards — one Redis queue per shard, one node each — and every node sends the requests it finds to the queue of their shard, found from the request alone (by host, or by fingerprint); with `NODE_STATUS_ENABLED` each node reports to Redis what it has done and `aiofox nodes` shows them all ([guide, in Chinese](./distributed.md)).
 - **Adaptive Concurrency & AutoThrottle**: Built-in `AdaptiveConcurrencyMiddleware` adjusting concurrency dynamically based on response latency, and the opt-in `AutoThrottleMiddleware` pacing every domain by the latency of its responses (`AUTOTHROTTLE_ENABLED`).
 - **Proxy Pool & Ban Detection**: Opt-in `ProxyPoolMiddleware` (proxies from a list, a file or an API, swapped at once when a connection fails, paused when they keep failing, health-checked) and `BanDetectionMiddleware` (marks the responses that show the site refused the request and fetches them again later, through another proxy or in the browser).
 - **Hybrid HTTP + Playwright Rendering**: Requests flagged with `meta["playwright"] = True` are rendered by a pooled browser (optional extra) with `session_id` context isolation, resource blocking, wait strategies and automatic browser restart; every other request keeps going through the HTTP downloader. Declarative page actions (click / fill / press / scroll / wait), screenshots, per-request `playwright_cookies` / `playwright_proxy` and context fingerprint settings (`PLAYWRIGHT_USER_AGENT`, `PLAYWRIGHT_VIEWPORT`, `PLAYWRIGHT_LOCALE`, `PLAYWRIGHT_TIMEZONE_ID`) are supported.
@@ -33,10 +34,6 @@ Aiofox is derived from [ihandmine/aioscpy](https://github.com/ihandmine/aioscpy)
 - **Runtime Metrics**: `MetricsMiddleware` counts attempts, responses, failures and latency per spider and domain on `crawler.metrics`; `PROMETHEUS_ENABLED` serves them at `/metrics`.
 - **Web UI (`aiofox web`)**: start, watch and stop a project's spiders from the browser — each crawl runs as its own process, with its log, latest items, counts and a progress chart updating live; crawls started elsewhere (a terminal, cron, Docker) show up next to them once the project sets `WEB_REPORT_DIR`. It ships inside the package and needs no extra dependency ([guide, in Chinese](./webui.md)).
 - **CI & Docker**: GitHub Actions (ruff, mypy, the test suite on Python 3.12 / 3.13, the package build checked for the built pages, the front end rebuilt and compared with what is committed) and a `Dockerfile` with an HTTP-only and a browser target.
-
-### Planned Roadmap
-
-- Distributed sharding and node status.
 
 ---
 
@@ -136,7 +133,7 @@ from aiofox.http import Request
         yield Request(self.start_urls[0], meta={"playwright": True})
 ```
 
-See [Playwright Browser Rendering (中文)](./playwright.md) and the runnable examples `example/hybrid_quotes.py` and `example/auto_routing_quotes.py` (the latter sends pages to the browser only when the response shows they needed it). `example/login_quotes.py` logs in through a CSRF-protected form, `example/ajax_quotes.py` reads the JSON API behind a site, `example/proxy_pool_quotes.py` goes through a proxy pool, and `example/redis_workers/` is a crawl shared by several processes through a Redis queue.
+See [Playwright Browser Rendering (中文)](./playwright.md) and the runnable examples `example/hybrid_quotes.py` and `example/auto_routing_quotes.py` (the latter sends pages to the browser only when the response shows they needed it). `example/login_quotes.py` logs in through a CSRF-protected form, `example/ajax_quotes.py` reads the JSON API behind a site, `example/proxy_pool_quotes.py` goes through a proxy pool, `example/redis_workers/` is a crawl shared by several processes through a Redis queue, and `example/redis_shards/` the same crawl split in shards, one node per shard.
 
 Run tests and the type checker:
 
@@ -155,6 +152,7 @@ python -m mypy    # needs pip install "aiofox[dev]"; config in pyproject.toml [t
 - [Settings Reference](./settings.md)
 - [Core Components (Handlers, Schedulers, Middlewares, Pipelines, Signals, Logging)](./components.md)
 - [Crawl Resume & Redis（断点续爬与 Redis）](./persistence.md)
+- [Distributed Sharding & Node Status（分布式分片与节点状态）](./distributed.md)
 - [Downloader Middlewares & Cache（内置中间件与缓存）](./middlewares.md)
 - [Files & Images Pipelines（文件与图片管道）](./pipelines.md)
 - [Database Pipelines: MongoDB / MySQL（数据库管道）](./databases.md)

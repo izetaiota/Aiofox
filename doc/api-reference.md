@@ -61,9 +61,13 @@
 | `aiofox.queue.memory.memory_queue(spider)` | 异步 | `asyncio.Queue` | `MemoryScheduler` 默认后端 |
 | `aiofox.queue.redis.aio_priority_queue(key, redis_tcp, spider)` | 异步 | `redis.asyncio` ZSET | `RedisScheduler` 分布式消费后端 |
 | `aiofox.queue.redis.priority_queue(key, redis_tcp)` | 同步 | `redis.StrictRedis` ZSET | 外部脚本同步向分布式队列推送任务 |
+| `aiofox.queue.redis.create_redis_client(redis_tcp)` / `create_sync_redis_client(redis_tcp, **defaults)` | 异步 / 同步 | `redis.asyncio` / `redis` 客户端 | 按 `REDIS_URI`（URL）或 `REDIS_TCP`（参数字典）建一个客户端；同步的给事件循环之外用（Redis 缓存存储、`aiofox nodes`） |
+| `aiofox.queue.shards.shard_of(request, count, by)` / `shard_queue_key(key, shard, count)` | 同步（只做计算） | — | 分片调度器与投递脚本共用的规则：一个请求归哪一片、那一片的队列叫什么（也导出在 `aiofox.queue.redis` 下） |
 | `aiofox.queue.rabbitmq.priority_queue(key, mq)` | 同步 | `pika.BlockingConnection` | RabbitMQ 优先级消息队列（需 `aiofox[rabbitmq]`） |
 
 异步 Redis 队列带**确认与在途回收**：`pop` 由 Lua 脚本原子完成「出队 + 写入该 worker 的在途集合 + 刷新心跳」，处理完后调度器调用 `finish(request)` 确认删除；worker 心跳（`REDIS_WORKER_TTL`，默认 30 秒）过期或请求在途超过 `REDIS_INFLIGHT_TIMEOUT`（默认 600 秒，`0` 关闭）时，`recover(timeout)` 把它们放回队列。内存队列额外提供 `peek_all()` / `extend(items)`，供 `JOBDIR` 续爬快照与恢复使用。详见[断点续爬与 Redis](./persistence.md)。
+
+分片调度器 `ShardedRedisScheduler` 用的是同一批队列，每片一个：`shard_of(request, count, by)` 按稳定哈希给出请求的分片号（`by` 是 `'domain'` 或 `'request'`），`shard_queue_key(key, shard, count)` 给出那一片的队列键（`<key>:<shard>`）。队列的 `live_workers_size()` 是心跳仍在有效期内的节点数，分片调度器据此判断别的分片有没有节点在负责。详见[分布式分片与节点状态](./distributed.md)。
 
 ---
 

@@ -96,12 +96,13 @@ if not self.spider.start_urls and "memory" in self.settings['SCHEDULER']:
 - `SPIDER_IDLE = False`（`default_settings.py` 默认值）：队列和下载/解析槽均空闲时，引擎自动关闭爬虫。
 - `SPIDER_IDLE = True`：`spider_idle()` 抛出 `DontCloseSpider`，爬虫保持常驻等待新请求。
 
-此外，引擎的空闲判定还包括**在途请求**（已从调度器取出、响应尚未被爬虫处理完的请求，以及 `engine.download()` 的在途下载）与调度器的 `has_pending_requests()`。`RedisScheduler` 的实现里，队列空了但**其它存活 worker 仍有在途请求**时同样算「有活干」——那些请求的回调可能产出新任务，本 worker 不会退出。
+此外，引擎的空闲判定还包括**在途请求**（已从调度器取出、响应尚未被爬虫处理完的请求，以及 `engine.download()` 的在途下载）与调度器的 `has_pending_requests()`。`RedisScheduler` 的实现里，队列空了但**其它存活 worker 仍有在途请求**时同样算「有活干」——那些请求的回调可能产出新任务，本 worker 不会退出。分片调度器 `ShardedRedisScheduler` 的节点等的是**其它有存活节点的分片**的排队和在途请求；没人负责的分片不拖住它，留在那一片队列里的请求等这一片的节点下次启动。
 
 **解决**：
 - 一次性采集任务：确保 `SPIDER_IDLE = False`；
 - Redis 分布式常驻消费：设置 `SPIDER_IDLE = True`；
-- Redis 多 worker 下，先干完的 worker 会等其它存活 worker 的在途请求（那些请求可能产出新任务），属预期行为；确实要提前结束就 `Ctrl+C`（走正常关闭，见 Q17）。
+- Redis 多 worker 下，先干完的 worker 会等其它存活 worker 的在途请求（那些请求可能产出新任务），属预期行为；确实要提前结束就 `Ctrl+C`（走正常关闭，见 Q17）；
+- 分片抓取结束后发现有一片没抓完：这一片还没有节点启动过，`aiofox crawl <spider> -s SHARD_ID=<那一片>` 启动它即可接着抓，见[分布式分片与节点状态](./distributed.md)。
 
 ---
 

@@ -34,7 +34,7 @@
 - **Database pipelines** — `MongoPipeline` / `MySQLPipeline` (optional extras `aiofox[mongodb]` / `aiofox[mysql]`) store items in batches: a batch the database does not take is kept for the next try, only what the database refuses for good is given up, and a unique key stores one record per value.
 - **Plugins** — package middlewares, item pipelines, extensions and settings of your own as a pip-installable plugin and name it in `PLUGINS`; installing the package alone changes nothing, and whatever a plugin stores has the `addon` priority, so the project's own settings always win. `aiofox newplugin <name>` creates a plugin package from a template and `aiofox plugins` lists the plugins installed and what each of them adds.
 - **Playwright page actions & screenshots** — declarative `playwright_page_action` steps (click / fill / press / scroll / wait) or a callable receiving the page, screenshots into the response meta or to disk, per-request `playwright_cookies` / `playwright_proxy`, and context fingerprint settings (`PLAYWRIGHT_USER_AGENT`, `PLAYWRIGHT_VIEWPORT`, `PLAYWRIGHT_LOCALE`, `PLAYWRIGHT_TIMEZONE_ID`).
-- **Distributed crawling with Redis** — `RedisScheduler` backed by `redis.asyncio` sorted-set priority queues with per-worker heartbeats and in-flight recovery, `RedisDupeFilter` sharing fingerprints across workers, plus a synchronous producer queue for external task feeders.
+- **Distributed crawling with Redis** — `RedisScheduler` backed by `redis.asyncio` sorted-set priority queues with per-worker heartbeats and in-flight recovery, `RedisDupeFilter` sharing fingerprints across workers, plus a synchronous producer queue for external task feeders. To split a crawl between nodes, `ShardedRedisScheduler` keeps one queue per shard and routes every request by a stable hash of its host (or of its fingerprint), and `NODE_STATUS_ENABLED` with `aiofox nodes` show what each node has done.
 - **Debugging CLI & typed package** — `aiofox shell` interactive console (`fetch` / `view` / `--snapshot`, runs with the project's settings and middlewares) and `aiofox list`; the whole package is type-annotated and ships `py.typed`, checked with mypy (`pip install "aiofox[dev]"` then `python -m mypy`).
 - **Adaptive concurrency & backpressure** — optional `AdaptiveConcurrencyMiddleware` that tunes concurrency from response latency, the opt-in `AutoThrottleMiddleware` that paces every domain by the latency of its responses (`AUTOTHROTTLE_ENABLED`), plus downloader/scraper backpressure and heartbeat-driven garbage collection.
 - **Proxy & TLS control per request** — `meta["proxy"]` (HTTP and SOCKS, see the `socks` extra), random TLS cipher suites, the browser `curl_cffi` imitates (`CURL_IMPERSONATE` or `meta["impersonate"]`), and `PLAYWRIGHT_INIT_SCRIPTS` run in every browser context before the pages' own scripts.
@@ -44,8 +44,9 @@
 
 - **`v0.1.x` (MVP)** — shipped in `v0.2.0`: hybrid HTTP + Playwright browser pool (`meta["playwright"] = True`, resource blocking, `session_id` context isolation, crash restart), memory `DupeFilter`, per-domain concurrency slots, exponential-backoff `RetryMiddleware`, `Item` validation + JSONL/CSV export (`-o`), and `aiofox new` / `aiofox run` CLI shortcuts.
 - **`v0.2.x` (Stable Beta)** — shipped in `v0.2.0`: crawl resume (graceful shutdown, `JOBDIR`, crash-safe Redis queue, `RedisDupeFilter`), opt-in downloader middlewares (auto browser routing, headers / UA, redirects, cookies, HTTP error filtering, HTTP cache), Playwright page actions / screenshots / per-request cookies & proxies / context fingerprint settings, `engine.download()`, `FilesPipeline` / `ImagesPipeline`, `aiofox shell` / `aiofox list`, full type annotations with `py.typed` + mypy. The MongoDB / MySQL pipelines came after it and are not released yet.
-- **`v0.3.x` (Ecosystem & Advanced)** — shipped in `v0.3.0`: connection reuse in the HTTP handlers, runtime metrics with the Prometheus endpoint, the proxy pool with health checks, ban detection markers and diversions, fingerprint settings, new examples (login, JSON API, proxy pool, Redis workers), GitHub Actions CI and a Dockerfile. Still open: distributed sharding (`v1.0.0`).
+- **`v0.3.x` (Ecosystem & Advanced)** — shipped in `v0.3.0`: connection reuse in the HTTP handlers, runtime metrics with the Prometheus endpoint, the proxy pool with health checks, ban detection markers and diversions, fingerprint settings, new examples (login, JSON API, proxy pool, Redis workers), GitHub Actions CI and a Dockerfile.
 - **Web UI** — `aiofox web` starts, watches and stops a project's crawls from the browser, and shows crawls started elsewhere next to them (`WEB_REPORT_DIR`); built on the open-source template [Art Design Pro](https://artd.pro) and shipped inside the package.
+- **`v1.0.0` work (not released yet)** — distributed sharding (`ShardedRedisScheduler`: one Redis queue per shard, every node routes what it finds by a stable hash) with node status (`NODE_STATUS_ENABLED`, `aiofox nodes`), pluggable cache backends (`CacheStorage`, a Redis storage), the latency-based `AutoThrottleMiddleware`, plugin templates (`PLUGINS`, `aiofox newplugin`, `aiofox plugins`) and the MongoDB / MySQL pipelines.
 
 ## 📦 Requirements & Installation
 
@@ -115,7 +116,7 @@ docker build --target http -t aiofox:http .
 docker run --rm -v "$PWD:/project" -w /project aiofox:http crawl myspider
 ```
 
-`deploy/docker-compose.yml` starts Redis and a worker on a shared queue (the `example/redis_workers` crawl); add `--scale worker=3` to start more of them.
+`deploy/docker-compose.yml` starts Redis and a worker on a shared queue (the `example/redis_workers` crawl); add `--scale worker=3` to start more of them. `deploy/docker-compose.shards.yml` runs the sharded example (`example/redis_shards`): a Redis and three nodes, one per shard.
 
 ## 🚀 Quick Start
 
@@ -200,6 +201,7 @@ More runnable examples, all against the same site:
 | [`example/ajax_quotes.py`](https://github.com/izetaiota/Aiofox/blob/main/example/ajax_quotes.py) | Reading the JSON API behind a site instead of its HTML (`await response.json`) |
 | [`example/proxy_pool_quotes.py`](https://github.com/izetaiota/Aiofox/blob/main/example/proxy_pool_quotes.py) | Every request through a proxy of the pool; a refused page is asked for again through another one |
 | [`example/redis_workers/`](https://github.com/izetaiota/Aiofox/tree/main/example/redis_workers) | A crawl shared by several worker processes through a Redis queue, fed from outside (`feeder.py`) |
+| [`example/redis_shards/`](https://github.com/izetaiota/Aiofox/tree/main/example/redis_shards) | The same crawl split in shards: one Redis queue and one node per shard, every request routed by a stable hash; `aiofox nodes` shows what each node has done |
 
 ### Run Spiders
 
@@ -226,6 +228,9 @@ aiofox web
 # Plugins: create one from a template, and list those installed with what they add
 aiofox newplugin demo
 aiofox plugins
+
+# The nodes of a crawl in shards, as they report themselves to Redis (NODE_STATUS_ENABLED)
+aiofox nodes my_spider -s REDIS_URI=redis://127.0.0.1:6379/0 --watch
 
 # List all CLI commands
 aiofox -h
@@ -321,6 +326,18 @@ REDIS_INFLIGHT_TIMEOUT = 600          # seconds a request may stay in flight bef
 ```
 
 Run the same spider on multiple machines pointing at the same Redis server to consume the queue together. A request taken from the queue stays in flight until its result is processed; when a worker dies, its in-flight requests go back to the queue and the surviving workers pick them up.
+
+To split a crawl between nodes instead of sharing one queue, each node takes one shard (`-s SHARD_ID=0`, `-s SHARD_ID=1`, …) and every request goes to the queue of its shard, found from the request alone:
+
+```python
+SCHEDULER = "aiofox.core.scheduler.redis.ShardedRedisScheduler"
+DUPEFILTER_CLASS = "aiofox.dupefilters.RedisDupeFilter"   # one filter for every node
+SHARD_COUNT = 3            # the same on every node
+SHARD_BY = "domain"        # a host always belongs to one node; "request" spreads the pages
+NODE_STATUS_ENABLED = True # `aiofox nodes` shows what each node has done
+```
+
+See [Distributed Sharding & Node Status](https://github.com/izetaiota/Aiofox/blob/main/doc/distributed.md) (in Chinese).
 
 ### Retries, Duplicate Filtering & Browser Rendering
 
@@ -431,6 +448,7 @@ The full documentation lives in [`doc/`](https://github.com/izetaiota/Aiofox/tre
 | [Settings Reference](https://github.com/izetaiota/Aiofox/blob/main/doc/settings.md) | All settings with priorities and `AIOFOX_*` environment variables |
 | [Core Components](https://github.com/izetaiota/Aiofox/blob/main/doc/components.md) | HTTP backends, schedulers, dupefilter, middlewares, `Item` model, pipelines, extensions, signals, logging |
 | [Crawl Resume & Redis](https://github.com/izetaiota/Aiofox/blob/main/doc/persistence.md) | Graceful shutdown on Ctrl+C, `JOBDIR` resume on one machine, Redis queue with acknowledgements and in-flight recovery, `RedisDupeFilter` |
+| [Distributed Sharding & Node Status (中文)](https://github.com/izetaiota/Aiofox/blob/main/doc/distributed.md) | `ShardedRedisScheduler` (one queue per shard, `SHARD_COUNT` / `SHARD_ID` / `SHARD_BY`), when a node stops, feeding the shards from outside, `NodeStatus` and `aiofox nodes` |
 | [Downloader Middlewares & Cache](https://github.com/izetaiota/Aiofox/blob/main/doc/middlewares.md) | The opt-in built-in middlewares: auto browser routing, headers / UA, redirects, cookies, HTTP error filtering, HTTP cache; writing your own |
 | [Files & Images Pipelines](https://github.com/izetaiota/Aiofox/blob/main/doc/pipelines.md) | `FilesPipeline` / `ImagesPipeline`, content-hash storage, thumbnails and size filters, `engine.download()` |
 | [Database Pipelines (中文)](https://github.com/izetaiota/Aiofox/blob/main/doc/databases.md) | `MongoPipeline` / `MySQLPipeline`: what an item becomes, batches, what happens when a write fails, unique keys, writing a store of your own |
@@ -441,7 +459,7 @@ The full documentation lives in [`doc/`](https://github.com/izetaiota/Aiofox/tre
 | [Web UI (中文)](https://github.com/izetaiota/Aiofox/blob/main/doc/webui.md) | `aiofox web`: the pages, how jobs run and end, crawls started elsewhere (`WEB_REPORT_DIR`), login and security, the settings, the API, building the front end |
 | [Proxy Pool & Ban Detection](https://github.com/izetaiota/Aiofox/blob/main/doc/anti-block.md) | Proxy sources and strategies, swapping and health checks, ban rules and the ways out of a refused response, fingerprint settings |
 | [Local Capture + Images Pipeline (中文)](https://github.com/izetaiota/Aiofox/blob/main/doc/capture-pipeline.md) | Data behind a client-signed API that neither the HTTP handlers nor the browser can reach: the real client makes the requests, a local `mitmproxy` records the JSON, and `ImagesPipeline` downloads the pictures; what the framework does and does not do in it |
-| [Practical Examples](https://github.com/izetaiota/Aiofox/blob/main/doc/examples.md) | POST requests, the proxy pool, built-in retry, Item model and JSONL/CSV export, custom pipelines, JS pages, auto browser routing, HTTP cache, file / image pipelines, crawl resume, Redis producers, multi-spider runs |
+| [Practical Examples](https://github.com/izetaiota/Aiofox/blob/main/doc/examples.md) | POST requests, the proxy pool, built-in retry, Item model and JSONL/CSV export, custom pipelines, JS pages, auto browser routing, HTTP cache, file / image pipelines, crawl resume, Redis producers, a crawl in shards, multi-spider runs |
 | [API Reference](https://github.com/izetaiota/Aiofox/blob/main/doc/api-reference.md) | `Settings`, `StatsCollector`, queues, `JobDir`, media pipelines, snapshot helpers, `call_grace_instance`, `aiofox.utils` |
 | [FAQ & Troubleshooting](https://github.com/izetaiota/Aiofox/blob/main/doc/faq.md) | Redis callback rules, empty `start_urls`, `custom_settings` scope, `Settings.freeze`, resume after Ctrl+C, unencodable requests, files not downloading, performance |
 | [Migration from aioscpy](https://github.com/izetaiota/Aiofox/blob/main/doc/migrate-from-aioscpy.md) | Rename mapping, step-by-step migration, Python 3.12 changes |

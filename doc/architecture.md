@@ -36,6 +36,7 @@ Aiofox 借鉴 Scrapy 的组件分层架构，并完全基于 Python `asyncio` �
             │        Scheduler         │                │
             │  MemoryScheduler (Queue) │                │
             │  RedisScheduler  (ZSET)  │                │
+            │  ShardedRedisScheduler   │                │
             │  DupeFilter (请求去重)    │                │
             └─────────────┬────────────┘                │
                           │ async_next_request()        │
@@ -93,8 +94,10 @@ aiofox/
 │   ├── run.py                  # 运行单文件或项目内爬虫
 │   ├── shell.py                # aiofox shell：交互式调试控制台（可离线打开快照）
 │   ├── list.py                 # aiofox list：列出项目内爬虫
+│   ├── nodes.py                # aiofox nodes：从 Redis 读出各抓取节点报告的进度
 │   ├── plugins.py              # aiofox plugins：列出已安装的插件和它们登记的组件
 │   ├── newplugin.py            # aiofox newplugin：从模板生成插件包
+│   ├── web.py                  # aiofox web：启动 Web UI（实现在 aiofox/libs/webui）
 │   └── version.py              # 打印版本信息
 ├── core/
 │   ├── engine.py               # ExecutionEngine 与引擎 Slot（task_beat / heart_beat、在途请求跟踪、engine.download）
@@ -110,9 +113,9 @@ aiofox/
 │   │       ├── pyhttpx.py      # PyHttpxDownloadHandler
 │   │       └── playwright.py   # PlaywrightDownloadHandler（meta["playwright"] 请求）
 │   └── scheduler/
-│       ├── __init__.py         # Scheduler 基类（入队前调用 DupeFilter；请求处理完后 release 确认）
+│       ├── __init__.py         # Scheduler 基类（入队前调用 DupeFilter；请求处理完后 release 确认；queue_for(request) 指定入哪个队列）
 │       ├── memory.py           # 内存调度器（JOBDIR 单机续爬）
-│       └── redis.py            # Redis 分布式调度器（worker 心跳与在途回收）
+│       └── redis.py            # Redis 分布式调度器（worker 心跳与在途回收）与分片调度器 ShardedRedisScheduler
 ├── http/
 │   ├── request/                # Request / FormRequest / JsonRequest
 │   └── response/               # Response / TextResponse
@@ -135,21 +138,24 @@ aiofox/
 │   │   ├── redirect.py / cookies.py / defaultheaders.py / useragent.py / httperror.py
 │   │   │                       # 按需开启的内置中间件（REDIRECT_ENABLED 等设置打开才生效）
 │   │   ├── debug.py            # VerboseLoggingMiddleware：请求/响应头与正文的详细日志
-│   │   └── snapshot.py         # SnapshotMiddleware：每个响应存为离线快照（aiofox shell --snapshot）
+│   │   ├── snapshot.py         # SnapshotMiddleware：每个响应存为离线快照（aiofox shell --snapshot）
+│   │   └── autothrottle.py     # AutoThrottleMiddleware：按每个域名的响应延迟调节请求间隔（AUTOTHROTTLE_ENABLED）
 │   ├── metrics/                # 运行指标：Counter / Gauge / Histogram 与进程级注册表、MetricsMiddleware、PrometheusExporter
-│   ├── httpcache/              # HttpCacheMiddleware 磁盘 HTTP 缓存（middleware / policy / storage）
-│   ├── pipelines/              # FilesPipeline / ImagesPipeline：按内容哈希存储的文件与图片下载管道
+│   ├── httpcache/              # HttpCacheMiddleware HTTP 缓存：middleware / policy；storage.py 的 CacheStorage 基类与磁盘存储，redis_storage.py 的 Redis 存储
+│   ├── pipelines/              # FilesPipeline / ImagesPipeline：按内容哈希存储的文件与图片下载管道；MongoPipeline / MySQLPipeline（mongo.py / mysql.py，buffer.py 攒批、定时刷写与重试）
 │   ├── webui/                  # Web UI（aiofox web）：app.py 的接口与页面、auth.py 登录、jobs.py 任务管理、reporter.py 进度上报、files.py 任务文件约定、static/ 构建好的界面
 │   └── extensions/
 │       ├── corestats.py        # CoreStats 核心起止时间与计数统计扩展
 │       ├── logstats.py         # LogStats 周期速率日志扩展
+│       ├── nodestatus.py       # NodeStatus：节点把自己的状态写进 Redis，供 aiofox nodes 查看（NODE_STATUS_ENABLED）
 │       └── feedexport.py       # FeedExporter：把 Item 导出为 JSON Lines / CSV
 ├── queue/
 │   ├── __init__.py             # BaseQueue（序列化/反序列化）
 │   ├── compat.py               # pickle / json 序列化适配器
 │   ├── convert.py              # Request <-> dict 序列化转换
 │   ├── memory/_queue.py        # asyncio.Queue 内存队列
-│   ├── redis/                  # 同步与异步 Redis ZSET 优先级队列
+│   ├── redis/                  # 同步与异步 Redis ZSET 优先级队列（取出确认、在途回收）
+│   ├── shards.py               # 分片：一个请求归哪一片（shard_of / shard_queue_key）
 │   └── rabbitmq/_queue.py      # RabbitMQ 优先级队列封装
 ├── settings/
 │   ├── __init__.py             # Settings / BaseSettings / 优先级管理
@@ -215,4 +221,4 @@ Aiofox 使用元类 `object_ref` + `call_grace_instance()` 实现轻量依赖注
   - 第一次收到 `SIGINT` / `SIGTERM`：触发 `_graceful_stop_reactor()`，先按正常流程关闭每个打开的爬虫——原因 `shutdown`，每个爬虫最多等待 `SHUTDOWN_TIMEOUT`（默认 10 秒）；在途请求与解析器里尚未处理的结果放回调度器队列，持久化抓取状态落盘（`JOBDIR` 状态保留，`finish_reason` 记为 `shutdown`），随后才取消剩余任务并调用 `CrawlerProcess.stop()`。
   - 第二次收到信号：触发 `_force_stop_reactor()`，立即停止事件循环强制退出。
 
-调度器层面的续爬（`JOBDIR` 快照）与 Redis 队列的确认、在途回收见[断点续爬与 Redis](./persistence.md)；`aiofox shell` / `aiofox list` / 详细日志 / 离线快照等调试手段见[调试工具](./debugging.md)。
+调度器层面的续爬（`JOBDIR` 快照）与 Redis 队列的确认、在途回收见[断点续爬与 Redis](./persistence.md)；把一次抓取分片给几个节点、看各节点的进度见[分布式分片与节点状态](./distributed.md)；`aiofox shell` / `aiofox list` / 详细日志 / 离线快照等调试手段见[调试工具](./debugging.md)。

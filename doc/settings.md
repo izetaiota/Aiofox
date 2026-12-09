@@ -108,12 +108,19 @@ Aiofox 使用带优先级的 `Settings` 对象，数值越高优先级越高：
 
 | 配置项 | 默认值 | 说明 |
 |---|---|---|
-| `SCHEDULER` | `"aiofox.core.scheduler.memory.MemoryScheduler"` | 调度器类路径；分布式切换为 `"aiofox.core.scheduler.redis.RedisScheduler"` |
+| `SCHEDULER` | `"aiofox.core.scheduler.memory.MemoryScheduler"` | 调度器类路径；分布式切换为 `"aiofox.core.scheduler.redis.RedisScheduler"`，要分片用同模块的 `"aiofox.core.scheduler.redis.ShardedRedisScheduler"` |
 | `QUEUE_KEY` | `"%(spider)s:requests"` | Redis 请求队列 Key 模板，`%(spider)s` 会被替换为 `spider.name` |
 | `REDIS_WORKER_TTL` | `30` | `RedisScheduler` worker 多少秒没有心跳即视为死亡，其在途的请求会被其它存活 worker 立即放回队列 |
 | `REDIS_INFLIGHT_TIMEOUT` | `600` | 存活 worker 的请求在途超过该秒数后也放回队列（用于卡死的请求）；`0` 关闭该回收。必须大于单个请求可能占用的最长时间（含重试），否则正常处理的请求会被重复抓取 |
 | `REDIS_URI` | 未设置（注释示例） | Redis 连接 URI，如 `"redis://:password@127.0.0.1:6379/1"`，优先级高于 `REDIS_TCP` |
 | `REDIS_TCP` | 未设置（注释示例） | Redis 字典连接参数：`{"host": "...", "port": 6379, "password": "...", "db": 1}` |
+| `SHARD_COUNT` | `1` | 分片数（`ShardedRedisScheduler`）：一次抓取分成几片，每片一个队列 `<QUEUE_KEY>:<分片号>`；`1` 时不分片，队列键就是 `QUEUE_KEY`。每个节点都要一样，见[分布式分片与节点状态](./distributed.md) |
+| `SHARD_ID` | `None` | 本节点负责的分片编号（`0` 到 `SHARD_COUNT - 1`），启动时给：`-s SHARD_ID=1`。`SHARD_COUNT > 1` 而没给（或不是一个合法编号）时抓取不启动 |
+| `SHARD_BY` | `"domain"` | 请求按什么归片：`"domain"`（下载槽位的键，一个站点总在同一个节点手里）或 `"request"`（请求指纹，页面均匀打散） |
+| `NODE_STATUS_ENABLED` | `False` | 节点是否把自己的状态写进 Redis（`NodeStatus` 扩展），供 `aiofox nodes` 查看 |
+| `NODE_STATUS_INTERVAL` | `5` | 运行中的节点几秒写一次状态；`0` 或负数等于关闭 |
+| `NODE_STATUS_TTL` | `3600` | 结束的节点在 Redis 里保留多少秒 |
+| `NODE_STATUS_KEY` | `"%(spider)s:nodes:"` | 节点状态的键前缀，`%(spider)s` 替换为爬虫名，节点 id 接在后面 |
 | `RABBITMQ_TCP` | 未设置（注释示例） | RabbitMQ 队列连接参数字典（供独立调用 `aiofox.queue.rabbitmq` 使用） |
 
 > Redis 队列带取出确认与在途回收：请求处理完才算完成，worker 被强杀不会丢单。机制与键布局见[断点续爬与 Redis](./persistence.md)。
@@ -144,7 +151,7 @@ Aiofox 底层采用 `loguru` 记录彩色结构化日志：
 | `ITEM_PIPELINES_BASE` | `{}` | 插件登记的 Item 管道 `{类路径: 权重}`，与 `ITEM_PIPELINES` 合并后执行；项目在 `ITEM_PIPELINES` 里写 `None` 关掉、写数字改顺序，见[插件](./plugins.md) |
 | `PLUGINS` | `{}` | 要启用的插件 `{插件类路径: 任意值}`，按字典顺序生效，值不参与排序；装了包不写在这里就不生效，见[插件](./plugins.md) |
 | `EXTENSIONS` | `{}` | 用户自定义扩展 `{类路径: 权重}` |
-| `EXTENSIONS_BASE` | `CoreStats: 0`, `LogStats: 0`, `PrometheusExporter: 0`, `FeedExporter: 500` | 框架内置扩展（`PrometheusExporter` 由 `PROMETHEUS_ENABLED` 打开，见 §2.19） |
+| `EXTENSIONS_BASE` | `CoreStats: 0`, `LogStats: 0`, `NodeStatus: 0`, `PrometheusExporter: 0`, `WebReporter: 0`, `FeedExporter: 500` | 框架内置扩展：`PrometheusExporter` 由 `PROMETHEUS_ENABLED` 打开（§2.19），`WebReporter` 由 `WEB_REPORT_DIR` 打开（§2.22），`NodeStatus` 由 `NODE_STATUS_ENABLED` 打开（§2.6） |
 | `DOWNLOADER_STATS` | `True` | 是否启用 `DownloaderStats` 统计请求/响应字节数与状态码分布 |
 | `LOGSTATS_INTERVAL` | `60.0` | `LogStats` 打印抓取速率（pages/min、items/min）、失败请求数与已用时间的时间间隔（秒），设为 `0` 关闭 |
 | `STATS_CLASS` | `"aiofox.libs.statscollectors.MemoryStatsCollector"` | 统计数据收集器类 |

@@ -83,6 +83,13 @@ NEWSPIDER_MODULE = 'spiders'
 # DUPEFILTER_KEY = '%(spider)s:dupefilter'  # Redis 去重键模板
 # DUPEFILTER_TIMEOUT = None  # 去重指纹过期秒数，None 永不过期
 
+# 分片：一次抓取分成几片，每片一个队列，由一个节点负责（见 doc/distributed.md）。
+# 调度器换成 aiofox.core.scheduler.redis.ShardedRedisScheduler，每个节点启动时给自己的编号：
+#   aiofox crawl <spider> -s SHARD_ID=0
+# SHARD_COUNT = 3
+# SHARD_BY = 'domain'  # 'domain'：一个站点总在同一个节点手里；'request'：页面均匀打散到各片
+# NODE_STATUS_ENABLED = False  # 节点把自己的进度写进 Redis，用 `aiofox nodes` 查看
+
 
 # DOWNLOADER_STATS = True
 
