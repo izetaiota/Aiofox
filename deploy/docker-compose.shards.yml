@@ -1,0 +1,64 @@
+# A crawl split in three shards, each served by its own node, through a Redis
+# queue: the example in example/redis_shards.
+#
+#   docker compose -f deploy/docker-compose.shards.yml up --build
+#
+# Each node is given its shard (SHARD_ID) and says how it is doing in Redis
+# (NODE_STATUS_ENABLED). Watch them from the host while they run:
+#
+#   aiofox nodes sharded_quotes -s REDIS_URI=redis://127.0.0.1:6379/0
+#
+# The nodes start from the same page and stop by themselves once no shard has
+# work left. More shards: give SHARD_COUNT on every node and add a service per
+# shard with its own SHARD_ID.
+#
+# Redis is published on 127.0.0.1 only. Another Redis already on 6379? Pick
+# another port for both sides:
+#
+#   REDIS_PORT=6380 docker compose -f deploy/docker-compose.shards.yml up --build
+#   aiofox nodes sharded_quotes -s REDIS_URI=redis://127.0.0.1:6380/0
+
+services:
+  redis:
+    image: redis:7-alpine
+    # the queues need no persistence: a restart begins an empty crawl
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  shard0: &shard
+    build:
+      context: ..
+      target: http
+    environment:
+      REDIS_URI: redis://redis:6379/0
+      SHARD_ID: 0
+      SHARD_COUNT: 3
+    # the image holds the package alone: the example is mounted from the checkout
+    volumes:
+      - ../example:/project/example:ro
+    working_dir: /project
+    command: ["runspider", "example/redis_shards/quotes_shard.py", "-L", "INFO"]
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: "no"
+
+  shard1:
+    <<: *shard
+    environment:
+      REDIS_URI: redis://redis:6379/0
+      SHARD_ID: 1
+      SHARD_COUNT: 3
+
+  shard2:
+    <<: *shard
+    environment:
+      REDIS_URI: redis://redis:6379/0
+      SHARD_ID: 2
+      SHARD_COUNT: 3
