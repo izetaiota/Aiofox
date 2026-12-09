@@ -159,6 +159,7 @@ python -m mypy    # needs pip install "aiofox[dev]"; config in pyproject.toml [t
 - [Runtime Metrics & Prometheus（运行指标与 Prometheus）](./metrics.md)
 - [Web UI（中文）](./webui.md)
 - [Proxy Pool & Ban Detection（代理池与反爬检测）](./anti-block.md)
+- [Local Capture + Images Pipeline（本地抓包配合图片管道）](./capture-pipeline.md)
 - [Practical Examples](./examples.md)
 - [API & Utilities Reference](./api-reference.md)
 - [FAQ & Troubleshooting](./faq.md)
