@@ -189,6 +189,12 @@ from test_sharded_scheduler import (
     TestTheShardedScheduler,
     TestWhichShardARequestBelongsTo,
 )
+from test_node_status import (
+    TestNodesOnACrawl,
+    TestTheNodesCommand,
+    TestWhatANodeSaysOfItself,
+    TestWhatIsReadOfThem,
+)
 # Against real servers, only when the environment says where they are: they skip themselves otherwise
 from test_integration_services import (
     TestACrawlInShardsOnAServer,
@@ -286,6 +292,9 @@ TEST_CASES = (
     TestTheNewPluginCommand,
     TestWhichShardARequestBelongsTo,
     TestTheShardedScheduler,
+    TestWhatANodeSaysOfItself,
+    TestWhatIsReadOfThem,
+    TestTheNodesCommand,
     TestVerboseLogging,
     TestSnapshot,
     TestListCommand,
@@ -353,6 +362,7 @@ TEST_CASES = (
     TestDbPipelinesEndToEnd,
     TestPluginsEndToEnd,
     TestACrawlOnShards,
+    TestNodesOnACrawl,
     TestTheCacheOnAServer,
     TestACrawlInShardsOnAServer,
     TestTheMongoPipelineOnAServer,

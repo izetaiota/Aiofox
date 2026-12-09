@@ -147,6 +147,11 @@ REDIS_INFLIGHT_TIMEOUT = 600  # seconds a live worker may keep a request in flig
 SHARD_COUNT = 1
 SHARD_ID = None  # the shard this node serves; it has to be set when SHARD_COUNT is above 1
 SHARD_BY = 'domain'  # what decides the shard of a request: 'domain' (its host) or 'request' (its fingerprint)
+# What a node says of itself in Redis for `aiofox nodes` (aiofox.libs.extensions.nodestatus)
+NODE_STATUS_ENABLED = False
+NODE_STATUS_INTERVAL = 5  # seconds between two reports of a running node
+NODE_STATUS_TTL = 3600  # seconds a finished node stays listed
+NODE_STATUS_KEY = '%(spider)s:nodes:'  # the key of a node is this and the node's id
 
 # Crawl state of the in-memory scheduler (see doc/persistence.md)
 JOBDIR = None  # directory the crawl state is written to; set it to resume an interrupted crawl
@@ -185,6 +190,7 @@ WEB_STOP_TIMEOUT = 10  # seconds a stopped crawl gets to end on its own before i
 EXTENSIONS_BASE = {
     'aiofox.libs.extensions.corestats.CoreStats': 0,
     'aiofox.libs.extensions.logstats.LogStats': 0,
+    'aiofox.libs.extensions.nodestatus.NodeStatus': 0,
     'aiofox.libs.metrics.prometheus.PrometheusExporter': 0,
     'aiofox.libs.webui.reporter.WebReporter': 0,
     'aiofox.libs.extensions.feedexport.FeedExporter': 500,
