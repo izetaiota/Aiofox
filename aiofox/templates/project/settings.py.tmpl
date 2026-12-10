@@ -135,6 +135,7 @@ NEWSPIDER_MODULE = 'spiders'
 # 指纹（详见 doc/anti-block.md）
 # TLS_CIPHERS = False  # HTTP 处理器随机选用 TLS 加密套件；curl_cffi 处理器随机选用浏览器指纹
 # CURL_IMPERSONATE = None  # curl_cffi 处理器模仿的浏览器，如 "chrome124"，或一个列表每次随机选一个
+# CURL_IMPERSONATE_USER_AGENT = True  # 模仿浏览器的请求带该浏览器自己的 User-Agent 和 sec-ch-ua*；False 时发请求自己的
 
 # 调试工具（详见 doc/debugging.md）
 # VERBOSE_LOGGING = False  # 以 DEBUG 级别打印每个请求与响应的头和正文

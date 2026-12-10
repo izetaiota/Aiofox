@@ -8,6 +8,7 @@ from curl_cffi.requests import AsyncSession
 
 from aiofox.core.downloader.handlers._errors import raise_download_error
 from aiofox.core.downloader.handlers._utils import request_headers
+from aiofox.utils.headers import delete_header, get_header, names
 
 if TYPE_CHECKING:
     from aiofox.crawler import Crawler
@@ -26,6 +27,12 @@ class CurlCffiDownloadHandler:
 
     The browser imitated is ``meta["impersonate"]``, else ``CURL_IMPERSONATE``,
     else, with ``TLS_CIPHERS`` on, one of the browsers below picked at random.
+
+    A request that imitates a browser goes with that browser's ``User-Agent``
+    and client hints (``CURL_IMPERSONATE_USER_AGENT``): those of the request
+    are left out, since a user agent of its own would not go with the
+    browser's TLS fingerprint. curl_cffi sends the browser's for a request
+    that carries none.
     """
 
     logger: Any
@@ -41,6 +48,8 @@ class CurlCffiDownloadHandler:
         self._session: AsyncSession | None = None
         # the browsers CURL_IMPERSONATE names, none or one or several
         self.impersonate = self._impersonate(settings.get('CURL_IMPERSONATE'))
+        # whether a request that imitates a browser goes with the browser's own User-Agent
+        self.browser_user_agent = settings.getbool('CURL_IMPERSONATE_USER_AGENT', True)
         self.browsers = [
             "chrome99",
             "chrome100",
@@ -91,10 +100,34 @@ class CurlCffiDownloadHandler:
             return None
         return random.choice(choice) if isinstance(choice, list) else str(choice)
 
+    def _user_agent_of_the_browser(self, request: Request) -> bool:
+        """Whether the browser *request* imitates supplies its ``User-Agent``:
+        ``meta["impersonate_user_agent"]``, else ``CURL_IMPERSONATE_USER_AGENT``."""
+        choice = request.meta.get('impersonate_user_agent')
+        return self.browser_user_agent if choice is None else bool(choice)
+
+    @staticmethod
+    def _leave_headers_to_the_browser(headers: Any) -> bool:
+        """Take the ``User-Agent`` and the client hints (``sec-ch-ua*``) out of
+        *headers*, for curl_cffi to send the imitated browser's own; whether a
+        user agent was there."""
+        had_one = get_header(headers, 'User-Agent') is not None
+        for name in names(headers):
+            if name == 'user-agent' or name.startswith('sec-ch-ua'):
+                delete_header(headers, name)
+        return had_one
+
     async def download_request(self, request: Request, spider: Spider) -> TextResponse:
         if not self.verify and not self._warned_no_verify:
             self._warned_no_verify = True
             self.logger.warning('TLS certificate verification is off (DOWNLOAD_TLS_VERIFY = False)')
+        browser = self._browser_to_imitate(request)
+        if browser and self._user_agent_of_the_browser(request):
+            # the browser's own User-Agent and client hints go with its TLS fingerprint; those of
+            # the request (USER_AGENT, DEFAULT_HEADERS, its own) would not. Everything else goes
+            if self._leave_headers_to_the_browser(request.headers):
+                self.logger.debug(f"the User-Agent of {browser} goes with {request.url}, not the one "
+                                  f"the request had (meta['impersonate_user_agent'] = False keeps it)")
         session_kwargs: dict[str, Any] = {
             'timeout': self.settings.get('DOWNLOAD_TIMEOUT'),
             'cookies': dict(request.cookies),
@@ -107,8 +140,6 @@ class CurlCffiDownloadHandler:
             # cookies belong to the request and to the cookies middleware: the session keeps none
             'discard_cookies': True,
         }
-
-        browser = self._browser_to_imitate(request)
         if browser:
             session_kwargs['impersonate'] = browser
 

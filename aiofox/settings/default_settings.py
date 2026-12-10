@@ -340,6 +340,7 @@ BAN_MAX_DIVERT = 1  # how many times a request is fetched again another way, at 
 # Browser fingerprint (see doc/anti-block.md and doc/playwright.md)
 PLAYWRIGHT_INIT_SCRIPTS: list[str] = []  # JavaScript run in every page before its own scripts; a ".js" entry is a file
 CURL_IMPERSONATE = None  # the browser curl_cffi imitates: a name, or a list one is picked from per request
+CURL_IMPERSONATE_USER_AGENT = True  # a request that imitates a browser goes with that browser's User-Agent
 
 TLS_CIPHERS = False
 

@@ -75,6 +75,11 @@ def has_header(headers: Any, name: Any) -> bool:
     return any(_name_of(key) == name for key in headers.keys())
 
 
+def names(headers: Any) -> list[str]:
+    """The names of the headers of *headers*, lower-cased, whatever the type and case of their keys."""
+    return [_name_of(key) for key in headers.keys()]
+
+
 def set_header(headers: Any, name: Any, value: Any) -> None:
     """Set the header *name* to *value*, in place.
 
