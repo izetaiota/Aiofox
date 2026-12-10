@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-11
+
+这一版同时发出 Web UI（`aiofox web`，路线图里 `v0.4.x` 阶段的内容）和路线图 `v1.0.0` 阶段的内容，没有单独的 0.4.0。
+
 ### Added
 - **HTTP 缓存存进 Redis**（`HTTPCACHE_STORAGE = 'aiofox.libs.httpcache.RedisCacheStorage'`，默认仍是磁盘）：几台机器共用一份缓存。每个响应是 Redis 里的一个值——一行 JSON（状态码、URL、响应头、标志、存入时间）加原始正文，不用 pickle；键是 `<HTTPCACHE_KEY>:<缓存键>`（`HTTPCACHE_KEY` 默认 `'%(spider)s:httpcache'`），`HTTPCACHE_EXPIRATION_SECS` 直接作为 Redis 的过期时间。连接取 `REDIS_URI` / `REDIS_TCP`，连接与读写的超时都是 5 秒。Redis 连不上时抓取照常进行：读不到当未命中，写不进去记一条警告，两种情况都计入统计 `httpcache/error`。缓存的存储有了基类 `aiofox.libs.httpcache.CacheStorage`（两个同步方法 `retrieve_response` / `store_response`，爬虫结束时调用可选的 `close()`）；`aiofox.libs.httpcache.storage` 里的 `cache_entry()` 与 `response_from_entry()` 是内置的两种存储共用的编解码。另增 `aiofox.queue.redis.create_sync_redis_client()`：给事件循环之外用的同步 Redis 客户端（线程里的存储、命令行），入参与 `create_redis_client()` 相同。
 - **自动限速 AutoThrottle**（下载器中间件 `AutoThrottleMiddleware`，权重 805，`AUTOTHROTTLE_ENABLED`，默认关闭）：每个域名的请求间隔跟着它自己的响应延迟走——每收满 `AUTOTHROTTLE_WINDOW_SIZE`（默认 20）个响应，间隔定为 `max(平均延迟, AUTOTHROTTLE_TARGET_LATENCY) / AUTOTHROTTLE_TARGET_CONCURRENCY`，夹在 `max(DOWNLOAD_DELAY, AUTOTHROTTLE_MIN_DELAY)` 与 `AUTOTHROTTLE_MAX_DELAY` 之间；所以一个域名每秒最多被问「目标并发 / 目标延迟」次（默认 8 次），比目标更慢的站点按比例再放慢。状态码在 `AUTOTHROTTLE_PENALTY_STATUS_CODES` 里（默认 429、500、502、503、504）、传输出错、被反爬检测判为封禁或换一种方式重新请求时，间隔立刻乘以 `AUTOTHROTTLE_PENALTY`（默认 2），之后每收满一个健康的窗口回落 10%；`AUTOTHROTTLE_DEBUG` 打印每一次调整。浏览器请求和缓存命中的响应不参与；可以和自适应并发同时开启（一个管整个抓取的并发，一个管每个域名的间隔）。抓取结束时的统计里有 `autothrottle/<域名>/delay`、`autothrottle/<域名>/latency` 与 `autothrottle/<域名>/penalties`。

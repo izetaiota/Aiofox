@@ -19,7 +19,7 @@ pip install -e ".[dev]"         # 开发 / 测试依赖：mypy、fakeredis[lua]�
 
 ```shell
 python --version   # 需 Python 3.12+
-aiofox version     # AIOFOX 0.3.0
+aiofox version     # AIOFOX 1.0.0
 ```
 
 ---

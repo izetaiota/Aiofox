@@ -14,10 +14,10 @@
 |---|---|---|
 | `v0.1.0` | Baseline | Package rebrand (`aioscpy` → `aiofox`), Python 3.12+ upgrade, modern HTTP/Redis/logging foundations & documentation |
 | `v0.1.x` | MVP (shipped in `v0.2.0`) | End-to-end **hybrid HTTP + Playwright** loop, duplicate filter, domain concurrency slots, retry, Item/export & streamlined CLI |
-| `v0.2.x` | Stable Beta (`v0.2.0`, released 2026-12-04) | Reliability for small-to-medium production: crawl resume, Redis dupe filter, built-in opt-in middlewares & HTTP cache, Playwright interaction helpers, media pipelines, `aiofox shell`, full typing; the MongoDB / MySQL pipelines came after it and are not released yet |
+| `v0.2.x` | Stable Beta (`v0.2.0`, released 2026-12-04) | Reliability for small-to-medium production: crawl resume, Redis dupe filter, built-in opt-in middlewares & HTTP cache, Playwright interaction helpers, media pipelines, `aiofox shell`, full typing; the MongoDB / MySQL pipelines came after it and ship in `v1.0.0` |
 | `v0.3.x` | Ecosystem & Advanced (`v0.3.0`, released 2026-12-07) | Production-ready building blocks: connection reuse in the HTTP handlers, runtime metrics + Prometheus endpoint, proxy pool with health checks, ban detection with diversions, fingerprint settings, CI, Dockerfile & more examples |
-| `v0.4.x` | Web UI (unreleased) | `aiofox web`: start, watch and stop a project's crawls from the browser, with crawls started elsewhere reporting in; built on Art Design Pro, shipped inside the package |
-| `v1.0.0` | Production & Ecosystem | Distributed sharding, pluggable cache backends, refined AutoThrottle & community templates — all implemented, not released yet |
+| `v0.4.x` | Web UI (shipped in `v1.0.0`, released 2026-12-11) | `aiofox web`: start, watch and stop a project's crawls from the browser, with crawls started elsewhere reporting in; built on Art Design Pro, shipped inside the package |
+| `v1.0.0` | Production & Ecosystem (`v1.0.0`, released 2026-12-11) | Distributed sharding, pluggable cache backends, refined AutoThrottle & community templates |
 
 ---
 
@@ -69,7 +69,7 @@ Already shipped in the current codebase:
 
 **Goal:** Production-ready reliability and developer ergonomics for small-to-medium workloads.
 
-> **Status (2026-12-04, updated 2026-12-09):** everything below shipped in `v0.2.0`, except the MongoDB / MySQL pipelines, which came later and are not released yet. What shipped is listed in the [Changelog](./CHANGELOG.md); the guides are [doc/persistence.md](./doc/persistence.md), [doc/middlewares.md](./doc/middlewares.md), [doc/pipelines.md](./doc/pipelines.md), [doc/databases.md](./doc/databases.md) and [doc/debugging.md](./doc/debugging.md).
+> **Status (2026-12-04, updated 2026-12-10):** everything below shipped in `v0.2.0`, except the MongoDB / MySQL pipelines, which came later and ship in `v1.0.0`. What shipped is listed in the [Changelog](./CHANGELOG.md); the guides are [doc/persistence.md](./doc/persistence.md), [doc/middlewares.md](./doc/middlewares.md), [doc/pipelines.md](./doc/pipelines.md), [doc/databases.md](./doc/databases.md) and [doc/debugging.md](./doc/debugging.md).
 
 ### Persistence & Resume
 - [x] `RedisDupeFilter` (pairing with existing `RedisScheduler`) — shared fingerprints across workers, `DUPEFILTER_KEY` / `DUPEFILTER_TIMEOUT`
@@ -87,7 +87,7 @@ Already shipped in the current codebase:
 
 ### Pipeline Extensions
 - [x] File / image download pipeline (content-hash storage, so equal content is stored once; thumbnails and size filters with Pillow)
-- [x] Pipelines for MongoDB and MySQL — not released yet: `MongoPipeline` / `MySQLPipeline` (optional extras `aiofox[mongodb]` / `aiofox[mysql]`) write items in batches, keep a batch the database does not take for the next try, and store one record per value of a unique key; see [doc/databases.md](./doc/databases.md)
+- [x] Pipelines for MongoDB and MySQL — shipped in `v1.0.0`: `MongoPipeline` / `MySQLPipeline` (optional extras `aiofox[mongodb]` / `aiofox[mysql]`) write items in batches, keep a batch the database does not take for the next try, and store one record per value of a unique key; see [doc/databases.md](./doc/databases.md)
 
 ### Debugging & Engineering Quality
 - [x] Interactive debug shell (`aiofox shell`) and `aiofox list`
@@ -101,20 +101,20 @@ Already shipped in the current codebase:
 
 **Goal:** Align with mainstream production scraping expectations while keeping the core lean.
 
-> **Status (2026-12-07, updated 2026-12-09):** the ticked items below shipped in `v0.3.0` (released 2026-12-07), together with connection reuse in the HTTP handlers (`DOWNLOAD_KEEP_ALIVE`, `DOWNLOAD_TLS_VERIFY`) that came out of it; the items marked *not released yet* came after it and wait for the next release. What shipped is listed in the [Changelog](./CHANGELOG.md); the guides are [doc/anti-block.md](./doc/anti-block.md), [doc/metrics.md](./doc/metrics.md), [doc/webui.md](./doc/webui.md), [doc/distributed.md](./doc/distributed.md), [doc/plugins.md](./doc/plugins.md), [doc/middlewares.md](./doc/middlewares.md) and [doc/databases.md](./doc/databases.md).
+> **Status (2026-12-07, updated 2026-12-11):** the items below shipped in `v0.3.0` (released 2026-12-07), together with connection reuse in the HTTP handlers (`DOWNLOAD_KEEP_ALIVE`, `DOWNLOAD_TLS_VERIFY`) that came out of it; the parts marked as shipped in `v1.0.0` came after it and are out since 2026-12-11 — in Community & Deployment, where no item says so, that is the Redis shards example, the front end check of CI, the English contributing guide and the shards compose file. What shipped is listed in the [Changelog](./CHANGELOG.md); the guides are [doc/anti-block.md](./doc/anti-block.md), [doc/metrics.md](./doc/metrics.md), [doc/webui.md](./doc/webui.md), [doc/distributed.md](./doc/distributed.md), [doc/plugins.md](./doc/plugins.md), [doc/middlewares.md](./doc/middlewares.md) and [doc/databases.md](./doc/databases.md).
 
 ### Anti-Crawling & Proxy Pool
 - [x] Proxy pool (`http` / `socks5` / `socks5h`; `https` proxies depend on the HTTP library) with health checks, auto-eviction of dead proxies, and rotation (`PROXY_POOL_ENABLED`)
-- [x] Extended fingerprint configuration integration: the browser `curl_cffi` imitates (`CURL_IMPERSONATE`), scripts run in every browser context (`PLAYWRIGHT_INIT_SCRIPTS`) — configuration integration only, **no built-in captcha bypass**; not released yet: a request that imitates a browser goes with that browser's own `User-Agent` and client hints (`CURL_IMPERSONATE_USER_AGENT`), see [doc/anti-block.md](./doc/anti-block.md) §3.1
+- [x] Extended fingerprint configuration integration: the browser `curl_cffi` imitates (`CURL_IMPERSONATE`), scripts run in every browser context (`PLAYWRIGHT_INIT_SCRIPTS`) — configuration integration only, **no built-in captcha bypass**; shipped in `v1.0.0`: a request that imitates a browser goes with that browser's own `User-Agent` and client hints (`CURL_IMPERSONATE_USER_AGENT`), see [doc/anti-block.md](./doc/anti-block.md) §3.1
 - [x] Anti-crawl detection markers (status codes, body patterns, CSS selectors, a spider hook) and the ways out of a refused response: later, through another proxy, in the browser, or whatever the spider's `handle_ban` returns (`BAN_DETECTION_ENABLED`)
 
 ### Observability
 - [x] Structured runtime metrics: attempts, responses, failures, per-domain latency, Item outcomes, downloader gauges
 - [x] Optional Prometheus metrics exporter (`PROMETHEUS_ENABLED`) & CLI progress stats (`LogStats` with the failed-request count)
-- [x] Web UI (`aiofox web`): start, watch and stop a project's crawls from the browser — a live log, the latest items, counts and a progress chart per crawl — and see crawls started elsewhere once the project sets `WEB_REPORT_DIR`; shipped inside the package rather than as a plugin
+- [x] Web UI (`aiofox web`): start, watch and stop a project's crawls from the browser — a live log, the latest items, counts and a progress chart per crawl — and see crawls started elsewhere once the project sets `WEB_REPORT_DIR`; shipped in `v1.0.0` inside the package rather than as a plugin
 
 ### Distributed Crawling
-- [x] Multi-node task sharding and status synchronization built on minimal `BaseQueue` / `BaseDupeFilter` abstractions — not released yet: `ShardedRedisScheduler` keeps one queue per shard on the same Redis and every node sends the requests it finds to the queue of their shard, found from the request alone (by host with `SHARD_BY = 'domain'`, by fingerprint with `'request'`), on the existing Redis queue and the shared `RedisDupeFilter`; the `NodeStatus` extension and `aiofox nodes` show what each node has done; see [doc/distributed.md](./doc/distributed.md)
+- [x] Multi-node task sharding and status synchronization built on minimal `BaseQueue` / `BaseDupeFilter` abstractions — shipped in `v1.0.0`: `ShardedRedisScheduler` keeps one queue per shard on the same Redis and every node sends the requests it finds to the queue of their shard, found from the request alone (by host with `SHARD_BY = 'domain'`, by fingerprint with `'request'`), on the existing Redis queue and the shared `RedisDupeFilter`; the `NodeStatus` extension and `aiofox nodes` show what each node has done; see [doc/distributed.md](./doc/distributed.md)
 
 ### Community & Deployment
 - [x] Expanded scenario examples: login flows, pagination, AJAX APIs, proxy pools, distributed setups (`example/login_quotes.py`, `example/ajax_quotes.py`, `example/proxy_pool_quotes.py`, `example/redis_workers/`, `example/redis_shards/`)
@@ -123,9 +123,9 @@ Already shipped in the current codebase:
 - [x] Official Dockerfile and deployment examples (`Dockerfile`, `deploy/docker-compose.yml`, `deploy/docker-compose.shards.yml`)
 
 ### Extra Features
-- [x] Pluggable cache backends (local disk / Redis) — not released yet: `CacheStorage` is the hook, `FileSystemCacheStorage` and `RedisCacheStorage` ship; see [doc/middlewares.md](./doc/middlewares.md) §7
-- [x] Refined AutoThrottle (adaptive delay & concurrency based on latency) — not released yet: `AutoThrottleMiddleware` paces every domain by the latency of its own responses and slows down at once on a refusal; see [doc/middlewares.md](./doc/middlewares.md) §10
-- [x] Third-party middleware & pipeline plugin templates — not released yet: a project turns a plugin on by naming it in `PLUGINS`, `aiofox newplugin` creates a plugin package from a template and `aiofox plugins` lists the plugins installed and what each of them adds; see [doc/plugins.md](./doc/plugins.md)
+- [x] Pluggable cache backends (local disk / Redis) — shipped in `v1.0.0`: `CacheStorage` is the hook, `FileSystemCacheStorage` and `RedisCacheStorage` ship; see [doc/middlewares.md](./doc/middlewares.md) §7
+- [x] Refined AutoThrottle (adaptive delay & concurrency based on latency) — shipped in `v1.0.0`: `AutoThrottleMiddleware` paces every domain by the latency of its own responses and slows down at once on a refusal; see [doc/middlewares.md](./doc/middlewares.md) §10
+- [x] Third-party middleware & pipeline plugin templates — shipped in `v1.0.0`: a project turns a plugin on by naming it in `PLUGINS`, `aiofox newplugin` creates a plugin package from a template and `aiofox plugins` lists the plugins installed and what each of them adds; see [doc/plugins.md](./doc/plugins.md)
 
 ---
 
