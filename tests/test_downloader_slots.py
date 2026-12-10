@@ -168,6 +168,26 @@ class TestDownloaderSlots(unittest.IsolatedAsyncioTestCase):
         await _settle(dl, ticks=6)
         self.assertEqual(dl.slots, {})
 
+    async def test_a_slot_made_anew_keeps_the_delay_of_its_key(self):
+        dl = self.downloader
+        await dl.fetch(self.request('a.example'))
+        await _settle(dl)
+        slot = dl.slots['a.example']
+        # the delay of a slot can change while the crawl runs (the AutoThrottle middleware does it)
+        slot.delay = 0.5
+        dl.handlers.gate.set()
+        await _settle(dl, ticks=6)
+        # the idle slot is gone; what its delay was stays with its key
+        self.assertEqual(dl.slots, {})
+        self.assertEqual(dl.slot_delays, {'a.example': 0.5})
+        # the slot made for the key's next request continues with that delay
+        await dl.fetch(self.request('a.example', '/2'))
+        self.assertIsNot(dl.slots['a.example'], slot)
+        self.assertEqual(dl.slots['a.example'].delay, 0.5)
+        # a key that never had a slot still starts from DOWNLOAD_DELAY
+        await dl.fetch(self.request('b.example'))
+        self.assertEqual(dl.slots['b.example'].delay, dl.delay)
+
     async def test_spider_hook_is_skipped_when_middleware_returns_a_request(self):
         dl = self.downloader
         retry = self.request('a.example', '/retry', dont_filter=True)

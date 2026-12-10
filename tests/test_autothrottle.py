@@ -2,6 +2,8 @@
 the latency of its responses, and a refusal costs a longer one. The unit
 tests drive the middleware by hand, on a real downloader, with a fake clock;
 the last class runs real crawls through the local test site."""
+import asyncio
+import contextlib
 import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -120,6 +122,25 @@ class TestAutoThrottle(unittest.IsolatedAsyncioTestCase):
         await exchange(self.middleware, self.clock, status=429)
         self.assertAlmostEqual(self.slot.delay, 0.5)
         self.assertEqual(self.middleware._penalties['a.example'], 2)
+
+    async def test_a_pause_outlives_an_idle_moment_of_the_slot(self):
+        # the downloader drops a slot as soon as it is idle -- between a refused response and
+        # its retry, for instance -- and makes a new one for the key's next request
+        await exchange(self.middleware, self.clock, status=503)
+        self.assertAlmostEqual(self.slot.delay, 0.25)
+        pump = asyncio.create_task(self.downloader._process_queue(self.crawler.spider))
+        try:
+            await asyncio.sleep(Downloader.QUEUE_POLL_INTERVAL * 2)
+        finally:
+            pump.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await pump
+        self.assertEqual(self.downloader.slots, {})
+        slot = self.downloader._get_slot(Request('http://a.example/1'))
+        self.assertIsNot(slot, self.slot)
+        # the new slot continues with the pause, so refusals still add up
+        await exchange(self.middleware, self.clock, status=503)
+        self.assertAlmostEqual(slot.delay, 0.5)
 
     async def test_what_does_not_count_as_a_refusal(self):
         for status in (200, 301, 403, 404):
@@ -281,6 +302,18 @@ class _ThrottleSpider(Spider):
         self.visited.append(response.url)
 
 
+class _WarmedUpThrottleSpider(_ThrottleSpider):
+    """As its parent, after asking the HTTP handler for one page directly: the first request of
+    a crawl pays for creating its HTTP client, and that time is no latency of the site."""
+
+    async def start_requests(self):
+        scheme, _, authority = self.start_urls[0].split('/', 3)[:3]
+        await self.crawler.engine.downloader.handlers.download_request(
+            Request(f'{scheme}//{authority}/ok'), self)
+        async for request in super().start_requests():
+            yield request
+
+
 class TestAutoThrottleEndToEnd(_CrawlCase):
 
     async def test_a_refused_page_slows_the_domain_down(self):
@@ -309,11 +342,13 @@ class TestAutoThrottleEndToEnd(_CrawlCase):
         self.assertAlmostEqual(stats['autothrottle/127.0.0.1/delay'], latency / 8, delta=0.0001)
 
     async def test_a_site_under_the_target_is_not_held_back(self):
-        # nine pages, three per window: the last window is answered by clients that are
-        # already open (the first requests of a crawl pay for creating the HTTP clients)
+        # nine pages, three per window, all answered by a client that is already open: the
+        # spider asked the handler for one page first (the first request of a crawl pays for
+        # creating the HTTP client, and a pause set once goes away by a tenth per window only)
         pages = ['/a', '/b', '/ok'] * 3
         crawler, _ = await self.crawl(
-            _ThrottleSpider, start_urls=[f'{self.base}{path}?n={n}' for n, path in enumerate(pages)],
+            _WarmedUpThrottleSpider,
+            start_urls=[f'{self.base}{path}?n={n}' for n, path in enumerate(pages)],
             AUTOTHROTTLE_ENABLED=True, AUTOTHROTTLE_WINDOW_SIZE=3, AUTOTHROTTLE_TARGET_LATENCY=0.01)
         stats = crawler.stats.get_stats()
         self.assertEqual(len(crawler.spider.visited), 9)

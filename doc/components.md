@@ -44,7 +44,7 @@ httpx、aiohttp、requests、curl_cffi 四个处理器默认**复用连接**：h
 - `request.meta["playwright_block_resources"]`：覆盖浏览器模式下拦截的资源类型（`False` 不拦截，列表指定类型），仅对浏览器请求生效。
 - `request.meta["playwright_wait_until"]` / `request.meta["playwright_wait_for"]`：浏览器请求的导航停止条件（`load` / `domcontentloaded` / `networkidle` / `commit`）与需要等待出现的 CSS 选择器，用于在 `load` 之后才渲染完成的页面。
 - `request.meta["session_id"]`：为 `True`/字符串时把浏览器请求绑定到独立的浏览器上下文（独立 Cookie 与存储），仅对浏览器请求生效。
-- `request.meta["download_slot"]`：自定义下载 Slot 的分组键（默认按主机名划分），让不同主机共用同一个并发 / 延迟额度。
+- `request.meta["download_slot"]`：自定义下载 Slot 的分组键（默认按主机名划分），让不同主机共用同一个并发 / 延迟额度。一个键空闲时下载器会回收它的槽位，下一个请求来时按同一个键新建；新建的槽位接着用这个键上一次的间隔（运行中改过的 `delay` 不会因此复原），见[自动限速](./middlewares.md#10-自动限速autothrottle)。
 - `request.meta["dont_retry"]`：为 `True` 时关闭内置重试；`retry_times` 由 `RetryMiddleware` 维护，记录当前请求已重试的次数。
 
 此外，内置中间件还识别一批按请求的 `meta` 键：`dont_redirect`（不跟随重定向）、`cookiejar` / `dont_merge_cookies`（Cookie 罐与一次性请求）、`dont_cache` / `cache_key`（HTTP 缓存）、`dont_snapshot`（不保存快照）等，见[内置中间件与缓存](./middlewares.md)。

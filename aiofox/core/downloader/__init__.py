@@ -109,6 +109,11 @@ class Downloader:
         self.ip_concurrency = self.settings.getint('CONCURRENT_REQUESTS_PER_IP')
         self.randomize_delay = self.settings.getbool('RANDOMIZE_DOWNLOAD_DELAY')
         self.delay = self.settings.getfloat('DOWNLOAD_DELAY')
+        # the delay each slot key was last paced with. The queue pump drops a slot once it is
+        # idle, and the slot made anew for the key's next request continues with this delay
+        # instead of the setting: a pause the AutoThrottle middleware or the spider set is not
+        # forgotten while the key has no slot (between a refused response and its retry, say)
+        self.slot_delays: dict[str, float] = {}
         # browser pages in flight across every browser slot
         self.browser_max_pages = self.settings.getint('PLAYWRIGHT_MAX_PAGES', 4)
         self.browser_active: set[Request] = set()
@@ -162,13 +167,16 @@ class Downloader:
         return self.slots.get(self._slot_key(request))
 
     def _get_slot(self, request: Request) -> Slot:
+        """The slot *request* belongs to, made if the key has none: a slot that was dropped
+        while idle starts again with the delay its key was last given."""
         key = self._slot_key(request)
         slot = self.slots.get(key)
         if slot is None:
             concurrency = self._slot_concurrency()
             if self._is_browser_request(request):
                 concurrency = min(concurrency, self.browser_max_pages)
-            slot = Slot(max(1, concurrency), self.randomize_delay, self.delay, key)
+            slot = Slot(max(1, concurrency), self.randomize_delay,
+                        self.slot_delays.get(key, self.delay), key)
             self._apply_concurrency_scale(slot)
             self.slots[key] = slot
         return slot
@@ -221,6 +229,8 @@ class Downloader:
                 slot = self.slots[key]
                 self._process_slot(slot, spider, now)
                 if slot.is_idle(now):
+                    # dropped, but what its delay was stays with its key (see _get_slot)
+                    self.slot_delays[key] = slot.delay
                     del self.slots[key]
 
     def _process_slot(self, slot: Slot, spider: Spider, now: float) -> None:

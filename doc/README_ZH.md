@@ -32,7 +32,7 @@
 | [核心类与工具集 API 参考](./api-reference.md) | `Settings` 类型安全读取、`StatsCollector`、队列工厂与序列化转换、`call_grace_instance` 依赖注入、`aiofox.utils.tools` 与 `othtypes` 工具集 |
 | [高频问题与源码级踩坑指南（FAQ）](./faq.md) | Redis 回调序列化限制、POST Body 恢复规则、空 `start_urls` 校验、`custom_settings` 生效范围、`Settings.freeze`、`-o` 导出格式与追加规则、重复请求被去重丢弃、自动重试开关、按域名并发、CLI 日志选项、Playwright 安装、`SPIDER_IDLE`、Windows 图标兼容与性能排障、别处启动的爬虫没出现在 Web UI 里、界面尚未构建、Web UI 登录页的账号和密码 |
 | [从 aioscpy 迁移与 Python 3.12 升级指南](./migrate-from-aioscpy.md) | `aioscpy` → `aiofox` 全量命名对照、分步迁移清单、Python 3.12 与现代依赖（`httpx`/`aiohttp`/`redis`）变更说明及排错表 |
-| [测试、调试与开发贡献指南](./testing-and-contributing.md) | `.venv` 开发环境、911 个单元与端到端测试（真实浏览器 / fakeredis / Pillow / mypy 缺失时相应测试自动跳过）、`python -m mypy` 类型检查、`ruff` 静态检查、GitHub Actions 持续集成、界面（`web/`）的检查与构建、语法与端到端冒烟验证、`--profile` 剖析、PEP 621 打包发布、Docker 镜像与贡献规范 |
+| [测试、调试与开发贡献指南](./testing-and-contributing.md) | `.venv` 开发环境、913 个单元与端到端测试（真实浏览器 / fakeredis / Pillow / mypy 缺失时相应测试自动跳过）、`python -m mypy` 类型检查、`ruff` 静态检查、GitHub Actions 持续集成、界面（`web/`）的检查与构建、语法与端到端冒烟验证、`--profile` 剖析、PEP 621 打包发布、Docker 镜像与贡献规范 |
 | [版本路线图（ROADMAP）](../ROADMAP.md) | `v0.1.0` 至 `v1.0.0` 各阶段已完成的内容（标明哪些已发布、哪些还没有）、设计取舍与三个待议事项的结论 |
 | [差距分析与优化路线](./gap-analysis.md) | 对照 Scrapy / Crawlee / scrapy-playwright / aioscpy 的逐层差距分析、经源码核实的「Aiofox 现状」、P1–P6 补齐顺序、与 ROADMAP 的对应关系、现有缺陷清单，以及 `v1.0.x` 这一轮做过的核验与处理过的问题 |
 | [版本变更日志（CHANGELOG）](../CHANGELOG.md) | 各版本新增、变更与修复记录 |
