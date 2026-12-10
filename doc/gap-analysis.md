@@ -146,7 +146,7 @@ Scrapy 的 Item / ItemLoader、校验、清洗、多条 Pipeline 链（入库、
 | 日志分级 | ✅ loguru 分级、级别图标、文件轮转（`LOG_FILE`） | — |
 | 请求 / 响应快照、错误栈 | ✅ 已实现（v0.2.x）：`SnapshotMiddleware`（`SNAPSHOT_DIR`，每个响应连同请求存一个 pickle，`meta["dont_snapshot"]` 排除），`aiofox shell --snapshot` 离线回放，`load_snapshot()` 可在代码里打开。文档 [调试工具](./debugging.md)。基线 `a367b42`：🟡 异常有 traceback 日志；没有请求 / 响应快照 | — |
 | 监控 | 🟢 Prometheus 指标已实现（v0.3.x，`PROMETHEUS_ENABLED`，文本格式自带渲染、无运行时依赖）；`LogStats` 周期日志带失败数与已用时间；Web UI 已实现（`aiofox web`：在浏览器里启动、观察、停止爬虫，带实时日志、item 与进度，别处启动的抓取设置 `WEB_REPORT_DIR` 后同样出现在里面，见 [Web UI](./webui.md)） | — |
-| 测试与 CI | ✅ 45 个测试模块共 884 个用例（`python -W default -m tests.run_tests`，含本地 HTTP 服务端到端、真实浏览器（抓取与 Web UI 的冒烟测试）、fakeredis 上的 Redis、连接复用 / 代理池 / 反爬检测与类型注解 / mypy 测试；依赖缺失时相应用例自动跳过）；GitHub Actions（`.github/workflows/ci.yml`）：`lint`（`ruff check` + `compileall` + `mypy`）、`test`（Ubuntu 上 Python 3.12 / 3.13 各跑一遍全量，装好 chromium）、`build`（`python -m build` + `twine check` + 确认 wheel 带着全部界面文件和模板文件）、`web`（重新构建界面并与提交的文件逐字节比对），失败的用例在运行页面上有注解与汇总，失败时保留测试日志 | — |
+| 测试与 CI | ✅ 45 个测试模块共 898 个用例（`python -W default -m tests.run_tests`，含本地 HTTP 服务端到端、真实浏览器（抓取与 Web UI 的冒烟测试）、fakeredis 上的 Redis、连接复用 / 代理池 / 反爬检测与类型注解 / mypy 测试；依赖缺失时相应用例自动跳过）；GitHub Actions（`.github/workflows/ci.yml`）：`lint`（`ruff check` + `compileall` + `mypy`）、`test`（Ubuntu 上 Python 3.12 / 3.13 各跑一遍全量，装好 chromium）、`build`（`python -m build` + `twine check` + 确认 wheel 带着全部界面文件和模板文件）、`web`（重新构建界面并与提交的文件逐字节比对），失败的用例在运行页面上有注解与汇总，失败时保留测试日志 | — |
 
 ---
 
@@ -194,18 +194,20 @@ Scrapy 的 Item / ItemLoader、校验、清洗、多条 Pipeline 链（入库、
 
 ### 9.2 `v1.0.x` 这一轮留下的待核验事项与已知问题
 
-截至 2026-12-10。`v1.0.x` 的五项功能（AutoThrottle、可插拔的缓存存储、MongoDB / MySQL 管道、插件、分片与节点状态）和英文贡献指南都已实现，在分支 `feat/v1.0.x` 上，尚未发布。本地能做的核验都做了：Windows 和三个 Linux 容器（带浏览器的镜像、`python:3.12-slim`、`python:3.13-slim`）上全套 884 个用例各通过一遍；Linux 上的 mypy、ruff 和字节码编译检查没有报告；从 LF 克隆构建的 wheel 和源码包通过 `twine check`，wheel 带着全部界面文件和模板文件；装进全新环境后界面、登录、从页面发起的抓取、别处启动的抓取、从命令行启动并导出 JSON Lines 的抓取和 `aiofox newplugin` / `plugins` / `nodes` 都正常；MongoDB / MySQL 管道对着一次性的容器真写真读通过；`Dockerfile` 的 `http` target 在这一轮的提交上重建并通过了镜像检查。持续集成（GitHub Actions）在分支推送之后运行，结果看仓库的 Actions 页。
+截至 2026-12-10。`v1.0.x` 的五项功能（AutoThrottle、可插拔的缓存存储、MongoDB / MySQL 管道、插件、分片与节点状态）和英文贡献指南都已实现，在分支 `feat/v1.0.x` 上，尚未发布。本地能做的核验都做了：Windows 和三个 Linux 容器（带浏览器的镜像、`python:3.12-slim`、`python:3.13-slim`）上全套 898 个用例各通过一遍；Linux 上的 mypy、ruff 和字节码编译检查没有报告；从 LF 克隆构建的 wheel 和源码包通过 `twine check`，wheel 带着全部界面文件和模板文件；装进全新环境后界面、登录、从页面发起的抓取、别处启动的抓取、从命令行启动并导出 JSON Lines 的抓取和 `aiofox newplugin` / `plugins` / `nodes` 都正常；MongoDB / MySQL 管道对着一次性的容器真写真读通过；Redis 上的两组用例、分片示例与 compose 文件对着一次性的 Redis 各跑过一遍（见本节末尾）；`Dockerfile` 的 `http` target 在这一轮的提交上重建并通过了镜像检查。持续集成（GitHub Actions）在分支推送之后运行，结果看仓库的 Actions 页。
 
 下面几件还没有做。做完了请把对应的行改掉：
 
 | 事项 | 现状 | 怎么完成 |
 |---|---|---|
-| 对真实 Redis 的两组用例 | `tests/test_integration_services.py` 里靠 `TEST_REDIS_URI` 才会跑的两组用例——HTTP 缓存存进 Redis 后，第二次抓取由 Redis 提供（`TestTheCacheOnAServer`）；同一进程里两个分片抓本地测试站，每页恰好一次（`TestACrawlInShardsOnAServer`）——都还没有对着真 Redis 跑通：前者试过一次，当时测试用的 Redis 已经被关掉，连接被拒；后者从未运行。两者的行为在 fakeredis 上都有覆盖（`tests/test_httpcache_redis.py`、`tests/test_sharded_scheduler.py`），但 fakeredis 不是真的 Redis，Lua 脚本、键的过期和连接池在真服务器上的表现没有验证过 | 起一个只绑定 `127.0.0.1` 的一次性 Redis，设好 `TEST_REDIS_URI` 后运行 `python -m unittest tests/test_integration_services.py -v`（命令见[测试、调试与开发贡献指南](./testing-and-contributing.md) 2.1 节），用完删掉容器 |
-| 分片示例与 compose 文件没有实际跑过 | `example/redis_shards/` 和 `deploy/docker-compose.shards.yml` 只做了静态核验：`aiofox nodes` 的输出、分片的路由和结束判定在 fakeredis 上测过，`feeder.py` 在 fakeredis 上冒烟通过，compose 文件通过了 `docker compose config`。三个节点对着一个真 Redis 把 quotes 站点抓完、`aiofox nodes` 从宿主机看到它们，这一幕没有实际运行过（需要先有一个测试用的 Redis） | 起好 Redis 后照[分布式分片与节点状态](./distributed.md)第 8 节走一遍；换一个不与本机 Redis 冲突的端口，如 `REDIS_PORT=6380` |
 | Docker 镜像的 `browser` target | `http` target 的镜像检查通过了（页面与仓库逐字节一致，`aiofox web` 在容器里启动、从页面发起一次抓取、收到 SIGTERM 后以退出码 0 结束）。`browser` target 没有重建：`Dockerfile` 在这一轮没有改动，它与 `http` 只差 Playwright 和 Chromium，而那一步在开发机的网络上要构建半小时以上 | 发布前 `docker build -t aiofox .` 重建一次，确认能启动 |
 | UA / TLS 指纹联动 | 见 9.1 的 P6，`v0.3.x` 之后一直没有做 | 见第 5 节的差距一栏 |
 
-这一轮里已经处理、不再列入上表的一件：`CrawlerProcess.start()` 曾把 `json.loads` / `json.dumps` 换成 ujson 的（从 aioscpy 继承来的做法），同一进程里跑过一次抓取之后 `json.load()` 报 `TypeError`，解析失败抛的 `ujson.JSONDecodeError` 也接不住。现在不再替换，`ujson` 不再是依赖，抓取写出去的 JSON 文本仍是紧凑格式（见 `CHANGELOG.md`）；测试是 `tests/test_json_text.py`。
+这一轮里已经处理、不再列入上表的几件：
+
+- **对真实 Redis 的用例、分片示例与 compose 文件**（2026-12-10，对着只绑定 `127.0.0.1` 的一次性 Redis）：`tests/test_integration_services.py` 的 `TestTheCacheOnAServer` 与 `TestACrawlInShardsOnAServer` 通过；`example/redis_shards/` 的三个节点（同时启动、相隔几秒启动各一遍）把 quotes 站点抓完，`aiofox nodes` 在运行中和结束后都看得到它们；`deploy/docker-compose.shards.yml` 从构建到 `down` 走了一遍，三个节点各自结束。
+- **晚启动的 worker 把起始页再抓一遍**：上一件找出来的问题。起始请求带着 `dont_filter`，去重过滤器不管它们，每个晚启动的 worker 都把自己的一份再推进队列——60 页的站点抓成 61 页、150 条 Item 抓成 160 条，`RedisScheduler` 的几个 worker 和分片的几个节点都是这样，而文档里写的是「去重过滤器只放第一个节点的那份通过」。已修：Redis 里记下这一轮已入队的起始请求（`<QUEUE_KEY>:starts`），第一个取到它的 worker 入队，其余的跳过；修后同样的一遍是 60 页 / 150 条。说明见[断点续爬与 Redis](./persistence.md)第 3 节，测试是 `tests/test_redis_scheduler.py` 的 `TestTheStartRequestsOfACrawl`、`tests/test_sharded_scheduler.py` 里晚启动的节点那一条，以及 `TestACrawlInShardsOnAServer` 里对真实 Redis 的一条。
+- **抓取进程里的 `json` 被 ujson 替换**：`CrawlerProcess.start()` 曾把 `json.loads` / `json.dumps` 换成 ujson 的（从 aioscpy 继承来的做法），同一进程里跑过一次抓取之后 `json.load()` 报 `TypeError`，解析失败抛的 `ujson.JSONDecodeError` 也接不住。现在不再替换，`ujson` 不再是依赖，抓取写出去的 JSON 文本仍是紧凑格式（见 `CHANGELOG.md`）；测试是 `tests/test_json_text.py`。
 
 ---
 

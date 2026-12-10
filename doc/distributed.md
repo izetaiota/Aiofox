@@ -34,7 +34,7 @@ aiofox crawl my_spider -s SHARD_ID=2
 Shard 1 of 3 for my_spider: taking requests out of my_spider:requests:1, requests go to a shard by domain
 ```
 
-所有节点跑的是同一个爬虫，也就有同一份 `start_urls`：每个节点都会执行 `start_requests()`，共享的去重过滤器只放第一个节点的那一份通过。节点先后启动即可，不必同一时刻；但一轮抓取结束之前每一片都要有节点启动过，原因见第 4 节。
+所有节点跑的是同一个爬虫，也就有同一份 `start_urls`，每个节点都会执行 `start_requests()`。起始请求不经过去重（它们带着 `dont_filter`，下一轮抓取还要从起始页出发），所以由 Redis 记下这一轮已经入队的起始请求：第一个取到它的节点把它入队，其余节点把它留给这个节点，起始页整轮只抓一次——只要后启动的节点赶在上一个节点失去心跳之前（`REDIS_WORKER_TTL` 秒，默认 30）；隔得更久，记录已过期，它把起始页当作新一轮的再入队一次（第 4 节「接着抓」）。让出它的节点在日志里说明一句（`Left 1 start request(s) of my_spider to the worker that took them first`），统计项 `scheduler/start_requests/skipped` 计数。节点先后启动即可，不必同一时刻；但一轮抓取结束之前每一片都要有节点启动过，原因见第 4 节。
 
 ---
 
@@ -75,6 +75,7 @@ shard_queue_key("my_spider:requests", shard, SHARD_COUNT)   # -> "my_spider:requ
 | `my_spider:requests:0` … `my_spider:requests:2` | ZSET | 各片待下载的请求，分数为 `-priority` |
 | `my_spider:requests:<片>:workers` | ZSET | 这一片各节点的心跳时间 |
 | `my_spider:requests:<片>:inflight:<节点 id>` | ZSET | 这个节点取走、尚未确认的请求 |
+| `my_spider:requests:starts` | HASH | 这一轮已经入队的起始请求，各片共用一份（键是 `QUEUE_KEY` 加 `:starts`，不带分片号）；每个节点的心跳给它续期，抓取结束后由最后一个离开的节点删除 |
 | `DUPEFILTER_KEY`（默认 `%(spider)s:dupefilter`） | ZSET | 全部节点共用的请求指纹 |
 | `<NODE_STATUS_KEY><节点 id>`（开了节点状态时） | HASH | 一个节点的状态，见第 5 节 |
 
@@ -94,7 +95,7 @@ shard_queue_key("my_spider:requests", shard, SHARD_COUNT)   # -> "my_spider:requ
 - **先干完的节点会等**其它有存活节点的分片，直到它们也没有排队和在途的请求。
 - **没人负责的分片不拖住别人**：它的队列原样留着，等这一片的节点下次启动时再取。所以一轮抓取结束前每一片都要有节点启动过，否则留在那一片的请求没人抓。
 - **节点挂了不丢请求**：它取走的请求还在在途集合里。任意一个节点的回收检查（至多每 10 秒一次，判断是否结束时再加一次）发现它的心跳过了 `REDIS_WORKER_TTL`，就把这些请求放回**它所在那一片**的队列；等那一片的节点再次启动时取走。已经导出过的 Item 可能再导出一次，与 `RedisScheduler` 一样。
-- **接着抓**：抓取中断后（全部节点被停掉，或个别节点挂了），用同样的设置再启动各节点即可——请求和指纹都还在 Redis 里。`DUPEFILTER_TIMEOUT` 不要设得比一轮抓取还短。
+- **接着抓**：抓取中断后（全部节点被停掉，或个别节点挂了），用同样的设置再启动各节点即可——请求和指纹都还在 Redis 里，已经入队的起始请求也还记着：全部节点停下后 `REDIS_WORKER_TTL` 秒（默认 30）之内重启的，不再去请求起始页；隔得更久的节点把它当作新一轮抓取，起始页再入队一次（已经抓过的会再抓一次，它的 Item 也再导出一份；翻出来的页面已被指纹过滤）。`DUPEFILTER_TIMEOUT` 不要设得比一轮抓取还短。
 - **常驻采集**用 `SPIDER_IDLE = True`：节点不自己结束，请求由外部脚本投递（第 6 节）。
 
 ---
@@ -215,7 +216,7 @@ SHARD_ID=2 REDIS_URI=redis://127.0.0.1:6379/0 aiofox runspider example/redis_sha
 aiofox nodes sharded_quotes -s REDIS_URI=redis://127.0.0.1:6379/0 --watch
 ```
 
-三个节点都从第一页出发，共享的过滤器只放第一个节点的那份通过；之后谁发现的新页面归哪一片，各节点算得一样。全部抓完后三个节点各自结束，`aiofox nodes` 里它们的状态变成 `finished`，保留一小时。
+三个节点都从第一页出发，这一页只入队一次（第 1 节）；之后谁发现的新页面归哪一片，各节点算得一样。站点共 60 页，按请求分片后三个节点分别抓到 17、21、22 页，导出 35、48、67 条 Item。全部抓完后三个节点各自结束，`aiofox nodes` 里它们的状态变成 `finished`，保留一小时。
 
 ---
 
@@ -237,6 +238,7 @@ aiofox nodes sharded_quotes -s REDIS_URI=redis://127.0.0.1:6379/0 --watch
 
 ## 10. 测试
 
-- `tests/test_sharded_scheduler.py`：请求归哪一片（主机名而不是端口或大小写决定、`download_slot` 优先、按请求指纹、映射与 `Request` 结果一致、换个进程结果不变）、每个节点只取自己那一片、发现的请求进它该去的队列、共享指纹、挂掉的节点的在途请求回到自己那一片、什么时候等别的分片、什么时候不用等、关闭时把未完成的请求放回、回收检查每一片都做、Redis 不可用时不拖垮节点、按设置构造与设置错误时的提示、内存去重的警告；以及两次真实抓取（本地测试站，13 页各抓一次；按域名分片时整个站点在一个节点上）。跑在 fakeredis 上。
+- `tests/test_sharded_scheduler.py`：请求归哪一片（主机名而不是端口或大小写决定、`download_slot` 优先、按请求指纹、映射与 `Request` 结果一致、换个进程结果不变）、每个节点只取自己那一片、发现的请求进它该去的队列、共享指纹、挂掉的节点的在途请求回到自己那一片、什么时候等别的分片、什么时候不用等、关闭时把未完成的请求放回、回收检查每一片都做、Redis 不可用时不拖垮节点、按设置构造与设置错误时的提示、内存去重的警告、各节点把起始请求只入队一次；以及三次真实抓取（本地测试站，13 页各抓一次；按域名分片时整个站点在一个节点上；晚启动的节点不再请求起始页）。跑在 fakeredis 上。
+- `tests/test_redis_scheduler.py` 的 `TestTheStartRequestsOfACrawl`：起始请求一轮只入队一次（先后启动、同时启动、下一轮重新来过、半路停下、worker 的存活与过期、最后一个离开时清除、同一个 URL 两种请求、清空队列）。跑在 fakeredis 上。
 - `tests/test_node_status.py`：运行中按周期写、键的过期时间、停止写入后自动消失、结束时写关闭原因并保留、Redis 写不进去只是警告；读取（按爬虫、字节与文本、缺字段）；`aiofox nodes` 的表格、JSON、`--watch`、没有节点、连不上 Redis、连接取自设置；以及一次自己报告自己的真实抓取。
-- `tests/test_integration_services.py` 的 `TestACrawlInShardsOnAServer`：对真实 Redis，同一进程里两个分片抓本地测试站，每页恰好一次。只有设置了 `TEST_REDIS_URI` 才会跑；截至 2026-12-10 它还没有对着真 Redis 跑过（同样的行为只在 fakeredis 上验证过），见[差距分析与优化路线 §9.2](./gap-analysis.md#92-v10x-这一轮留下的待核验事项与已知问题)。
+- `tests/test_integration_services.py` 的 `TestACrawlInShardsOnAServer`：对真实 Redis，同一进程里两个分片抓本地测试站，每页恰好一次，晚启动的节点不再请求起始页。只有设置了 `TEST_REDIS_URI` 才会跑；2026-12-10 对着一次性的真实 Redis 跑过，通过。

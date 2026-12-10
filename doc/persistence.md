@@ -89,6 +89,7 @@ REDIS_URI = "redis://:password@10.0.0.7:6379/1"
 | `QUEUE_KEY`（默认 `%(spider)s:requests`） | ZSET | 待下载的请求，分数为 `-priority`（优先级大的先出队） |
 | `<QUEUE_KEY>:workers` | ZSET | 每个 worker 的心跳时间 |
 | `<QUEUE_KEY>:inflight:<worker_id>` | ZSET | 该 worker 取走、尚未完成的请求 |
+| `<QUEUE_KEY>:starts` | HASH | 这一轮抓取已经入队的起始请求（见下面「起始请求」） |
 | `DUPEFILTER_KEY`（默认 `%(spider)s:dupefilter`） | ZSET | 已见过的请求指纹 |
 
 ### 取出与确认
@@ -103,6 +104,16 @@ REDIS_URI = "redis://:password@10.0.0.7:6379/1"
 ### 去重
 
 `RedisDupeFilter` 用一条 `ZADD key fp now NX` 完成判重，所有 worker 共享同一份指纹。`DUPEFILTER_TIMEOUT`（秒）给指纹加上首次出现后的过期时间，默认 `None` 永不过期。不配 `DUPEFILTER_CLASS` 时，默认的内存去重在多 worker 之间各管各的，同一个请求可能被不同的 worker 各抓一次。
+
+### 起始请求
+
+每个 worker 都会执行 `start_requests()`，而起始请求带着 `dont_filter`（下一轮抓取还要从起始页出发），去重过滤器不管它们。`RedisScheduler` 因此在 Redis 里记下这一轮已经入队的起始请求（`<QUEUE_KEY>:starts`）：第一个取到它的 worker 把它入队，其余的跳过，并在日志里说明一句（`Left 1 start request(s) of my_spider to the worker that took them first`），统计项 `scheduler/start_requests/skipped` 计数——否则起始页会被每个晚启动的 worker 再抓一遍。
+
+这份记录随 worker 的心跳续期（`REDIS_WORKER_TTL` 秒），晚启动的 worker 要在上一个 worker 失去心跳之前启动才算同一轮。由此而来的一些行为：
+
+- **抓取正常结束**：最后一个离开的 worker 删除它，下一次启动是新一轮抓取，起始页照常请求。
+- **抓取半路停下**（Ctrl+C、被杀、全部 worker 挂掉）：记录留着。在 `REDIS_WORKER_TTL` 秒（默认 30）之内重启的 worker 不再去请求起始页（它还没抓完的那份在队列里，或由回收检查放回队列）；隔得更久，记录自行过期，重启的 worker 把起始页再入队一次——已经抓过的会再抓一次，它的 Item 也再导出一份。
+- **自定义的 `start_requests()`** 同样适用：一个起始请求按队列对它的编码来辨认，同一个 URL 用两个回调请求就是两个起始请求。
 
 ### 需要知道的几件事
 

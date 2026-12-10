@@ -81,10 +81,10 @@ SPIDER_IDLE = True  # 可选：队列空时不退出，持续监听新任务
 **工作原理**：
 - 底层使用 `aiofox.queue.redis._queue_async.aio_priority_queue`（基于 `redis.asyncio` 的 `BlockingConnectionPool`）。
 - 请求先通过 `aiofox.queue.convert.request_to_dict()` 转为可序列化字典（`callback` / `errback` 自动保存为 Spider 方法名），再用 `json` 序列化写入 Redis Sorted Set（`ZADD`），分值为 `-priority`（优先级越高越先出队）。
-- **取出与确认**：`pop` 由一段 Lua 脚本原子完成「`ZRANGE` + `ZREMRANGEBYRANK` 出队 + 写入该 worker 的在途集合 + 刷新心跳」；请求被爬虫处理完后，引擎调用 `release(request)` → 队列的 `finish(request)` 从在途集合删除（确认）。Redis 里共有三类键：`QUEUE_KEY`（队列）、`<QUEUE_KEY>:workers`（各 worker 心跳）、`<QUEUE_KEY>:inflight:<worker_id>`（各 worker 在途请求）。
+- **取出与确认**：`pop` 由一段 Lua 脚本原子完成「`ZRANGE` + `ZREMRANGEBYRANK` 出队 + 写入该 worker 的在途集合 + 刷新心跳」；请求被爬虫处理完后，引擎调用 `release(request)` → 队列的 `finish(request)` 从在途集合删除（确认）。Redis 里有四类键：`QUEUE_KEY`（队列）、`<QUEUE_KEY>:workers`（各 worker 心跳）、`<QUEUE_KEY>:inflight:<worker_id>`（各 worker 在途请求）、`<QUEUE_KEY>:starts`（这一轮抓取已入队的起始请求）。
 - **在途回收**：worker 超过 `REDIS_WORKER_TTL`（默认 30 秒）没有心跳即视为死亡，它在途的请求由任意存活 worker 立即放回队列；存活 worker 的请求在途超过 `REDIS_INFLIGHT_TIMEOUT`（默认 600 秒，`0` 关闭）也被放回。引擎每次心跳都触发一次回收检查（至多每 10 秒做一次），判断爬虫是否结束（队列取空）时再强制做一次；回收失败（Redis 暂不可用）只记警告，不中断抓取。
 - **退出时机**：自己的任务做完但其它存活 worker 仍有在途请求时，worker 不会退出（`has_pending_requests()` 把它们算作待处理——那些请求可能产出新任务）。正常关闭时 worker 先从 workers 集合注销，再把本机在途请求放回队列。
-- **多机分布式部署**：在多台机器运行同一 `Spider` 并配置相同的 `REDIS_URI` 和 `QUEUE_KEY`，即可共同消费同一队列；队列键与指纹键都带 `%(spider)s`，换爬虫名等于换队列。
+- **多机分布式部署**：在多台机器运行同一 `Spider` 并配置相同的 `REDIS_URI` 和 `QUEUE_KEY`，即可共同消费同一队列；队列键与指纹键都带 `%(spider)s`，换爬虫名等于换队列。每个 worker 都会执行 `start_requests()`，起始请求一轮只入队一次：第一个取到它的 worker 入队，其余的跳过（统计项 `scheduler/start_requests/skipped`），见[断点续爬与 Redis](./persistence.md)第 3 节。
 
 完整说明见[断点续爬与 Redis](./persistence.md)。
 
@@ -112,7 +112,7 @@ if method:
 `MemoryScheduler` 与 `RedisScheduler` 在入队前都会调用 `DUPEFILTER_CLASS` 指定的去重过滤器（默认 `aiofox.dupefilters.MemoryDupeFilter`）：
 
 - **指纹算法**：`request_fingerprint()` 对「HTTP 方法 + 规范化 URL（查询参数排序、去掉 fragment）+ 请求体（`json` / `body`）」计算 SHA1，请求头、Cookie 与 `meta` 不参与。
-- **跳过去重**：`Request.dont_filter = True` 的请求直接入队；内置 `RetryMiddleware` 产生的重试请求自动带该标记。
+- **跳过去重**：`Request.dont_filter = True` 的请求直接入队；内置 `RetryMiddleware` 产生的重试请求自动带该标记，起始请求也是（下一轮抓取还要从起始页出发）——几个 worker 共用 Redis 队列时，起始请求由调度器保证一轮只入队一次（见 2.2 节的 `RedisScheduler`）。
 - **被过滤的请求**：`enqueue_request()` 返回 `False`，引擎发送 `request_dropped` 信号，统计项 `dupefilter/filtered` 加 1，并按 `DUPEFILTER_DEBUG` / `DUPEFILTER_LOGCOUNT` 输出 DEBUG 日志。
 - **关闭去重**：`DUPEFILTER_CLASS = None`。
 - **自定义过滤器**：继承 `aiofox.dupefilters.BaseDupeFilter` 并实现 `request_seen(request) -> bool`（返回 `True` 表示重复），可选实现 `open()` / `close(reason)` / `log(request, spider)`。

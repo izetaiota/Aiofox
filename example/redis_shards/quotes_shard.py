@@ -13,9 +13,10 @@ in a terminal of its own::
     SHARD_ID=1 REDIS_URI=redis://127.0.0.1:6379/0 aiofox runspider example/redis_shards/quotes_shard.py -L INFO
     SHARD_ID=2 REDIS_URI=redis://127.0.0.1:6379/0 aiofox runspider example/redis_shards/quotes_shard.py -L INFO
 
-Every node starts from the same page: the shared filter lets only the first
-node's request through. While they run, ``aiofox nodes`` shows what each node is
-doing (``NODE_STATUS_ENABLED``)::
+Every node starts from the same page, which goes into the queues once for
+the whole crawl: a node that starts while another is alive leaves it to the
+node that took it first. While they run, ``aiofox nodes`` shows what each
+node is doing (``NODE_STATUS_ENABLED``)::
 
     aiofox nodes sharded_quotes -s REDIS_URI=redis://127.0.0.1:6379/0
 

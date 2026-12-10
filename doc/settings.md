@@ -110,7 +110,7 @@ Aiofox 使用带优先级的 `Settings` 对象，数值越高优先级越高：
 |---|---|---|
 | `SCHEDULER` | `"aiofox.core.scheduler.memory.MemoryScheduler"` | 调度器类路径；分布式切换为 `"aiofox.core.scheduler.redis.RedisScheduler"`，要分片用同模块的 `"aiofox.core.scheduler.redis.ShardedRedisScheduler"` |
 | `QUEUE_KEY` | `"%(spider)s:requests"` | Redis 请求队列 Key 模板，`%(spider)s` 会被替换为 `spider.name` |
-| `REDIS_WORKER_TTL` | `30` | `RedisScheduler` worker 多少秒没有心跳即视为死亡，其在途的请求会被其它存活 worker 立即放回队列 |
+| `REDIS_WORKER_TTL` | `30` | `RedisScheduler` worker 多少秒没有心跳即视为死亡，其在途的请求会被其它存活 worker 立即放回队列；一轮抓取已入队的起始请求也在最后一个 worker 失去心跳这么久之后过期，之后启动的 worker 算新一轮（见[断点续爬与 Redis](./persistence.md)第 3 节） |
 | `REDIS_INFLIGHT_TIMEOUT` | `600` | 存活 worker 的请求在途超过该秒数后也放回队列（用于卡死的请求）；`0` 关闭该回收。必须大于单个请求可能占用的最长时间（含重试），否则正常处理的请求会被重复抓取 |
 | `REDIS_URI` | 未设置（注释示例） | Redis 连接 URI，如 `"redis://:password@127.0.0.1:6379/1"`，优先级高于 `REDIS_TCP` |
 | `REDIS_TCP` | 未设置（注释示例） | Redis 字典连接参数：`{"host": "...", "port": 6379, "password": "...", "db": 1}` |

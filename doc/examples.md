@@ -692,7 +692,7 @@ REDIS_URI=redis://127.0.0.1:6379/0 python example/redis_shards/feeder.py 10
 
 - 爬虫的 `custom_settings` 里指定 `ShardedRedisScheduler`、`SHARD_COUNT`、`SHARD_BY` 和 `RedisDupeFilter`。示例站点只有一个主机，按域名分片会整个落在一片上，所以示例按请求分片，三片都有活干。
 - `SHARD_ID`、`SHARD_COUNT`、`REDIS_URI` 取自环境变量，三个终端跑的是同一个文件；也可以在命令行上用 `-s SHARD_ID=1` 给出，命令行优先于爬虫里的设置。
-- 三个节点都从第一页出发，去重过滤器只放第一个节点的那份通过；全部抓完后各自退出，`aiofox nodes` 里能看到每个节点抓了多少。
+- 三个节点都从第一页出发，这一页一轮只入队一次，由第一个取到它的节点抓；全部抓完后各自退出（站点 60 页，三个节点分别抓到 17、21、22 页），`aiofox nodes` 里能看到每个节点抓了多少。
 - `deploy/docker-compose.shards.yml` 起一个 Redis 和三个分片节点（`docker compose -f deploy/docker-compose.shards.yml up --build`）。
 
 分片规则、结束判定、节点状态与注意事项见[分布式分片与节点状态](./distributed.md)。
