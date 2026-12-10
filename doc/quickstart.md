@@ -30,7 +30,7 @@ pip install -e .
 
 | 安装命令 | 包含的额外依赖 | 适用场景 |
 |---|---|---|
-| `pip install aiofox` | `aiohttp`, `httpx`, `requests`, `anti-header`, `anti-useragent`, `w3lib`, `parsel`, `PyDispatcher`, `redis`, `anyio`, `ujson`, `loguru` | 默认完整核心运行环境 |
+| `pip install aiofox` | `aiohttp`, `httpx`, `requests`, `anti-header`, `anti-useragent`, `w3lib`, `parsel`, `PyDispatcher`, `redis`, `anyio`, `loguru` | 默认完整核心运行环境 |
 | `pip install "aiofox[httpx]"` | `httpx[http2]>=0.23.0` | 需要 HTTP/2 支持的 `HttpxDownloadHandler` |
 | `pip install "aiofox[aiohttp]"` | `aiohttp`, `cryptography` | `AioHttpDownloadHandler` |
 | `pip install "aiofox[requests]"` | `requests` | `RequestsDownloadHandler` |

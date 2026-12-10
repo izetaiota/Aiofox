@@ -95,11 +95,11 @@
 | `call_helper(f, *args, **kwargs)` | 统一调用同步或异步可调用对象（基于 `inspect.iscoroutinefunction`） |
 | `async_generator_wrapper(wrapped)` | 将异步生成器、协程、同步生成器或普通返回值统一包装为 `AsyncGeneratorType` |
 | `to_unicode(text, encoding=None, errors='strict')` / `to_bytes(...)` | `bytes` 与 `str` 安全互转 |
+| `dumps_compact(obj, **kwargs) -> str` | `json.dumps`，各部分之间不留空格（`{"a":1,"b":[1,2]}`；给了 `indent` 时冒号后留一个空格）。抓取写出去就不再改动的 JSON 文本都由它写：JSON Lines 导出的一行、CSV 单元格里的列表或字典、aiohttp 处理器发出的 JSON 请求体、请求指纹与 JSON 队列里存的请求体、进度上报的 `items.jsonl`。除此之外 Aiofox 直接用标准库的 `json`，不替换也不包装 |
 | `referer_str(request)` | 安全提取适合日志打印的 `Referer` 请求头 |
 | `singleton(cls)` | 轻量单例类装饰器 |
 | `memoizemethod_noargs(method)` | 基于 `WeakKeyDictionary` 的无参方法结果缓存装饰器 |
 | `exec_js_func(js_file_path, func_name, func_params=None, cwd_path=None, cmd_path='node')` | 通过 `PyExecJS` 调用 Node.js 执行本地 JS 文件中的指定函数 |
-| `monkey_patch_json()` / `install_patch_method()` | 将标准库 `json.dumps` / `json.loads` 替换为 `ujson`（在 `CrawlerProcess.start()` 自动调用） |
 
 ### 5.2 `aiofox.utils.common`
 

@@ -43,7 +43,7 @@ A test that needs what is not installed skips itself: the real browser (Playwrig
 5. Every function in `aiofox/` says what it takes and what it returns; a test checks.
 6. A module of the package starts with `from __future__ import annotations`, as its neighbours do; the tests do not use it.
 7. Python 3.12 style: `datetime.now(timezone.utc)`, `inspect.iscoroutinefunction`, no Python 2 leftovers (`class X(object):`, `super(Cls, self)`, `from __future__ import division`).
-8. A test module that makes its own `fakeredis` servers reads the command table first when a crawl may have run earlier in the same process (`read_the_command_table()` in `tests/test_sharded_scheduler.py` does it): a crawl replaces `json.loads` with ujson's, and fakeredis reads its command table through `json.load()` the first time a server is made.
+8. The standard library's `json` module is used as it is: nothing replaces or wraps its functions. JSON text that leaves a crawl as it is written — an exported line, the body of a request, the payload a fingerprint is made of — goes through `dumps_compact()` in `aiofox/utils/tools.py`, so that it stays compact whatever the defaults of `json` (`tests/test_json_text.py` holds on to both).
 9. A new file inside the package that is not a `.py` file goes into `MANIFEST.in` and into `[tool.setuptools.package-data]` of `pyproject.toml`.
 10. Anything changed under `web/` is rebuilt there (`pnpm build`), and the result under `aiofox/libs/webui/static/` is committed with it.
 11. Keep the licence notices in `LICENSE`: the MIT licence, this project's copyright and the one of `aioscpy`, the project Aiofox forked from.
