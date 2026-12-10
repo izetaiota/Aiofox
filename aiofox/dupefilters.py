@@ -9,7 +9,6 @@ scheduler awaits it when it is.
 from __future__ import annotations
 
 import hashlib
-import json
 import time
 
 from collections.abc import Iterable
@@ -18,7 +17,7 @@ from typing import TYPE_CHECKING, Any
 from w3lib.url import canonicalize_url
 
 from aiofox.utils.log import logger
-from aiofox.utils.tools import to_bytes
+from aiofox.utils.tools import dumps_compact, to_bytes
 
 if TYPE_CHECKING:
     from typing import Self
@@ -29,10 +28,15 @@ if TYPE_CHECKING:
 
 
 def _payload_bytes(request: Request) -> bytes:
-    """Serialize the request payload so that equal payloads give equal bytes."""
+    """Serialize the request payload so that equal payloads give equal bytes.
+
+    A payload kept as an object (the ``json`` of a request, the form data of a
+    ``FormRequest``) is written as compact JSON, in one fixed way whatever the
+    defaults of ``json``: the text is what the fingerprint is made of.
+    """
     json_payload = getattr(request, 'json', None)
     if json_payload is not None:
-        return to_bytes(json.dumps(json_payload, sort_keys=True, default=str))
+        return to_bytes(dumps_compact(json_payload, sort_keys=True, default=str))
     body = getattr(request, 'body', None)
     if body is None:
         return b''
@@ -41,7 +45,7 @@ def _payload_bytes(request: Request) -> bytes:
     if isinstance(body, str):
         return to_bytes(body)
     # FormRequest keeps its form data as a dict
-    return to_bytes(json.dumps(body, sort_keys=True, default=str))
+    return to_bytes(dumps_compact(body, sort_keys=True, default=str))
 
 
 def request_fingerprint(request: Request) -> str:

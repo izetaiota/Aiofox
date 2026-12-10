@@ -102,6 +102,7 @@ from test_crawl_e2e import (
     TestPageOptionsWithBrowser,
 )
 from test_jobdir import TestJobDir, TestMemorySchedulerJobDir, TestJobDirResumeEndToEnd
+from test_json_text import TestJsonBodiesEndToEnd, TestTheJsonModule, TestTheTextACrawlWrites
 from test_web_reporter import (
     TestJobFiles,
     TestWebReporter,
@@ -238,6 +239,8 @@ TEST_CASES = (
     TestMemoryDupeFilter,
     TestSchedulerDupeFiltering,
     TestDupefilterFromCrawler,
+    TestTheJsonModule,
+    TestTheTextACrawlWrites,
     TestRetryMiddleware,
     TestBrowserPool,
     TestPlaywrightDownloadHandler,
@@ -363,6 +366,7 @@ TEST_CASES = (
     TestPluginsEndToEnd,
     TestACrawlOnShards,
     TestNodesOnACrawl,
+    TestJsonBodiesEndToEnd,
     TestTheCacheOnAServer,
     TestACrawlInShardsOnAServer,
     TestTheMongoPipelineOnAServer,

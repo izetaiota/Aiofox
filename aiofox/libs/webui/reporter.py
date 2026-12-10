@@ -22,6 +22,7 @@ from aiofox.libs.webui.files import (
     now, replace_file, write_json)
 from aiofox.utils.log import DEFAULT_LOG_LEVELS, LogFormatter, _strip_level_icon
 from aiofox.utils.log import logger as _module_logger
+from aiofox.utils.tools import dumps_compact
 
 if TYPE_CHECKING:
     from typing import Self
@@ -159,7 +160,7 @@ class WebReporter:
         try:
             if self._items is None:
                 self._items = open(self.items_file, 'a', encoding='utf-8')
-            self._items.write(json.dumps(document, ensure_ascii=False, default=jsonable) + '\n')
+            self._items.write(dumps_compact(document, ensure_ascii=False, default=jsonable) + '\n')
             self._items.flush()  # the UI reads the file while the crawl runs
             self.lines += 1
             if self.lines >= 2 * self.limit:

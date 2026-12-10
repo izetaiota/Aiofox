@@ -45,7 +45,6 @@ dependencies = [
     "PyDispatcher",
     "redis",
     "anyio",
-    "ujson",
     "loguru",
 ]
 

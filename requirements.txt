@@ -8,6 +8,5 @@ parsel
 PyDispatcher
 redis
 anyio
-ujson
 loguru
 pika

@@ -149,7 +149,8 @@ class TestExporters(unittest.TestCase):
             exporter.export_item({'name': 'b', 'tags': [], 'extra': 'ignored'})
             exporter.finish_exporting()
         with open(path, encoding='utf-8', newline='') as f:
-            self.assertEqual(f.read().splitlines(), ['name,tags,missing', 'a,"[1, 2]",', 'b,[],'])
+            # a list is written as JSON in its cell, compact as everything a crawl exports; the comma gets it quoted
+            self.assertEqual(f.read().splitlines(), ['name,tags,missing', 'a,"[1,2]",', 'b,[],'])
 
         # appending to the same file does not repeat the header
         with open(path, 'ab') as f:
@@ -281,7 +282,7 @@ class TestFeedExporter(unittest.TestCase):
             exporter.open_spider(self.spider)
             exporter.item_scraped({'a': 1}, self.spider)
             exporter.close_spider(self.spider, 'finished')
-            self.assertEqual(stdout.buffer.getvalue(), b'{"a": 1}\n')
+            self.assertEqual(stdout.buffer.getvalue(), b'{"a":1}\n')
 
     def test_disabled_raises_not_configured(self):
         crawler = SimpleNamespace(settings=Settings({'FEED_ENABLED': False}), stats=_Stats(),

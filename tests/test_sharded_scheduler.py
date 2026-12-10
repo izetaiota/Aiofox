@@ -6,7 +6,6 @@ skipped when it is not installed.
 """
 import asyncio
 import importlib.util
-import json
 import os
 import subprocess
 import sys
@@ -35,16 +34,6 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def setUpModule():
     LogFormatter.get_logger(logger, settings=Settings({'LOG_LEVEL': 'CRITICAL'}))
-    if FAKE_REDIS:
-        read_the_command_table()
-
-
-def read_the_command_table():
-    """Have fakeredis read its command table now, through the standard library's
-    ``json.load``: a crawl that ran earlier in this process replaced ``json.loads``
-    with ujson's, which takes none of what ``json.load()`` passes."""
-    with patch('json.load', lambda fp: json.JSONDecoder().decode(fp.read())):
-        FakeServer()
 
 
 FAKE_REDIS = (importlib.util.find_spec('fakeredis') is not None

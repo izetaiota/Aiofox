@@ -3,10 +3,9 @@ from __future__ import annotations
 
 import csv
 import io
-import json
 from typing import TYPE_CHECKING, Any
 
-from aiofox.utils.tools import to_bytes
+from aiofox.utils.tools import dumps_compact, to_bytes
 
 if TYPE_CHECKING:
     from typing import BinaryIO
@@ -40,7 +39,7 @@ class BaseItemExporter:
 
 
 class JsonLinesItemExporter(BaseItemExporter):
-    """Write one JSON object per line to a binary file (UTF-8, non-ASCII kept as is)."""
+    """Write one compact JSON object per line to a binary file (UTF-8, non-ASCII kept as is)."""
 
     def __init__(self, file: BinaryIO, **kwargs: Any) -> None:
         super().__init__(**kwargs)
@@ -53,7 +52,7 @@ class JsonLinesItemExporter(BaseItemExporter):
 
     def export_item(self, item: dict[str, Any]) -> None:
         itemdict = {name: item[name] for name in self._get_fields_to_export(item)}
-        data = json.dumps(itemdict, default=str, **self.json_kwargs) + '\n'
+        data = dumps_compact(itemdict, default=str, **self.json_kwargs) + '\n'
         self.file.write(to_bytes(data, self.encoding))
 
 
@@ -91,5 +90,5 @@ class CsvItemExporter(BaseItemExporter):
         if value is None:
             return ''
         if isinstance(value, (list, tuple, dict, set)):
-            return json.dumps(value, ensure_ascii=False, default=str)
+            return dumps_compact(value, ensure_ascii=False, default=str)
         return value

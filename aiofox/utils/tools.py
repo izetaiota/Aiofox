@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import ujson
 import json
 import asyncio
 import weakref
@@ -162,6 +161,19 @@ def to_bytes(text: str | bytes, encoding: str | None = None, errors: str = 'stri
     return text.encode(encoding, errors)
 
 
+def dumps_compact(obj: Any, **kwargs: Any) -> str:
+    """``json.dumps`` with nothing between the parts: ``{"a":1,"b":[1,2]}``.
+
+    For the text that leaves a crawl as it is written: an exported line, the
+    body of a request, the payload a fingerprint is made of. It is fixed here
+    so that it does not follow the defaults of ``json``. With an ``indent`` a
+    space stays after the colons, as ``json.dumps`` lays it out.
+    """
+    indented = kwargs.get('indent') is not None
+    kwargs.setdefault('separators', (',', ': ') if indented else (',', ':'))
+    return json.dumps(obj, **kwargs)
+
+
 async def call_helper(f: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
     if inspect.iscoroutinefunction(f):
         return await f(*args, **kwargs)
@@ -311,14 +323,3 @@ def obsolete_setter(setter: Callable[..., Any], attrname: str) -> Callable[[Any,
         msg = "%s.%s is not modifiable, use %s.replace() instead" % (c, attrname, c)
         raise AttributeError(msg)
     return newsetter
-
-
-def monkey_patch_json() -> None:
-    json.__name__ = 'ujson'
-    # deliberate: ujson's functions in place of the standard library's
-    json.dumps = ujson.dumps  # type: ignore[assignment]
-    json.loads = ujson.loads  # type: ignore[assignment]
-
-
-def install_patch_method() -> None:
-    monkey_patch_json()

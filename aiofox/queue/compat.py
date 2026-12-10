@@ -5,7 +5,7 @@ import json
 
 from typing import Any
 
-from aiofox.utils.tools import to_unicode
+from aiofox.utils.tools import dumps_compact, to_unicode
 
 
 def _request_byte2str(obj: dict[str, Any]) -> dict[str, Any]:
@@ -19,7 +19,7 @@ def _request_byte2str(obj: dict[str, Any]) -> dict[str, Any]:
     if isinstance(body, bytes):
         body = body.decode(_encoding)
     elif isinstance(body, dict):
-        body = json.dumps(body)
+        body = dumps_compact(body)
     _headers = {}
     for k, v in (obj.get('headers') or {}).items():
         if isinstance(k, bytes) or isinstance(v, bytes):

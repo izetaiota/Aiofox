@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import ssl
 import aiohttp
-import ujson
 
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit, urlunsplit
@@ -11,6 +10,7 @@ from urllib.parse import urlsplit, urlunsplit
 from aiofox.core.downloader.handlers._errors import raise_download_error
 from aiofox.core.downloader.handlers._utils import cipher_context, cipher_index, request_headers
 from aiofox.exceptions import NotConfigured
+from aiofox.utils.tools import dumps_compact
 
 if TYPE_CHECKING:
     from aiofox.crawler import Crawler
@@ -87,7 +87,8 @@ class AioHttpDownloadHandler:
             timeout=self._build_timeout(self.settings.get('DOWNLOAD_TIMEOUT', 20)),
             # proxies and credentials from the environment, as a session made per request had them
             trust_env=True,
-            json_serialize=ujson.dumps,
+            # the body of a JSON request is written the way a crawl writes its JSON: compact
+            json_serialize=dumps_compact,
             # unsafe keeps the cookies of a host given as an IP address, as the other libraries keep them
             cookie_jar=aiohttp.CookieJar(unsafe=True),
             connector=connector,

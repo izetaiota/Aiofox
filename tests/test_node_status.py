@@ -32,14 +32,6 @@ if FAKE_REDIS:
     from fakeredis.aioredis import FakeRedis
 
 
-def setUpModule():
-    if FAKE_REDIS:
-        # fakeredis reads its command table the first time a server is made, through json.load();
-        # a crawl that ran earlier in this process replaced json.loads with ujson's, which takes
-        # none of what json.load() passes
-        with patch('json.load', lambda fp: json.JSONDecoder().decode(fp.read())):
-            FakeServer()
-
 CLIENT = 'aiofox.libs.extensions.nodestatus.create_redis_client'
 TEMPLATE = '%(spider)s:nodes:'
 SPIDER = SimpleNamespace(name='node_test')
