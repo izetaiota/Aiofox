@@ -34,7 +34,7 @@
 | [从 aioscpy 迁移与 Python 3.12 升级指南](./migrate-from-aioscpy.md) | `aioscpy` → `aiofox` 全量命名对照、分步迁移清单、Python 3.12 与现代依赖（`httpx`/`aiohttp`/`redis`）变更说明及排错表 |
 | [测试、调试与开发贡献指南](./testing-and-contributing.md) | `.venv` 开发环境、911 个单元与端到端测试（真实浏览器 / fakeredis / Pillow / mypy 缺失时相应测试自动跳过）、`python -m mypy` 类型检查、`ruff` 静态检查、GitHub Actions 持续集成、界面（`web/`）的检查与构建、语法与端到端冒烟验证、`--profile` 剖析、PEP 621 打包发布、Docker 镜像与贡献规范 |
 | [版本路线图（ROADMAP）](../ROADMAP.md) | `v0.1.0` 至 `v1.0.0` 各阶段已完成的内容（标明哪些已发布、哪些还没有）、设计取舍与三个待议事项的结论 |
-| [差距分析与优化路线](./gap-analysis.md) | 对照 Scrapy / Crawlee / scrapy-playwright / aioscpy 的逐层差距分析、经源码核实的「Aiofox 现状」、P1–P6 补齐顺序、与 ROADMAP 的对应关系、现有缺陷清单，以及 `v1.0.x` 这一轮留下的待核验事项与已知问题 |
+| [差距分析与优化路线](./gap-analysis.md) | 对照 Scrapy / Crawlee / scrapy-playwright / aioscpy 的逐层差距分析、经源码核实的「Aiofox 现状」、P1–P6 补齐顺序、与 ROADMAP 的对应关系、现有缺陷清单，以及 `v1.0.x` 这一轮做过的核验与处理过的问题 |
 | [版本变更日志（CHANGELOG）](../CHANGELOG.md) | 各版本新增、变更与修复记录 |
 | [贡献指南（CONTRIBUTING，英文）](../CONTRIBUTING.md) | 改 Aiofox 本身：开始之前、开发环境、各项检查、测试与文档的写法、提交与 Pull Request 约定、发布 |
 

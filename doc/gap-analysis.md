@@ -12,7 +12,7 @@
 >
 > **更新（2026-12-03）**：`v0.1.x` MVP 已在工作区实现（尚未发布）。标注「已实现（v0.1.x）」的条目是落地后的最新状态，其后的「基线 `a367b42`」保留原始核实结果；第 9 节进度与附录 B 已同步更新。
 >
-> **文档性质**：本文是「分析 + 待办清单」，不是已实现功能的说明。`doc/` 下其它文档只描述已落地的代码，本文正好相反——「差距与待办」栏的内容除标注「已实现（v0.1.x）」「已实现（v0.2.x）」「已实现（v0.3.x）」者外都还没有实现。每完成一项，请同步更新「Aiofox 现状」并勾选第 9 节的进度。
+> **文档性质**：本文是「分析 + 待办清单」，不是已实现功能的说明。`doc/` 下其它文档只描述已落地的代码，本文正好相反——「差距与待办」栏的内容除标注「已实现（v0.1.x）」「已实现（v0.2.x）」「已实现（v0.3.x）」「`v1.0.x`，未发版」者外都还没有实现。每完成一项，请同步更新「Aiofox 现状」并勾选第 9 节的进度。
 >
 > 按版本编排的迭代计划见根目录 [ROADMAP.md](../ROADMAP.md)，与本文的对应关系见附录 A。
 
@@ -23,7 +23,7 @@
 | 栏目 / 标记 | 含义 |
 |---|---|
 | 成熟框架做法 | 目标参照，取自 Scrapy / Crawlee / scrapy-playwright 等已验证的设计 |
-| Aiofox 现状 | 对照 `a367b42` 源码逐项核实的结果（标注「已实现（v0.1.x）」「已实现（v0.2.x）」的条目为落地后的最新状态），不是推测；其中自适应并发一项经实跑确认 |
+| Aiofox 现状 | 对照 `a367b42` 源码逐项核实的结果（标注「已实现（v0.1.x）」「已实现（v0.2.x）」「已实现（v0.3.x）」「`v1.0.x`，未发版」的条目为落地后的最新状态），不是推测；其中自适应并发一项经实跑确认 |
 | ✅ | 已具备 |
 | 🟡 | 部分具备，或名义上存在但有已知缺陷 |
 | ❌ | 缺失 |
@@ -192,16 +192,16 @@ Scrapy 的 Item / ItemLoader、校验、清洗、多条 Pipeline 链（入库、
 - [x] **P5** 文档、示例、CLI、调试 shell — 已完成（`shell` / `list`、调试与专题文档、自动路由示例为 `v0.2.x`；CI、issue / PR 模板、登录 / JSON 接口 / 代理池 / Redis 多进程示例为 `v0.3.x`）
 - [x] **P6** 代理健康、指纹、监控指标 — 代理池（含健康检测）、运行指标与 Prometheus 导出、反爬检测标记与分流、`CURL_IMPERSONATE` / `PLAYWRIGHT_INIT_SCRIPTS` 已完成（`v0.3.x`）；UA / TLS 指纹联动已完成（`v1.0.x`，未发版）
 
-### 9.2 `v1.0.x` 这一轮留下的待核验事项与已知问题
+### 9.2 `v1.0.x` 这一轮的核验记录
 
-截至 2026-12-10。`v1.0.x` 的五项功能（AutoThrottle、可插拔的缓存存储、MongoDB / MySQL 管道、插件、分片与节点状态）、UA / TLS 指纹联动和英文贡献指南都已实现并合并进 `main`，尚未发布。本地能做的核验都做了：Windows 和三个 Linux 容器（带浏览器的镜像、`python:3.12-slim`、`python:3.13-slim`）上全套 911 个用例各通过一遍；Linux 上的 mypy、ruff 和字节码编译检查没有报告；从 LF 克隆构建的 wheel 和源码包通过 `twine check`，wheel 带着全部界面文件和模板文件；装进全新环境后界面、登录、从页面发起的抓取、别处启动的抓取、从命令行启动并导出 JSON Lines 的抓取和 `aiofox newplugin` / `plugins` / `nodes` 都正常；MongoDB / MySQL 管道对着一次性的容器真写真读通过；Redis 上的两组用例、分片示例与 compose 文件对着一次性的 Redis 各跑过一遍（见下面）；`Dockerfile` 的 `http` 和 `browser` 两个 target 都重建过并确认能启动。持续集成（GitHub Actions）在推送之后运行，结果看仓库的 Actions 页。
+截至 2026-12-10。`v1.0.x` 的五项功能（AutoThrottle、可插拔的缓存存储、MongoDB / MySQL 管道、插件、分片与节点状态）、UA / TLS 指纹联动和英文贡献指南都已实现，尚未发布。本地能做的核验都做了：Windows 和三个 Linux 容器（带浏览器的镜像、`python:3.12-slim`、`python:3.13-slim`）上全套 911 个用例各通过一遍；Linux 上的 mypy、ruff 和字节码编译检查没有报告；从 LF 克隆构建的 wheel 和源码包通过 `twine check`，wheel 带着全部界面文件和模板文件；装进全新环境后界面、登录、从页面发起的抓取、别处启动的抓取、从命令行启动并导出 JSON Lines 的抓取和 `aiofox newplugin` / `plugins` / `nodes` 都正常；MongoDB / MySQL 管道对着一次性的容器真写真读通过；Redis 上的两组用例、分片示例与 compose 文件对着一次性的 Redis 各跑过一遍（见下面）；`Dockerfile` 的 `http` 和 `browser` 两个 target 都重建过并确认能启动。持续集成（GitHub Actions）在推送之后运行，结果看仓库的 Actions 页。
 
 这一轮留下的核验事项都做完了。已经处理、不再列入待办的几件：
 
 - **Docker 镜像的 `browser` target**（2026-12-10）：`docker build` 的默认 target（HTTP 处理器 + Playwright + Chromium；构建参数与机器上原有的镜像相同：`PLAYWRIGHT_VERSION=1.57`，`PLAYWRIGHT_DOWNLOAD_HOST` 指向 npmmirror）从 `f9e7b85` 的 LF 克隆重建成功——第一次构建时 Debian 的源对个别包返回 502，重试一次后通过。在镜像里确认能启动：`aiofox version` 正常；用镜像里装好的包（不另装任何东西）跑一次抓取，一页走 HTTP、一页经 Playwright 渲染，两页都抓到；测试集里依赖真实浏览器的 6 个用例在这个镜像里通过。
 - **对真实 Redis 的用例、分片示例与 compose 文件**（2026-12-10，对着只绑定 `127.0.0.1` 的一次性 Redis）：`tests/test_integration_services.py` 的 `TestTheCacheOnAServer` 与 `TestACrawlInShardsOnAServer` 通过；`example/redis_shards/` 的三个节点（同时启动、相隔几秒启动各一遍）把 quotes 站点抓完，`aiofox nodes` 在运行中和结束后都看得到它们；`deploy/docker-compose.shards.yml` 从构建到 `down` 走了一遍，三个节点各自结束。
 - **晚启动的 worker 把起始页再抓一遍**：上一件找出来的问题。起始请求带着 `dont_filter`，去重过滤器不管它们，每个晚启动的 worker 都把自己的一份再推进队列——60 页的站点抓成 61 页、150 条 Item 抓成 160 条，`RedisScheduler` 的几个 worker 和分片的几个节点都是这样，而文档里写的是「去重过滤器只放第一个节点的那份通过」。已修：Redis 里记下这一轮已入队的起始请求（`<QUEUE_KEY>:starts`），第一个取到它的 worker 入队，其余的跳过；修后同样的一遍是 60 页 / 150 条。说明见[断点续爬与 Redis](./persistence.md)第 3 节，测试是 `tests/test_redis_scheduler.py` 的 `TestTheStartRequestsOfACrawl`、`tests/test_sharded_scheduler.py` 里晚启动的节点那一条，以及 `TestACrawlInShardsOnAServer` 里对真实 Redis 的一条。
-- **UA / TLS 指纹联动**：9.1 的 P6 里最后没做的一项。curl_cffi 模仿浏览器时，请求现在带该浏览器自己的 `User-Agent` 和 `sec-ch-ua*`（`CURL_IMPERSONATE_USER_AGENT`，默认开启，单请求 `meta["impersonate_user_agent"]` 可改），见第 5 节和[代理池与反爬检测 §3.1](./anti-block.md#31-ua-与-tls-指纹联动)；测试在 `tests/test_fingerprints.py`。
+- **UA / TLS 指纹联动**：9.1 的 P6 里原先没做的最后一项。curl_cffi 模仿浏览器时，请求现在带该浏览器自己的 `User-Agent` 和 `sec-ch-ua*`（`CURL_IMPERSONATE_USER_AGENT`，默认开启，单请求 `meta["impersonate_user_agent"]` 可改），见第 5 节和[代理池与反爬检测 §3.1](./anti-block.md#31-ua-与-tls-指纹联动)；测试在 `tests/test_fingerprints.py`。
 - **抓取进程里的 `json` 被 ujson 替换**：`CrawlerProcess.start()` 曾把 `json.loads` / `json.dumps` 换成 ujson 的（从 aioscpy 继承来的做法），同一进程里跑过一次抓取之后 `json.load()` 报 `TypeError`，解析失败抛的 `ujson.JSONDecodeError` 也接不住。现在不再替换，`ujson` 不再是依赖，抓取写出去的 JSON 文本仍是紧凑格式（见 `CHANGELOG.md`）；测试是 `tests/test_json_text.py`。
 
 ---

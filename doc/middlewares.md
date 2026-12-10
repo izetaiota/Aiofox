@@ -82,7 +82,7 @@ USER_AGENT = "aiofox/0.2"
 
 - `DEFAULT_HEADERS` **只补请求里没有的头**；值可以是字符串、列表或可调用对象。列表值按下载槽（域名）随机选一个并保持不变，同一个域名的请求始终用同一个值。
 - `USER_AGENT` 可以是字符串、列表或 `callable(request, spider)`，列表的行为同上。
-- 浏览器请求的 `User-Agent` 由 Playwright 的 `PLAYWRIGHT_USER_AGENT` 决定，这两个设置只作用于 HTTP 请求。
+- 这两个设置只作用于 HTTP 请求：浏览器请求的 `User-Agent` 由 Playwright 的 `PLAYWRIGHT_USER_AGENT` 决定；`curl_cffi` 处理器模仿浏览器的请求带所模仿浏览器自己的 `User-Agent` 和 `sec-ch-ua*`，这两个设置给的 `User-Agent`、`sec-ch-ua*` 不发（`CURL_IMPERSONATE_USER_AGENT`，默认开启，见[代理池与反爬检测 §3.1](./anti-block.md#31-ua-与-tls-指纹联动)）。
 
 请求头的读写工具在 `aiofox.utils.headers`（`get_header` / `get_all` / `set_header` / `has_header` / `delete_header`），兼容 `dict`、`anti_header.Headers` 以及 httpx / aiohttp / requests 各自的头容器。
 

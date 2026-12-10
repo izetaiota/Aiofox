@@ -276,8 +276,8 @@ DI_CREATE_CLS = {
 
 | 配置项 | 默认值 | 说明 |
 |---|---|---|
-| `DEFAULT_HEADERS` | `{}` | 补充到**缺少该头**的请求上的默认头字典；每个头的值可以是字符串、列表（按下载槽选定，同一域名始终用同一个值）或可调用对象 `f(request, spider)`。`{}` 时不补任何头 |
-| `USER_AGENT` | `None` | HTTP 请求的 `User-Agent`（请求已带头时不覆盖）：字符串全局使用；列表按下载槽选定并保持；或可调用对象 `f(request, spider)`。`None` 时不设置；浏览器请求的 UA 由 `PLAYWRIGHT_USER_AGENT` 决定，与本设置无关 |
+| `DEFAULT_HEADERS` | `{}` | 补充到**缺少该头**的请求上的默认头字典；每个头的值可以是字符串、列表（按下载槽选定，同一域名始终用同一个值）或可调用对象 `f(request, spider)`。`{}` 时不补任何头；`curl_cffi` 处理器模仿浏览器的请求不用其中的 `User-Agent` 和 `sec-ch-ua*`（见 `CURL_IMPERSONATE_USER_AGENT`） |
+| `USER_AGENT` | `None` | HTTP 请求的 `User-Agent`（请求已带头时不覆盖）：字符串全局使用；列表按下载槽选定并保持；或可调用对象 `f(request, spider)`。`None` 时不设置。两种请求不用它：浏览器请求的 UA 由 `PLAYWRIGHT_USER_AGENT` 决定；`curl_cffi` 处理器模仿浏览器的请求带所模仿浏览器自己的 `User-Agent`（`CURL_IMPERSONATE_USER_AGENT`，默认开启，见[代理池与反爬检测 §3.1](./anti-block.md#31-ua-与-tls-指纹联动)） |
 | `REDIRECT_ENABLED` | `False` | `True` 时由 `RedirectMiddleware` 在引擎里跟随重定向（HTTP 后端自身改为不跟随，因此每个中间件都能看到 30x 响应本身）；`False` 时由下载后端直接跟随，中间件看不到中间响应 |
 | `REDIRECT_MAX_TIMES` | `20` | 最多跟随重定向的次数，超过则放弃并打警告，响应原样交给回调 |
 | `REDIRECT_STATUSES` | `[301, 302, 303, 307, 308]` | 触发跟随的响应状态码 |
