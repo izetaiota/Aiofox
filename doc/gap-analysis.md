@@ -4,7 +4,7 @@
 
 > **适用基线**：`v0.1.0`，`main` @ `a367b42`（2026-12-03）。
 >
-> **更新（2026-12-09）**：`v1.0.x` 的工作已实现、尚未发布：按域名的响应延迟自动限速（`AutoThrottleMiddleware`）、可插拔的缓存存储（`CacheStorage` 与 Redis 存储）、MongoDB / MySQL 管道、第三方插件模板（`PLUGINS`、`aiofox newplugin` / `aiofox plugins`）、多节点分片与节点状态（`ShardedRedisScheduler`、`NodeStatus`、`aiofox nodes`）。文中标注「`v1.0.x`，未发版」的条目是落地后的最新状态。
+> **更新（2026-12-09）**：`v1.0.x` 的工作已实现、尚未发布：按域名的响应延迟自动限速（`AutoThrottleMiddleware`）、可插拔的缓存存储（`CacheStorage` 与 Redis 存储）、MongoDB / MySQL 管道、第三方插件模板（`PLUGINS`、`aiofox newplugin` / `aiofox plugins`）、多节点分片与节点状态（`ShardedRedisScheduler`、`NodeStatus`、`aiofox nodes`）。文中标注「`v1.0.x`，未发版」的条目是落地后的最新状态；这一轮还没有做的核验和已知问题记在 9.2 节。
 >
 > **更新（2026-12-07）**：`v0.3.x` 阶段的 HTTP 处理器连接复用与证书校验、运行指标与 Prometheus 导出、代理池、反爬检测与分流钩子、指纹配置（`CURL_IMPERSONATE`、`PLAYWRIGHT_INIT_SCRIPTS`）、ruff、GitHub Actions、Dockerfile 与 compose、新示例（登录、JSON 接口、代理池、Redis 多进程）已实现并随 `v0.3.0` 发布（2026-12-07）。标注「（v0.3.x）」的「已实现」条目是落地后的最新状态。
 >
@@ -191,6 +191,20 @@ Scrapy 的 Item / ItemLoader、校验、清洗、多条 Pipeline 链（入库、
 - [x] **P4** Item 与 Pipeline 导出 — 已完成（Item / 校验 / Feed Exporter 为 `v0.1.x`；文件 / 图片 Pipeline 为 `v0.2.x`）
 - [x] **P5** 文档、示例、CLI、调试 shell — 已完成（`shell` / `list`、调试与专题文档、自动路由示例为 `v0.2.x`；CI、issue / PR 模板、登录 / JSON 接口 / 代理池 / Redis 多进程示例为 `v0.3.x`）
 - [ ] **P6** 代理健康、指纹、监控指标 — 代理池（含健康检测）、运行指标与 Prometheus 导出、反爬检测标记与分流、`CURL_IMPERSONATE` / `PLAYWRIGHT_INIT_SCRIPTS` 已完成（`v0.3.x`）；UA / TLS 指纹联动未做
+
+### 9.2 `v1.0.x` 这一轮留下的待核验事项与已知问题
+
+截至 2026-12-10。`v1.0.x` 的五项功能（AutoThrottle、可插拔的缓存存储、MongoDB / MySQL 管道、插件、分片与节点状态）和英文贡献指南都已实现，在分支 `feat/v1.0.x` 上，尚未发布。本地能做的核验都做了：Windows 和三个 Linux 容器（带浏览器的镜像、`python:3.12-slim`、`python:3.13-slim`）上全套 876 个用例各通过一遍；Linux 上的 mypy、ruff 和字节码编译检查没有报告；从 LF 克隆构建的 wheel 和源码包通过 `twine check`，wheel 带着全部界面文件和模板文件；装进全新环境后界面、登录、从页面发起的抓取、别处启动的抓取和 `aiofox newplugin` / `plugins` / `nodes` 都正常；MongoDB / MySQL 管道对着一次性的容器真写真读通过；`Dockerfile` 的 `http` target 在这一轮的提交上重建并通过了镜像检查。持续集成（GitHub Actions）在分支推送之后运行，结果看仓库的 Actions 页。
+
+下面几件还没有做。做完了请把对应的行改掉：
+
+| 事项 | 现状 | 怎么完成 |
+|---|---|---|
+| 对真实 Redis 的两组用例 | `tests/test_integration_services.py` 里靠 `TEST_REDIS_URI` 才会跑的两组用例——HTTP 缓存存进 Redis 后，第二次抓取由 Redis 提供（`TestTheCacheOnAServer`）；同一进程里两个分片抓本地测试站，每页恰好一次（`TestACrawlInShardsOnAServer`）——都还没有对着真 Redis 跑通：前者试过一次，当时测试用的 Redis 已经被关掉，连接被拒；后者从未运行。两者的行为在 fakeredis 上都有覆盖（`tests/test_httpcache_redis.py`、`tests/test_sharded_scheduler.py`），但 fakeredis 不是真的 Redis，Lua 脚本、键的过期和连接池在真服务器上的表现没有验证过 | 起一个只绑定 `127.0.0.1` 的一次性 Redis，设好 `TEST_REDIS_URI` 后运行 `python -m unittest tests/test_integration_services.py -v`（命令见[测试、调试与开发贡献指南](./testing-and-contributing.md) 2.1 节），用完删掉容器 |
+| 分片示例与 compose 文件没有实际跑过 | `example/redis_shards/` 和 `deploy/docker-compose.shards.yml` 只做了静态核验：`aiofox nodes` 的输出、分片的路由和结束判定在 fakeredis 上测过，`feeder.py` 在 fakeredis 上冒烟通过，compose 文件通过了 `docker compose config`。三个节点对着一个真 Redis 把 quotes 站点抓完、`aiofox nodes` 从宿主机看到它们，这一幕没有实际运行过（需要先有一个测试用的 Redis） | 起好 Redis 后照[分布式分片与节点状态](./distributed.md)第 8 节走一遍；换一个不与本机 Redis 冲突的端口，如 `REDIS_PORT=6380` |
+| Docker 镜像的 `browser` target | `http` target 的镜像检查通过了（页面与仓库逐字节一致，`aiofox web` 在容器里启动、从页面发起一次抓取、收到 SIGTERM 后以退出码 0 结束）。`browser` target 没有重建：`Dockerfile` 在这一轮没有改动，它与 `http` 只差 Playwright 和 Chromium，而那一步在开发机的网络上要构建半小时以上 | 发布前 `docker build -t aiofox .` 重建一次，确认能启动 |
+| `json` 模块被换成 ujson 的 | `CrawlerProcess.start()` 调用 `aiofox.utils.tools.install_patch_method()`，把 `json.loads` / `json.dumps` 换成 ujson 的（从 aioscpy 继承来的做法）。ujson 6.1 的 `loads` 不接受标准库 `json.load()` 传的 `cls`、`object_hook` 等关键字参数，所以同一进程里跑过一次抓取之后，再调用 `json.load(open(...))` 会抛 `TypeError: function takes at most 1 argument (7 given)`。管道、扩展或第三方库里有这样的调用就会受影响。测试里绕开了（新建 fakeredis 服务器的测试模块先把它的命令表读进来，见 `tests/test_sharded_scheduler.py` 的 `read_the_command_table()`），包里的行为没有改 | 待定。一个改法是只在调用不带关键字参数时用 ujson，其余情况交给标准库；改之前要确认没有代码依赖这次替换带来的副作用 |
+| UA / TLS 指纹联动 | 见 9.1 的 P6，`v0.3.x` 之后一直没有做 | 见第 5 节的差距一栏 |
 
 ---
 

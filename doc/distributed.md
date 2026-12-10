@@ -239,4 +239,4 @@ aiofox nodes sharded_quotes -s REDIS_URI=redis://127.0.0.1:6379/0 --watch
 
 - `tests/test_sharded_scheduler.py`：请求归哪一片（主机名而不是端口或大小写决定、`download_slot` 优先、按请求指纹、映射与 `Request` 结果一致、换个进程结果不变）、每个节点只取自己那一片、发现的请求进它该去的队列、共享指纹、挂掉的节点的在途请求回到自己那一片、什么时候等别的分片、什么时候不用等、关闭时把未完成的请求放回、回收检查每一片都做、Redis 不可用时不拖垮节点、按设置构造与设置错误时的提示、内存去重的警告；以及两次真实抓取（本地测试站，13 页各抓一次；按域名分片时整个站点在一个节点上）。跑在 fakeredis 上。
 - `tests/test_node_status.py`：运行中按周期写、键的过期时间、停止写入后自动消失、结束时写关闭原因并保留、Redis 写不进去只是警告；读取（按爬虫、字节与文本、缺字段）；`aiofox nodes` 的表格、JSON、`--watch`、没有节点、连不上 Redis、连接取自设置；以及一次自己报告自己的真实抓取。
-- `tests/test_integration_services.py` 的 `TestACrawlInShardsOnAServer`：对真实 Redis，同一进程里两个分片抓本地测试站，每页恰好一次。只有设置了 `TEST_REDIS_URI` 才会跑。
+- `tests/test_integration_services.py` 的 `TestACrawlInShardsOnAServer`：对真实 Redis，同一进程里两个分片抓本地测试站，每页恰好一次。只有设置了 `TEST_REDIS_URI` 才会跑；截至 2026-12-10 它还没有对着真 Redis 跑过（同样的行为只在 fakeredis 上验证过），见[差距分析与优化路线 §9.2](./gap-analysis.md#92-v10x-这一轮留下的待核验事项与已知问题)。

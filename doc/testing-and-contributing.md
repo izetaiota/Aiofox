@@ -100,7 +100,7 @@ python -W default -m tests.run_tests
       TEST_MYSQL_PORT=23306 TEST_MYSQL_PASSWORD=secret python -m unittest tests/test_integration_services.py -v
   ```
 
-  Redis 上的两组用例用自己的键前缀并在结束时删掉它们（缓存条目、分片的队列和指纹），不清空整个库。
+  Redis 上的两组用例用自己的键前缀并在结束时删掉它们（缓存条目、分片的队列和指纹），不清空整个库。哪些用例已经在真机上跑通、哪些还没有，见[差距分析与优化路线 §9.2](./gap-analysis.md#92-v10x-这一轮留下的待核验事项与已知问题)。
 - `test_type_annotations.py` 的 `TestMypy` 需要 mypy。
 
 其余用例不依赖这些可选包。
