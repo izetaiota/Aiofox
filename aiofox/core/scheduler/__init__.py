@@ -26,6 +26,10 @@ async def _resolve(value: Any) -> Any:
     return value
 
 
+# What a queue raises for a request it cannot encode (a meta value that cannot be serialized)
+UNENCODEABLE = (TypeError, ValueError, AttributeError, pickle.PickleError)
+
+
 class Scheduler:
     """Base scheduler: a queue of requests and the dupefilter guarding it.
 
@@ -68,26 +72,36 @@ class Scheduler:
         return self.queue
 
     async def enqueue_request(self, request: Request) -> bool:
-        if not request.dont_filter and self.dupefilter is not None \
-                and await _resolve(self.dupefilter.request_seen(request)):
-            if self.stats:
-                self.stats.inc_value('dupefilter/filtered', spider=self.spider)
-            await _resolve(self.dupefilter.log(request, self.spider))
+        if await self._is_duplicate(request):
             return False
         if self.stats:
             self.stats.inc_value('scheduler/enqueued/redis', spider=self.spider)
         try:
             await self.queue_for(request).push(request)
-        except (TypeError, ValueError, AttributeError, pickle.PickleError) as exc:
-            # a meta value the queue cannot serialize (a lambda, a closure...): one
-            # request is lost, which must not take the whole crawl down with it
-            self.logger.error(
-                "Dropping {request}: the queue cannot encode it ({exc})",
-                **{'request': request, 'exc': exc}, extra={'spider': self.spider})
-            if self.stats:
-                self.stats.inc_value('scheduler/enqueued/error', spider=self.spider)
+        except UNENCODEABLE as exc:
+            self._say_dropped(request, exc)
             return False
         return True
+
+    async def _is_duplicate(self, request: Request) -> bool:
+        """Whether the duplicate filter has seen *request* already. It does not
+        look at requests that come with ``dont_filter``."""
+        if request.dont_filter or self.dupefilter is None \
+                or not await _resolve(self.dupefilter.request_seen(request)):
+            return False
+        if self.stats:
+            self.stats.inc_value('dupefilter/filtered', spider=self.spider)
+        await _resolve(self.dupefilter.log(request, self.spider))
+        return True
+
+    def _say_dropped(self, request: Request, exc: Exception) -> None:
+        # a meta value the queue cannot serialize (a lambda, a closure...): one
+        # request is lost, which must not take the whole crawl down with it
+        self.logger.error(
+            "Dropping {request}: the queue cannot encode it ({exc})",
+            **{'request': request, 'exc': exc}, extra={'spider': self.spider})
+        if self.stats:
+            self.stats.inc_value('scheduler/enqueued/error', spider=self.spider)
 
     async def async_next_request(self, count: int | None = None) -> list[Request]:
         # Use the provided count or get from settings
@@ -113,7 +127,16 @@ class Scheduler:
             return
         await self.recover()
         async for request in start_requests:
-            await self.enqueue_request(request)
+            await self.enqueue_start_request(request)
+
+    async def enqueue_start_request(self, request: Request) -> None:
+        """A request of ``start_requests()``: it waits its turn with the others.
+
+        These requests come with ``dont_filter`` (a later run has to crawl its
+        start pages again), so the duplicate filter leaves them alone; a
+        scheduler whose queue several workers share says which of them puts it in.
+        """
+        await self.enqueue_request(request)
 
     async def restore(self) -> bool:
         """Load a saved crawl state into the queue.

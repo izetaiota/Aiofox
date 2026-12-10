@@ -16,9 +16,11 @@ Keys, for a queue named ``key``::
     key                     the queue:            request -> -priority
     key:workers             the workers:          worker id -> last heartbeat
     key:inflight:<id>       in flight per worker: request -> time taken
+    key:starts              the start requests taken by the workers of the crawl, one field each
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import socket
 import time
@@ -37,6 +39,7 @@ if TYPE_CHECKING:
 
 INFLIGHT_PREFIX = ':inflight:'
 WORKERS_SUFFIX = ':workers'
+STARTS_SUFFIX = ':starts'
 
 # Take the first ARGV[1]+1 requests out of the queue, register them as in flight
 # for ARGV[3] and refresh that worker's heartbeat. One script, so that no crash
@@ -89,6 +92,24 @@ end
 return moved
 """
 
+# Put the start request ARGV[3] into the queue (KEYS[1], at the score ARGV[1]) and take it for
+# the crawl (KEYS[2], told by ARGV[2]), unless a worker of the crawl took it already; ARGV[4]
+# is for how long what was taken stays taken without a heartbeat. Every worker of a crawl runs
+# start_requests(), so without this the start page would be fetched once per worker that
+# starts after the first one took it. One script, so that a worker dying in between cannot
+# leave the request taken and not in the queue.
+_PUSH_START_SCRIPT = """
+if redis.call('HEXISTS', KEYS[2], ARGV[2]) == 1 then
+    return 0
+end
+redis.call('ZADD', KEYS[1], ARGV[1], ARGV[3])
+redis.call('HSET', KEYS[2], ARGV[2], 1)
+if redis.call('TTL', KEYS[2]) < 0 then
+    redis.call('EXPIRE', KEYS[2], ARGV[4])
+end
+return 1
+"""
+
 
 def default_worker_id() -> str:
     """Tell this worker apart from the others sharing the queue."""
@@ -114,7 +135,8 @@ def create_redis_client(redis_tcp: str | dict[str, Any]) -> Redis:
 
 
 class PriorityQueue(BaseQueue):
-    def __init__(self, server: Any, spider: Spider, key: str | None = None, serializer: str = "pickle", worker_id: str | None = None, worker_ttl: float = 30.0) -> None:
+    def __init__(self, server: Any, spider: Spider, key: str | None = None, serializer: str = "pickle", worker_id: str | None = None, worker_ttl: float = 30.0,
+                 starts_key: str | None = None) -> None:
         super().__init__(server, spider, key)
         self.serializer = self.__compat__[serializer]
         self.logger = _module_logger
@@ -123,12 +145,17 @@ class PriorityQueue(BaseQueue):
         self.worker_ttl = float(worker_ttl)
         self.workers_key = f'{self.key}{WORKERS_SUFFIX}'
         self.inflight_key = f'{self.key}{INFLIGHT_PREFIX}{self.worker_id}'
+        # the start requests taken by the workers of the crawl: the queues of a crawl split in
+        # shards are given one key for all of them
+        self.starts_key = starts_key or f'{self.key}{STARTS_SUFFIX}'
+        self.starts_ttl = max(int(self.worker_ttl), 1)
         # Request -> the encoded member kept in the in-flight set, until the
         # request is acknowledged. Weak keys: a request dropped without being
         # acknowledged must not be kept alive here.
         self._payloads: weakref.WeakKeyDictionary[Any, bytes] = weakref.WeakKeyDictionary()
         self._pop_script = server.register_script(_POP_SCRIPT)
         self._recover_script = server.register_script(_RECOVER_SCRIPT)
+        self._push_start_script = server.register_script(_PUSH_START_SCRIPT)
 
     def inflight_key_of(self, worker_id: str) -> str:
         return f'{self.key}{INFLIGHT_PREFIX}{worker_id}'
@@ -187,12 +214,41 @@ class PriorityQueue(BaseQueue):
             await self.server.zrem(self.inflight_key, item)
 
     async def heartbeat(self) -> None:
-        """Tell the other workers that this one is alive."""
-        await self.server.zadd(self.workers_key, {self.worker_id: time.time()})
+        """Tell the other workers that this one is alive; the start requests the
+        crawl took stay taken as long as one of them does."""
+        async with self.server.pipeline() as pipe:
+            pipe.zadd(self.workers_key, {self.worker_id: time.time()})
+            pipe.expire(self.starts_key, self.starts_ttl)
+            await pipe.execute()
 
     async def unregister(self) -> None:
         """Leave the worker set (on a normal shutdown)."""
         await self.server.zrem(self.workers_key, self.worker_id)
+
+    async def push_start(self, request: Any) -> bool:
+        """Put the start *request* into the queue and take it for the crawl, unless a
+        worker of the crawl took it already: whether this worker is the one that
+        put it in.
+
+        Every worker of a crawl runs ``start_requests()``, and the duplicate
+        filter leaves these requests alone (``dont_filter``: a later run has to
+        crawl its start pages again). The first worker to get to one puts it in;
+        what is taken is kept under ``starts_key`` while the crawl lives, so
+        that the others leave it to that worker. Putting it in and taking it is
+        one step on the server, so the request is never taken and missing from
+        the queue. A request is told from another by what the queue makes of it,
+        so one URL asked for in two ways stays two start requests.
+        """
+        data = self._encode_request(request)
+        if not isinstance(data, bytes):
+            data = data.encode('utf-8')
+        return bool(await self._push_start_script(
+            keys=[self.key, self.starts_key],
+            args=[self._score(request), hashlib.sha1(data).hexdigest(), data, self.starts_ttl]))
+
+    async def release_starts(self) -> None:
+        """The crawl is over: its start requests may be taken again by the next one."""
+        await self.server.delete(self.starts_key)
 
     async def live_workers_size(self) -> int:
         """Workers whose heartbeat is recent, this one included: the queue is
@@ -243,6 +299,7 @@ class PriorityQueue(BaseQueue):
         async with self.server.pipeline() as pipe:
             pipe.delete(self.key)
             pipe.delete(self.workers_key)
+            pipe.delete(self.starts_key)
             for worker in workers:
                 pipe.delete(self.inflight_key_of(worker))
             await pipe.execute()

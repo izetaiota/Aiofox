@@ -21,7 +21,9 @@ import unittest
 from unittest.mock import MagicMock
 
 from aiofox import call_grace_instance
+from aiofox.http import Request
 from aiofox.libs.pipelines import MongoPipeline, MongoStore, MySQLPipeline, MySQLStore
+from aiofox.queue.shards import shard_of
 from aiofox.settings import Settings
 from aiofox.utils.log import LogFormatter, logger
 
@@ -125,6 +127,40 @@ class TestACrawlInShardsOnAServer(_CrawlCase):
         pages = [crawler.stats.get_value('response_received_count') or 0 for crawler in crawlers]
         self.assertEqual(sum(pages), 13)
         # a crawl that ended cleanly leaves nothing behind but the fingerprints
+        keys = sorted(key.decode() for key in self.redis.keys(f'{self.prefix}*'))
+        self.assertTrue(keys and all(':dupefilter' in key for key in keys), keys)
+
+    async def test_a_node_that_starts_later_does_not_ask_for_the_start_page_again(self):
+        """The way nodes start outside a test: one after the other. Before the start requests
+        were taken once per crawl, the node that came late put the start page into the queue a
+        second time and it was fetched again (seen on a real Redis with the example)."""
+        settings = {'REDIS_URI': REDIS_URI, 'QUEUE_KEY': f'{self.prefix}:%(spider)s:requests',
+                    'DUPEFILTER_KEY': f'{self.prefix}:%(spider)s:dupefilter', 'SHARD_BY': 'request'}
+        # the node that serves the shard of the start page starts first: the page is asked for at once
+        job = f'{self.base}/job'
+        first_shard = shard_of(Request(job), 2, 'request')
+        process = call_grace_instance("crawler_process", Settings({
+            'LOG_LEVEL': 'ERROR', 'RETRY_BACKOFF_BASE': 0, **_ShardSpider.custom_settings, **settings}))
+        nodes = {shard: process.create_crawler(_ShardSpider, start_urls=[job],
+                                               settings=Settings({**settings, 'SHARD_ID': shard}))
+                 for shard in (first_shard, 1 - first_shard)}
+        process.crawl(nodes[first_shard])
+        running = asyncio.create_task(process.run())
+        for _ in range(200):  # as long as ten seconds
+            if self.hits('/job'):
+                break
+            await asyncio.sleep(0.05)
+        self.assertEqual(self.hits('/job'), 1)
+        process.active_crawler(nodes[1 - first_shard])
+        await asyncio.wait_for(running, timeout=90)
+
+        self.assertEqual(self.hits('/job'), 1)
+        for n in range(1, 13):
+            self.assertEqual(self.hits(f'/job/{n}'), 1, n)
+        pages = [crawler.stats.get_value('response_received_count') or 0 for crawler in nodes.values()]
+        self.assertEqual(sum(pages), 13)
+        self.assertEqual(nodes[1 - first_shard].stats.get_value('scheduler/start_requests/skipped'), 1)
+        # over and served by nobody: the next crawl may ask for the start page again
         keys = sorted(key.decode() for key in self.redis.keys(f'{self.prefix}*'))
         self.assertTrue(keys and all(':dupefilter' in key for key in keys), keys)
 

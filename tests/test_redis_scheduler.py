@@ -14,7 +14,7 @@ from unittest.mock import AsyncMock, patch
 from aiofox import call_grace_instance
 from aiofox.crawler import Crawler
 from aiofox.core.scheduler.redis import RedisScheduler
-from aiofox.dupefilters import RedisDupeFilter
+from aiofox.dupefilters import MemoryDupeFilter, RedisDupeFilter
 from aiofox.http import Request
 from aiofox.queue.redis._queue import PriorityQueue as SyncPriorityQueue
 from aiofox.queue.redis._queue_async import PriorityQueue, create_redis_client
@@ -141,6 +141,23 @@ class TestRedisQueue(_RedisCase):
             # bound methods compare equal when they wrap the same function and instance
             self.assertEqual(request.callback, spider.parse)
 
+    async def test_push_start_puts_the_request_in_and_takes_it_once(self):
+        queue = self.queue()
+        other = self.queue(worker_id='other')
+        plain = Request('http://example.com/0', callback=queue.spider.parse)
+        start = Request('http://example.com/1', callback=queue.spider.parse, priority=5, dont_filter=True)
+        await queue.push(plain)
+        # in the queue like any request, at its priority, and taken for the crawl at the same time
+        self.assertTrue(await queue.push_start(start))
+        self.assertEqual(await queue.server.hlen(queue.starts_key), 1)
+        self.assertEqual(await queue.server.ttl(queue.starts_key), queue.starts_ttl)
+        self.assertEqual(self.urls(await queue.pop(count=2)), [start.url, plain.url])
+        # another worker of the crawl runs start_requests() too: not put in a second time
+        again = Request(start.url, callback=queue.spider.parse, priority=5, dont_filter=True)
+        self.assertFalse(await other.push_start(again))
+        self.assertEqual(await other.qsize(), 0)
+        self.assertEqual(await other.server.hlen(other.starts_key), 1)
+
     async def test_finish_acknowledges_one_request(self):
         queue = self.queue()
         await queue.push(Request('http://example.com/1'))
@@ -241,12 +258,14 @@ class TestRedisQueue(_RedisCase):
     async def test_clear_removes_every_key(self):
         queue = self.queue(worker_id='one')
         await queue.push(Request('http://example.com/1'))
-        await queue.pop(count=1)
+        await queue.push_start(Request('http://example.com/0', dont_filter=True))
+        await queue.pop(count=2)
         await self.queue(worker_id='two').heartbeat()
         await queue.clear()
         self.assertEqual(await queue.qsize(), 0)
         self.assertEqual(await queue.inflight_size(), 0)
         self.assertEqual(await queue.server.zcard(queue.workers_key), 0)
+        self.assertEqual(await queue.server.exists(queue.starts_key), 0)
 
     async def test_unregister_leaves_the_worker_set(self):
         queue = self.queue(worker_id='leaving')
@@ -419,6 +438,148 @@ class TestRedisScheduler(_RedisCase):
             scheduler.queue.workers_key, scheduler.queue.worker_id))
         resumed, = await scheduler.async_next_request(count=1)
         self.assertEqual(resumed.url, request.url)
+
+
+@unittest.skipUnless(FAKE_REDIS, 'fakeredis[lua] is not installed')
+class TestTheStartRequestsOfACrawl(_RedisCase):
+    """Every worker runs ``start_requests()``, and the duplicate filter leaves those requests
+    alone. A crawl asks for a start page once, however many workers start and whenever they
+    do (on a real Redis, three nodes starting one after another fetched the start page of the
+    example once more per node that came late); the next crawl asks again."""
+
+    STARTS = 'sp:requests:starts'
+
+    async def opens(self, scheduler, *requests):
+        """Open *scheduler* the way the engine does, with *requests* as its start requests."""
+        async def start_requests():
+            for request in requests:
+                yield request
+
+        await scheduler.open(start_requests())
+
+    @staticmethod
+    def finished():
+        slot = _Slot()
+        slot.close_reason = 'finished'
+        return slot
+
+    async def test_a_start_request_is_put_into_the_queue_by_the_first_worker_only(self):
+        first, late = self.scheduler(), self.scheduler()
+        start = Request('http://example.com/', dont_filter=True)
+        await self.opens(first, start)
+        # the first worker has the start page in hand when the other one starts
+        taken, = await first.async_next_request(count=1)
+        self.assertEqual(taken.url, start.url)
+
+        await self.opens(late, Request(start.url, dont_filter=True))
+        self.assertEqual(await late.queue.qsize(), 0)
+        self.assertEqual(late.stats.values['scheduler/start_requests/skipped'], 1)
+        self.assertNotIn('scheduler/enqueued/redis', late.stats.values)
+
+    async def test_workers_starting_together_put_one_copy(self):
+        first, second = self.scheduler(), self.scheduler()
+        await self.opens(first, Request('http://example.com/a', dont_filter=True))
+        await self.opens(second, Request('http://example.com/a', dont_filter=True))
+        self.assertEqual(await second.queue.qsize(), 1)
+        self.assertEqual(len(await first.async_next_request(count=10)), 1)
+
+    async def test_the_next_crawl_asks_for_its_start_pages_again(self):
+        first, next_crawl = self.scheduler(), self.scheduler()
+        start = Request('http://example.com/', dont_filter=True)
+        await self.opens(first, start)
+        taken, = await first.async_next_request(count=1)
+        await first.release(taken)
+        reader = self.client()
+        self.assertTrue(await reader.exists(self.STARTS))
+        await first.close(self.finished())
+        self.assertFalse(await reader.exists(self.STARTS))
+
+        await self.opens(next_crawl, Request(start.url, dont_filter=True))
+        self.assertEqual(await next_crawl.queue.qsize(), 1)
+
+    async def test_a_crawl_stopped_on_the_way_keeps_its_start_pages_taken(self):
+        first, taking_up = self.scheduler(), self.scheduler()
+        start = Request('http://example.com/', dont_filter=True)
+        await self.opens(first, start)
+        await first.close(_Slot())  # stopped on the way: the crawl is not over
+        reader = self.client()
+        self.assertTrue(await reader.exists(self.STARTS))
+        # a worker that takes the crawl up goes on with what waits in the queue: the copy the
+        # first worker put in is still there, and no second one is added
+        await self.opens(taking_up, Request(start.url, dont_filter=True))
+        self.assertEqual(await taking_up.queue.qsize(), 1)
+        self.assertEqual(taking_up.stats.values['scheduler/start_requests/skipped'], 1)
+        taken, = await taking_up.async_next_request(count=10)
+        self.assertEqual(taken.url, start.url)
+
+    async def test_taken_start_requests_live_as_long_as_a_worker_does(self):
+        first = self.scheduler()
+        first.queue.worker_ttl = 0.5
+        first.queue.starts_ttl = 1
+        await self.opens(first, Request('http://example.com/', dont_filter=True))
+        reader = self.client()
+        self.assertTrue(0 < await reader.ttl(self.STARTS) <= 1)
+        # the heartbeat of a living worker keeps them taken
+        for _ in range(3):
+            await asyncio.sleep(0.4)
+            await first.queue.heartbeat()
+        self.assertTrue(await reader.exists(self.STARTS))
+        # every worker dead: nothing keeps them, and after the worker's time they are gone
+        await first.queue.unregister()
+        await asyncio.sleep(1.3)
+        self.assertFalse(await reader.exists(self.STARTS))
+        later = self.scheduler()
+        await self.opens(later, Request('http://example.com/', dont_filter=True))
+        self.assertEqual(await later.queue.qsize(), 1)
+
+    async def test_a_finished_crawl_leaves_its_start_pages_when_the_last_worker_leaves(self):
+        first, second = self.scheduler(), self.scheduler()
+        start = Request('http://example.com/', dont_filter=True)
+        await self.opens(first, start)
+        await self.opens(second, Request(start.url, dont_filter=True))
+        reader = self.client()
+        await first.close(self.finished())
+        self.assertTrue(await reader.exists(self.STARTS))  # the second worker still serves the crawl
+        await second.close(self.finished())
+        self.assertFalse(await reader.exists(self.STARTS))
+
+    async def test_one_url_asked_for_in_two_ways_is_two_start_requests(self):
+        first, second = self.scheduler(), self.scheduler()
+        await self.opens(first, Request('http://example.com/', callback=first.spider.parse, dont_filter=True),
+                         Request('http://example.com/', callback=first.spider._parse, dont_filter=True))
+        self.assertEqual(await first.queue.qsize(), 2)
+        await self.opens(second, Request('http://example.com/', callback=second.spider.parse, dont_filter=True))
+        self.assertEqual(await second.queue.qsize(), 2)
+        self.assertEqual(second.stats.values['scheduler/start_requests/skipped'], 1)
+
+    async def test_a_start_request_that_goes_through_the_filter_is_taken_once_as_well(self):
+        # start_requests() written by hand may leave dont_filter off
+        first, second = self.scheduler(), self.scheduler()
+        await self.opens(first, Request('http://example.com/'))
+        await self.opens(second, Request('http://example.com/'))
+        self.assertEqual(await second.queue.qsize(), 1)
+        # the filter all the workers share stops the second copy, as any duplicate
+        self.assertEqual(second.stats.values['dupefilter/filtered'], 1)
+        self.assertNotIn('scheduler/start_requests/skipped', second.stats.values)
+        # a filter the workers do not share: the start request taken already does
+        alone = RedisScheduler(_queue_df=self.queue(), spider=self.spider(), stats=_Stats(),
+                              dupefilter=MemoryDupeFilter(), inflight_timeout=600)
+        await self.opens(alone, Request('http://example.com/'))
+        self.assertEqual(await alone.queue.qsize(), 1)  # still the one copy the first worker put in
+        self.assertEqual(alone.stats.values['scheduler/start_requests/skipped'], 1)
+
+    async def test_a_start_request_the_queue_cannot_encode_is_dropped_as_before(self):
+        first = self.scheduler()
+        await self.opens(first, Request('http://example.com/', meta={'hook': lambda: None}, dont_filter=True))
+        self.assertEqual(first.stats.values['scheduler/enqueued/error'], 1)
+        self.assertEqual(await first.queue.qsize(), 0)
+        self.assertFalse(await self.client().exists(self.STARTS))
+
+    async def test_clearing_the_queue_frees_the_start_requests(self):
+        first = self.scheduler()
+        await self.opens(first, Request('http://example.com/', dont_filter=True))
+        await first.queue.clear()
+        self.assertFalse(await self.client().exists(self.STARTS))
 
 
 class TestRedisConfiguration(unittest.IsolatedAsyncioTestCase):

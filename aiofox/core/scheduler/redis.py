@@ -4,11 +4,11 @@ import time
 
 from typing import TYPE_CHECKING, Any
 
-from aiofox.core.scheduler import Scheduler
+from aiofox.core.scheduler import UNENCODEABLE, Scheduler
 from aiofox.dupefilters import MemoryDupeFilter
 from aiofox.exceptions import UsageError
 from aiofox.queue.redis import aio_priority_queue, create_redis_client
-from aiofox.queue.redis._queue_async import PriorityQueue
+from aiofox.queue.redis._queue_async import PriorityQueue, STARTS_SUFFIX
 from aiofox.queue.shards import SHARD_BY, shard_of, shard_queue_key
 
 if TYPE_CHECKING:
@@ -25,6 +25,13 @@ class RedisScheduler(Scheduler):
     expires, see ``aiofox.queue.redis._queue_async``. A worker whose own work
     is done stays open while other live workers still have requests in flight,
     since those may schedule new ones.
+
+    Every worker runs ``start_requests()``, and the duplicate filter leaves
+    those requests alone (a later run has to crawl its start pages again). So
+    the workers keep in Redis which start requests of the crawl were taken
+    already: the first worker to get to one puts it into the queue, the others
+    leave it to that one. What was taken is forgotten when the crawl is over,
+    and expires with the last heartbeat when every worker dies.
     """
 
     # the recover pass runs at most this often, unless asked for a decision
@@ -37,6 +44,8 @@ class RedisScheduler(Scheduler):
         self._last_recover = float('-inf')
         # what the crawl's queues are called in what is said of them
         self.key = key or getattr(self.queue, 'key', '')
+        # how many start requests this worker left to the worker that took them first
+        self.skipped_starts = 0
 
     @classmethod
     def from_crawler(cls, crawler: Crawler) -> RedisScheduler:
@@ -104,7 +113,59 @@ class RedisScheduler(Scheduler):
 
     async def close(self, slot: Any) -> None:
         await self._unregister()
+        await self._release_starts(slot)
         await super().close(slot)
+
+    async def _release_starts(self, slot: Any) -> None:
+        """A crawl that is over leaves its start requests to the next one.
+
+        Over is: finished (a crawl stopped on the way keeps them taken, so that
+        the workers which take it up do not ask for its start pages again) and
+        served by nobody any more, this worker having just left. Workers that
+        die leave what they took to expire with their heartbeat.
+        """
+        if getattr(slot, 'close_reason', None) not in (None, 'finished'):
+            return
+        try:
+            # a crawl split in shards: every queue of it; else the one queue this worker serves
+            for queue in getattr(self, 'queues', None) or [self.queue]:
+                if await queue.live_workers_size() > 0:
+                    return
+            await self.queue.release_starts()
+        except Exception as exc:
+            # best effort: the taken start requests expire by themselves
+            self._warn_unavailable(exc)
+
+    async def enqueue_start_request(self, request: Request) -> None:
+        # every worker of the crawl runs start_requests(), and the duplicate filter does not see
+        # these (dont_filter): the first worker to get to one puts it into the queue, the others
+        # leave it to that one, or the start page would be fetched once per late worker
+        if await self._is_duplicate(request):
+            return
+        try:
+            # into the queue and taken for the crawl in one step on the server: a worker that
+            # dies on the way cannot leave the request taken and missing from the queue
+            pushed = await self.queue_for(request).push_start(request)
+        except UNENCODEABLE as exc:
+            # counted the way any request the queue cannot encode is
+            if self.stats:
+                self.stats.inc_value('scheduler/enqueued/redis', spider=self.spider)
+            self._say_dropped(request, exc)
+            return
+        if not pushed:
+            self.skipped_starts += 1
+            if self.stats:
+                self.stats.inc_value('scheduler/start_requests/skipped', spider=self.spider)
+            return
+        if self.stats:
+            self.stats.inc_value('scheduler/enqueued/redis', spider=self.spider)
+
+    async def open(self, start_requests: Any) -> None:
+        await super().open(start_requests)
+        if self.skipped_starts:
+            self.logger.info(
+                "Left {count} start request(s) of {spider} to the worker that took them first",
+                **{'count': self.skipped_starts, 'spider': self.spider.name}, extra={'spider': self.spider})
 
     async def _unregister(self) -> None:
         """Tell the other workers that nothing is in flight here any more.
@@ -132,12 +193,20 @@ class ShardedRedisScheduler(RedisScheduler):
     more. What waits in the queue of a shard nobody serves stays there for its
     next start; what a dead node left in flight goes back to the queue of its
     shard, by the recover pass of whichever node runs it.
+
+    The start requests of the crawl are taken once for all the shards, whichever
+    queue they go to: a node that starts while another is alive does not ask for
+    them again.
     """
 
     def __init__(self, queues: list[Any], shard: int, spider: Spider, stats: Any, dupefilter: Any | None = None,
                  inflight_timeout: float = 600.0, key: str | None = None, by: str = 'domain') -> None:
         super().__init__(queues[shard], spider, stats, dupefilter, inflight_timeout, key)
         self.queues = list(queues)
+        # the start requests the crawl took are kept under one key for all the shards
+        self.starts_key = f'{self.key}{STARTS_SUFFIX}'
+        for queue in self.queues:
+            queue.starts_key = self.starts_key
         self.shard = shard
         self.shard_by = by
 

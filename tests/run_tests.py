@@ -78,6 +78,7 @@ from test_redis_scheduler import (
     TestRedisDupeFilter,
     TestRedisQueue,
     TestRedisScheduler,
+    TestTheStartRequestsOfACrawl,
 )
 
 from test_debugging import (
@@ -262,6 +263,7 @@ TEST_CASES = (
     TestRedisQueue,
     TestProducerQueue,
     TestRedisScheduler,
+    TestTheStartRequestsOfACrawl,
     TestRedisDupeFilter,
     TestRedisConfiguration,
     TestRequestRoundTrip,

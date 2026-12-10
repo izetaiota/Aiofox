@@ -200,6 +200,20 @@ class _ShardsCase(unittest.IsolatedAsyncioTestCase):
                 skip -= 1
         raise AssertionError('no request found for the shard')
 
+    async def opens(self, node, *requests):
+        """Open the scheduler of a node the way the engine does, with *requests* as start requests."""
+        async def start_requests():
+            for request in requests:
+                yield request
+
+        await node.open(start_requests())
+
+    @staticmethod
+    def finished():
+        slot = _Slot()
+        slot.close_reason = 'finished'
+        return slot
+
     def crawler(self, **settings):
         return call_grace_instance(Crawler, _Spider, settings=Settings({
             'LOG_LEVEL': 'CRITICAL', 'SCHEDULER': 'aiofox.core.scheduler.redis.ShardedRedisScheduler', **settings}))
@@ -393,6 +407,36 @@ class TestTheShardedScheduler(_ShardsCase):
             logger.remove(handler)
         self.assertFalse([line for line in lines if 'memory dupefilter is not shared' in line], lines)
 
+    async def test_the_nodes_take_the_start_requests_once_for_the_whole_crawl(self):
+        nodes = self.nodes(3)
+        start = Request('http://example.com/start/', dont_filter=True)
+        await self.opens(nodes[0], start)
+        # it waits in the queue of its shard, for the node that serves it
+        serving = shard_of(start, 3, 'request')
+        self.assertEqual(await nodes[serving].queue.qsize(), 1)
+
+        lines = []
+        handler = logger.add(lines.append, format='{message}')
+        try:
+            for node in nodes[1:]:
+                await self.opens(node, Request(start.url, dont_filter=True))
+        finally:
+            logger.remove(handler)
+        self.assertEqual(await nodes[serving].queue.qsize(), 1)
+        self.assertEqual([node.stats.values['scheduler/start_requests/skipped'] for node in nodes[1:]], [1, 1])
+        self.assertTrue(any('Left 1 start request(s) of shards to the worker that took them first' in line
+                            for line in lines), lines)
+        # one note of what was taken, under the crawl's key, for all the shards
+        self.assertEqual({queue.starts_key for node in nodes for queue in node.queues}, {f'{self.KEY}:starts'})
+
+        # the crawl is over when the last node of the last shard leaves
+        reader = self.client()
+        for node in nodes[:2]:
+            await node.close(self.finished())
+        self.assertTrue(await reader.exists(f'{self.KEY}:starts'))
+        await nodes[2].close(self.finished())
+        self.assertFalse(await reader.exists(f'{self.KEY}:starts'))
+
 
 # -- a crawl on two shards, through the engine -----------------------------------
 
@@ -463,6 +507,42 @@ class TestACrawlOnShards(_CrawlCase):
         items = [crawler.stats.get_value('item_scraped_count') or 0 for crawler in (first, second)]
         self.assertEqual(items, expected)
         self.assertEqual(sum(pages), 13)
+
+    async def test_a_node_that_starts_later_leaves_the_start_page_to_the_first(self):
+        """The way nodes start outside a test: one after the other, the first has the start page
+        in hand when the second comes. On a real Redis, with three nodes, the start page of the
+        example used to be fetched once more per node that came late."""
+        def client(*args, **kwargs):
+            found = FakeRedis(server=self.redis)
+            self.clients.append(found)
+            return found
+
+        # the node that serves the shard of the start page starts first: the page is asked for at once
+        job = f'{self.base}/job'
+        first_shard = shard_of(Request(job), 2, 'request')
+        settings = {'SHARD_BY': 'request', 'REDIS_WORKER_TTL': 30}
+        process = call_grace_instance("crawler_process", Settings({
+            'LOG_LEVEL': 'ERROR', 'RETRY_BACKOFF_BASE': 0, **_ShardSpider.custom_settings, **settings}))
+        nodes = {shard: process.create_crawler(_ShardSpider, start_urls=[job],
+                                               settings=Settings({**settings, 'SHARD_ID': shard}))
+                 for shard in (first_shard, 1 - first_shard)}
+        with patch(REQUESTS[0], side_effect=client), patch(REQUESTS[1], side_effect=client):
+            process.crawl(nodes[first_shard])
+            running = asyncio.create_task(process.run())
+            for _ in range(200):  # as long as ten seconds
+                if self.hits('/job'):
+                    break
+                await asyncio.sleep(0.05)
+            self.assertEqual(self.hits('/job'), 1)
+            process.active_crawler(nodes[1 - first_shard])
+            await asyncio.wait_for(running, timeout=90)
+
+        self.assertEqual(self.hits('/job'), 1)
+        for n in range(1, 13):
+            self.assertEqual(self.hits(f'/job/{n}'), 1, n)
+        pages = [crawler.stats.get_value('response_received_count') or 0 for crawler in nodes.values()]
+        self.assertEqual(sum(pages), 13)
+        self.assertEqual(nodes[1 - first_shard].stats.get_value('scheduler/start_requests/skipped'), 1)
 
     async def test_a_shard_by_domain_puts_a_whole_host_on_one_node(self):
         first, second = await self.on_shards(by='domain')
