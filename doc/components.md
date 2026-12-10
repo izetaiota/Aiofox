@@ -15,7 +15,7 @@ Aiofox 内置 5 种下载器后端，均位于 `aiofox/core/downloader/handlers/
 | `aiofox.core.downloader.handlers.httpx.HttpxDownloadHandler`（默认） | `httpx` | 原生异步 | 字符串（`proxy=`）或字典（`mounts=`）；每个代理一组客户端；`socks5` / `socks5h` 需装 `aiofox[socks]` | 随机加密套件（4 组轮换） | 通用场景、支持 HTTP/2（需装 `aiofox[httpx]`） |
 | `aiofox.core.downloader.handlers.aiohttp.AioHttpDownloadHandler` | `aiohttp` | 原生异步 | HTTP 代理为字符串，随请求传递；`socks5` / `socks5h` 需装 `aiofox[socks]`，每个 SOCKS 代理一组会话 | 随机加密套件（4 组轮换） | 高并发纯 HTTP 抓取 |
 | `aiofox.core.downloader.handlers.requests.RequestsDownloadHandler` | `requests` | `asyncio.to_thread` 线程池 | 字符串（自动填充 `http`/`https`）；`socks5` / `socks5h` 需装 `aiofox[socks]` | 调整 urllib3 默认套件 | 兼容依赖 `requests` 生态的场景 |
-| `aiofox.core.downloader.handlers.curl_cffi.CurlCffiDownloadHandler` | `curl_cffi` | 原生异步 `AsyncSession` | 字符串（自动填充 `http`/`https`），含 `socks5` / `socks5h` | 浏览器指纹模拟（`CURL_IMPERSONATE` / `meta["impersonate"]`，未设置时由 `TLS_CIPHERS` 决定） | 对抗 TLS/JA3 指纹检测（需装 `aiofox[curl_cffi]`） |
+| `aiofox.core.downloader.handlers.curl_cffi.CurlCffiDownloadHandler` | `curl_cffi` | 原生异步 `AsyncSession` | 字符串（自动填充 `http`/`https`），含 `socks5` / `socks5h` | 浏览器指纹模拟（`CURL_IMPERSONATE` / `meta["impersonate"]`，未设置时由 `TLS_CIPHERS` 决定；模仿时请求带该浏览器自己的 `User-Agent` 和 `sec-ch-ua*`） | 对抗 TLS/JA3 指纹检测（需装 `aiofox[curl_cffi]`） |
 | `aiofox.core.downloader.handlers.pyhttpx.PyHttpxDownloadHandler` | `pyhttpx` | `asyncio.to_thread` 线程池 | 字符串（`https`） | 底层支持 HTTP/2 | 需要 `pyhttpx` 指纹的场景（需自行安装 `pyhttpx`） |
 
 ### 1.2 连接复用、Cookie 与证书校验
@@ -37,7 +37,8 @@ httpx、aiohttp、requests、curl_cffi 四个处理器默认**复用连接**：h
 - `request.meta["TLS_CIPHERS"]`：布尔值，为 `True` 时仅为当前请求启用随机 TLS 加密套件（或在 `CurlCffiDownloadHandler` 中随机选择内置浏览器 `impersonate` 指纹）。
 - `request.meta["dont_use_proxy"]`：为 `True` 时代理池中间件不给这个请求分配代理；`request.meta["proxy_pool"]` 与 `request.meta["proxy_failed"]` 由代理池中间件维护（前者表示代理来自池子，后者是这次请求已失败的代理），见[代理池与反爬检测 §1.5](./anti-block.md#15-在爬虫里控制)。
 - `request.meta["dont_detect_ban"]`：为 `True` 时反爬检测中间件不检查这个请求的响应；`request.meta["ban_reason"]` 与 `request.meta["ban_diverted"]` 由它写在重新请求的请求上（被拒绝的原因、已重新请求的次数），见[反爬检测](./anti-block.md#2-反爬检测)。
-- `request.meta["impersonate"]`：只对 `CurlCffiDownloadHandler` 生效，指定这个请求模仿的浏览器（如 `"chrome124"`），优先于 `CURL_IMPERSONATE`；`False` 表示不模仿。
+- `request.meta["impersonate"]`：只对 `CurlCffiDownloadHandler` 生效，指定这个请求模仿的浏览器（如 `"chrome124"`），优先于 `CURL_IMPERSONATE`；`False` 表示不模仿。模仿浏览器的请求带该浏览器自己的 `User-Agent` 和 `sec-ch-ua*`（`CURL_IMPERSONATE_USER_AGENT`，默认开启）。
+- `request.meta["impersonate_user_agent"]`：布尔值，只对这个请求改上一条：`False` 发请求自己的 `User-Agent`，`True` 在 `CURL_IMPERSONATE_USER_AGENT = False` 时也让它跟随浏览器，见[代理池与反爬检测 §3.1](./anti-block.md#31-ua-与-tls-指纹联动)。
 - `request.meta["allow_redirects"]`：HTTP 处理器是否自己跟随重定向（默认 `True`）。`RedirectMiddleware` 开启时会给每个请求设为 `False`，改由引擎跟随重定向；带 `meta["dont_redirect"] = True` 的请求保持 `True`，交给 HTTP 库（见 1.2 节）。
 - `request.meta["playwright"]`：为 `True` 时该请求改走 Playwright 浏览器渲染（见 [1.4 节](#14-playwright-浏览器处理器按请求自动路由)）。
 - `request.meta["playwright_block_resources"]`：覆盖浏览器模式下拦截的资源类型（`False` 不拦截，列表指定类型），仅对浏览器请求生效。

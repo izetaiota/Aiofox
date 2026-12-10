@@ -105,7 +105,7 @@ Already shipped in the current codebase:
 
 ### Anti-Crawling & Proxy Pool
 - [x] Proxy pool (`http` / `socks5` / `socks5h`; `https` proxies depend on the HTTP library) with health checks, auto-eviction of dead proxies, and rotation (`PROXY_POOL_ENABLED`)
-- [x] Extended fingerprint configuration integration: the browser `curl_cffi` imitates (`CURL_IMPERSONATE`), scripts run in every browser context (`PLAYWRIGHT_INIT_SCRIPTS`) — configuration integration only, **no built-in captcha bypass**
+- [x] Extended fingerprint configuration integration: the browser `curl_cffi` imitates (`CURL_IMPERSONATE`), scripts run in every browser context (`PLAYWRIGHT_INIT_SCRIPTS`) — configuration integration only, **no built-in captcha bypass**; not released yet: a request that imitates a browser goes with that browser's own `User-Agent` and client hints (`CURL_IMPERSONATE_USER_AGENT`), see [doc/anti-block.md](./doc/anti-block.md) §3.1
 - [x] Anti-crawl detection markers (status codes, body patterns, CSS selectors, a spider hook) and the ways out of a refused response: later, through another proxy, in the browser, or whatever the spider's `handle_ban` returns (`BAN_DETECTION_ENABLED`)
 
 ### Observability

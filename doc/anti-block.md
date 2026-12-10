@@ -228,6 +228,8 @@ class QuotesSpider(Spider):
 |---|---|---|
 | curl_cffi | `CURL_IMPERSONATE` | 模仿指定浏览器的 TLS 指纹与请求头（`User-Agent`、`sec-ch-ua` 等），如 `"chrome124"`；写成列表时每个请求随机选一个 |
 | curl_cffi | `meta["impersonate"]` | 只对这个请求生效，优先于 `CURL_IMPERSONATE`；设为 `False` 表示这个请求不模仿 |
+| curl_cffi | `CURL_IMPERSONATE_USER_AGENT` | 默认 `True`：模仿浏览器的请求带该浏览器自己的 `User-Agent` 和 `sec-ch-ua*`，请求自带的这几个请求头不发（见下面「UA 与 TLS 指纹联动」）；`False` 时发请求自己的 `User-Agent`，没有才发浏览器的 |
+| curl_cffi | `meta["impersonate_user_agent"]` | 只对这个请求改上一项：`False` 发请求自己的 `User-Agent`，`True` 在全局关闭时也联动 |
 | httpx / aiohttp | `TLS_CIPHERS = True` | 随机选用 TLS 加密套件（4 组轮换） |
 | requests | `TLS_CIPHERS = True` | 调整 urllib3 的默认套件 |
 | Playwright | `PLAYWRIGHT_USER_AGENT`、`PLAYWRIGHT_VIEWPORT`、`PLAYWRIGHT_LOCALE`、`PLAYWRIGHT_TIMEZONE_ID`、`PLAYWRIGHT_EXTRA_CONTEXT_ARGS` | 每个浏览器上下文的参数，见 [Playwright 浏览器渲染 §3.5](./playwright.md) |
@@ -235,6 +237,28 @@ class QuotesSpider(Spider):
 
 - curl_cffi 不设 `CURL_IMPERSONATE` 时，`TLS_CIPHERS = True` 仍然让它在内置的一组浏览器里随机选一个（原有行为）。
 - 可用的浏览器档位以所装 curl_cffi 版本为准；写了不认识的档位名，请求以 curl_cffi 的错误失败（`Impersonating ... is not supported`）。
+
+### 3.1 UA 与 TLS 指纹联动
+
+站点把 `User-Agent` 和 TLS 指纹（JA3）、客户端提示（`sec-ch-ua`）放在一起看时，“Firefox 的 UA、Chrome 的 TLS 指纹”这样的请求比老老实实的爬虫 UA 更显眼。所以 `CurlCffiDownloadHandler` 模仿哪个浏览器，请求就带哪个浏览器自己的这几个请求头：
+
+- **联动的请求头**：`User-Agent`、`sec-ch-ua`、`sec-ch-ua-mobile`、`sec-ch-ua-platform`（以及其它 `sec-ch-ua*`）。请求自带的（`USER_AGENT`、`DEFAULT_HEADERS` 给的，或爬虫写在请求上的）不发，由 curl_cffi 按所模仿的浏览器补上。每次随机换一个浏览器时，UA 也跟着换。
+- **其余请求头照发**：`Accept`、`Accept-Language`、`Referer`、Cookie、自定义头都不受影响；请求原本没带 `User-Agent` 时，行为和以前一样。
+- **由 curl_cffi 决定发什么**：Aiofox 不另存一份 UA，所以 curl_cffi 升级、新增浏览器档位后也不会对不上。代价是这类请求的 `request.headers` 里没有 `User-Agent`（它被拿掉了）；请求原本带了 UA 时，DEBUG 日志里有一行说明。
+- **只在 curl_cffi 模仿浏览器时生效**：不模仿的请求、httpx / aiohttp / requests 处理器（它们只换 TLS 加密套件，没有浏览器档位可对应）照旧。
+
+要在模仿浏览器的请求里发自己的 UA（比如写明爬虫的身份），关掉它，或只对某个请求关掉：
+
+```python
+# settings.py：所有请求都发自己的 User-Agent（USER_AGENT），TLS 指纹照旧模仿
+CURL_IMPERSONATE_USER_AGENT = False
+```
+
+```python
+# 只对这个请求：自己的 UA 配浏览器的 TLS 指纹
+yield Request(url, headers={"User-Agent": "ExampleBot/1.0 (+https://example.com/bot)"},
+              meta={"impersonate": "chrome124", "impersonate_user_agent": False})
+```
 
 `PLAYWRIGHT_INIT_SCRIPTS` 是一组 JS 字符串（以 `.js` 结尾的条目是文件路径）。上下文里每个新页面、每次导航都会先运行它们，适合改掉页面脚本能看到的浏览器特征：
 
@@ -289,4 +313,5 @@ PLAYWRIGHT_INIT_SCRIPTS = [
 |---|---|---|
 | `TLS_CIPHERS` | `False` | 随机 TLS 加密套件；curl_cffi 处理器为随机浏览器指纹 |
 | `CURL_IMPERSONATE` | `None` | curl_cffi 处理器模仿的浏览器：一个名字，或一个列表 |
+| `CURL_IMPERSONATE_USER_AGENT` | `True` | 模仿浏览器的请求带该浏览器自己的 `User-Agent` 和 `sec-ch-ua*`，请求自带的这几个请求头不发；单请求 `meta["impersonate_user_agent"]` 可改，见第 3.1 节 |
 | `PLAYWRIGHT_INIT_SCRIPTS` | `[]` | 每个浏览器上下文先运行的 JS；`.js` 结尾的条目是文件路径 |

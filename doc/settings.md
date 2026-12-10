@@ -103,6 +103,7 @@ Aiofox 使用带优先级的 `Settings` 对象，数值越高优先级越高：
 | `DOWNLOAD_TLS_VERIFY` | `True` | 是否校验 HTTPS 证书，对 httpx / aiohttp / requests / curl_cffi 处理器生效。`False` 时跳过校验，并在首次请求前记一条 WARNING；对浏览器请求不生效 |
 | `TLS_CIPHERS` | `False` | 为 `True` 时启用随机 TLS 加密套件（`anti_useragent.utils.cipers.generate_cipher`）或 `curl_cffi` 浏览器指纹模拟；httpx / aiohttp 处理器开启后按 4 个加密套件各留一组客户端，请求随机选一组 |
 | `CURL_IMPERSONATE` | `None` | `curl_cffi` 处理器模仿的浏览器，如 `"chrome124"`；列表时每个请求随机选一个。不设置时只有 `TLS_CIPHERS = True` 才模仿（内置的一组浏览器里随机）。可被单请求 `meta["impersonate"]` 覆盖（`False` 表示这个请求不模仿），见[代理池与反爬检测](./anti-block.md) |
+| `CURL_IMPERSONATE_USER_AGENT` | `True` | 模仿浏览器的请求带该浏览器自己的 `User-Agent` 和 `sec-ch-ua*`，请求自带的这几个请求头（`USER_AGENT`、`DEFAULT_HEADERS` 给的或爬虫写的）不发；`False` 时发请求自己的 `User-Agent`。单请求用 `meta["impersonate_user_agent"]` 改，见[代理池与反爬检测 §3.1](./anti-block.md#31-ua-与-tls-指纹联动) |
 
 ### 2.6 调度器与分布式队列配置
 

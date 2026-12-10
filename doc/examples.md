@@ -364,7 +364,7 @@ DOWNLOAD_HANDLER = "aiofox.core.downloader.handlers.curl_cffi.CurlCffiDownloadHa
 TLS_CIPHERS = True
 ```
 
-开启后，`CurlCffiDownloadHandler` 会自动从内置浏览器指纹列表（Chrome / Edge / Safari）中随机选取 `impersonate` 发起请求；也可以按请求通过 `request.meta["TLS_CIPHERS"] = True` 单独启用。
+开启后，`CurlCffiDownloadHandler` 会自动从内置浏览器指纹列表（Chrome / Edge / Safari）中随机选取 `impersonate` 发起请求；也可以按请求通过 `request.meta["TLS_CIPHERS"] = True` 单独启用。模仿哪个浏览器，请求就带哪个浏览器自己的 `User-Agent` 和 `sec-ch-ua*`（设置 `USER_AGENT` 也不发它），随机换浏览器时 UA 跟着换；要发自己的 UA 见[代理池与反爬检测 §3.1](./anti-block.md#31-ua-与-tls-指纹联动)。
 
 ---
 

@@ -37,7 +37,7 @@
 - **Distributed crawling with Redis** — `RedisScheduler` backed by `redis.asyncio` sorted-set priority queues with per-worker heartbeats and in-flight recovery, `RedisDupeFilter` sharing fingerprints across workers, plus a synchronous producer queue for external task feeders. To split a crawl between nodes, `ShardedRedisScheduler` keeps one queue per shard and routes every request by a stable hash of its host (or of its fingerprint), and `NODE_STATUS_ENABLED` with `aiofox nodes` show what each node has done.
 - **Debugging CLI & typed package** — `aiofox shell` interactive console (`fetch` / `view` / `--snapshot`, runs with the project's settings and middlewares) and `aiofox list`; the whole package is type-annotated and ships `py.typed`, checked with mypy (`pip install "aiofox[dev]"` then `python -m mypy`).
 - **Adaptive concurrency & backpressure** — optional `AdaptiveConcurrencyMiddleware` that tunes concurrency from response latency, the opt-in `AutoThrottleMiddleware` that paces every domain by the latency of its responses (`AUTOTHROTTLE_ENABLED`), plus downloader/scraper backpressure and heartbeat-driven garbage collection.
-- **Proxy & TLS control per request** — `meta["proxy"]` (HTTP and SOCKS, see the `socks` extra), random TLS cipher suites, the browser `curl_cffi` imitates (`CURL_IMPERSONATE` or `meta["impersonate"]`), and `PLAYWRIGHT_INIT_SCRIPTS` run in every browser context before the pages' own scripts.
+- **Proxy & TLS control per request** — `meta["proxy"]` (HTTP and SOCKS, see the `socks` extra), random TLS cipher suites, the browser `curl_cffi` imitates (`CURL_IMPERSONATE` or `meta["impersonate"]`) together with that browser's own `User-Agent` and client hints, and `PLAYWRIGHT_INIT_SCRIPTS` run in every browser context before the pages' own scripts.
 - **Lightweight dependency injection & loguru logging** — automatic `self.di` / `self.logger` injection, console Unicode icon auto-detection, and file log rotation.
 
 ### 🚧 Roadmap Highlights (see [ROADMAP.md](https://github.com/izetaiota/Aiofox/blob/main/ROADMAP.md))
@@ -46,7 +46,7 @@
 - **`v0.2.x` (Stable Beta)** — shipped in `v0.2.0`: crawl resume (graceful shutdown, `JOBDIR`, crash-safe Redis queue, `RedisDupeFilter`), opt-in downloader middlewares (auto browser routing, headers / UA, redirects, cookies, HTTP error filtering, HTTP cache), Playwright page actions / screenshots / per-request cookies & proxies / context fingerprint settings, `engine.download()`, `FilesPipeline` / `ImagesPipeline`, `aiofox shell` / `aiofox list`, full type annotations with `py.typed` + mypy. The MongoDB / MySQL pipelines came after it and are not released yet.
 - **`v0.3.x` (Ecosystem & Advanced)** — shipped in `v0.3.0`: connection reuse in the HTTP handlers, runtime metrics with the Prometheus endpoint, the proxy pool with health checks, ban detection markers and diversions, fingerprint settings, new examples (login, JSON API, proxy pool, Redis workers), GitHub Actions CI and a Dockerfile.
 - **Web UI** — `aiofox web` starts, watches and stops a project's crawls from the browser, and shows crawls started elsewhere next to them (`WEB_REPORT_DIR`); built on the open-source template [Art Design Pro](https://artd.pro) and shipped inside the package.
-- **`v1.0.0` work (not released yet)** — distributed sharding (`ShardedRedisScheduler`: one Redis queue per shard, every node routes what it finds by a stable hash) with node status (`NODE_STATUS_ENABLED`, `aiofox nodes`), pluggable cache backends (`CacheStorage`, a Redis storage), the latency-based `AutoThrottleMiddleware`, plugin templates (`PLUGINS`, `aiofox newplugin`, `aiofox plugins`) and the MongoDB / MySQL pipelines.
+- **`v1.0.0` work (not released yet)** — distributed sharding (`ShardedRedisScheduler`: one Redis queue per shard, every node routes what it finds by a stable hash) with node status (`NODE_STATUS_ENABLED`, `aiofox nodes`), pluggable cache backends (`CacheStorage`, a Redis storage), the latency-based `AutoThrottleMiddleware`, plugin templates (`PLUGINS`, `aiofox newplugin`, `aiofox plugins`), the MongoDB / MySQL pipelines, and a request that imitates a browser going with that browser's own `User-Agent` (`CURL_IMPERSONATE_USER_AGENT`).
 
 ## 📦 Requirements & Installation
 
@@ -268,7 +268,8 @@ if __name__ == '__main__':
 | Key | Type | Status | Description |
 |---|---|---|---|
 | `proxy` | `str \| dict` | ✅ `v0.1.x` | Per-request proxy (`httpx` also accepts a dict for scheme-specific `mounts`); a proxy of the pool is marked by `proxy_pool` |
-| `impersonate` | `str \| False` | ✅ `v0.3.x` | The browser `CurlCffiDownloadHandler` imitates for this request (`"chrome124"`); `False` imitates none |
+| `impersonate` | `str \| False` | ✅ `v0.3.x` | The browser `CurlCffiDownloadHandler` imitates for this request (`"chrome124"`); `False` imitates none. The request then goes with that browser's own `User-Agent` and client hints |
+| `impersonate_user_agent` | `bool` | ⏳ `v1.0.0` (not released yet) | Whether this request goes with the `User-Agent` of the browser it imitates; `False` sends its own. Overrides `CURL_IMPERSONATE_USER_AGENT` |
 | `dont_use_proxy` | `bool` | ✅ `v0.3.x` | Keep this request away from the proxy pool |
 | `dont_detect_ban` | `bool` | ✅ `v0.3.x` | Skip ban detection for this request's response |
 | `TLS_CIPHERS` | `bool` | ✅ `v0.1.x` | Enable random TLS cipher suites or `curl_cffi` browser impersonation for this request |
@@ -477,7 +478,7 @@ The full documentation lives in [`doc/`](https://github.com/izetaiota/Aiofox/tre
 python -W default -m tests.run_tests
 ```
 
-The suite runs 898 tests (about thirteen minutes); the end-to-end crawls dominate the runtime because each waits for the engine's 5-second idle heartbeat. The browser tests skip themselves unless the optional extra and a browser binary are installed (`pip install "aiofox[playwright]" && python -m playwright install chromium`), as do the Redis tests without `fakeredis` and the image-pipeline tests without Pillow (`pip install "aiofox[dev]"` installs both).
+The suite runs 911 tests (about thirteen minutes); the end-to-end crawls dominate the runtime because each waits for the engine's 5-second idle heartbeat. The browser tests skip themselves unless the optional extra and a browser binary are installed (`pip install "aiofox[playwright]" && python -m playwright install chromium`), as do the Redis tests without `fakeredis` and the image-pipeline tests without Pillow (`pip install "aiofox[dev]"` installs both).
 
 Type check the package with (configuration in `pyproject.toml` under `[tool.mypy]`):
 

@@ -4,7 +4,7 @@
 
 > **适用基线**：`v0.1.0`，`main` @ `a367b42`（2026-12-03）。
 >
-> **更新（2026-12-09）**：`v1.0.x` 的工作已实现、尚未发布：按域名的响应延迟自动限速（`AutoThrottleMiddleware`）、可插拔的缓存存储（`CacheStorage` 与 Redis 存储）、MongoDB / MySQL 管道、第三方插件模板（`PLUGINS`、`aiofox newplugin` / `aiofox plugins`）、多节点分片与节点状态（`ShardedRedisScheduler`、`NodeStatus`、`aiofox nodes`）。文中标注「`v1.0.x`，未发版」的条目是落地后的最新状态；这一轮还没有做的核验和已知问题记在 9.2 节。
+> **更新（2026-12-10）**：`v1.0.x` 的工作已实现、尚未发布：按域名的响应延迟自动限速（`AutoThrottleMiddleware`）、可插拔的缓存存储（`CacheStorage` 与 Redis 存储）、MongoDB / MySQL 管道、第三方插件模板（`PLUGINS`、`aiofox newplugin` / `aiofox plugins`）、多节点分片与节点状态（`ShardedRedisScheduler`、`NodeStatus`、`aiofox nodes`）、curl_cffi 的 UA / TLS 指纹联动（`CURL_IMPERSONATE_USER_AGENT`）。文中标注「`v1.0.x`，未发版」的条目是落地后的最新状态；这一轮做过的核验记在 9.2 节。
 >
 > **更新（2026-12-07）**：`v0.3.x` 阶段的 HTTP 处理器连接复用与证书校验、运行指标与 Prometheus 导出、代理池、反爬检测与分流钩子、指纹配置（`CURL_IMPERSONATE`、`PLAYWRIGHT_INIT_SCRIPTS`）、ruff、GitHub Actions、Dockerfile 与 compose、新示例（登录、JSON 接口、代理池、Redis 多进程）已实现并随 `v0.3.0` 发布（2026-12-07）。标注「（v0.3.x）」的「已实现」条目是落地后的最新状态。
 >
@@ -124,7 +124,7 @@ Scrapy 的 Item / ItemLoader、校验、清洗、多条 Pipeline 链（入库、
 | 能力 | Aiofox 现状 | 差距与待办 |
 |---|---|---|
 | 基础：UA 池、Header 随机化 | 🟡 部分实现（v0.2.x）：`USER_AGENT` / `DEFAULT_HEADERS` 支持 str / 列表（按下载槽固定轮换）/ callable；`anti-header`、`anti-useragent` 深度随机化仍要在 `process_request` 里手写 | 深度 UA / Header 随机化 |
-| 进阶：TLS 指纹 / JA3 | 🟡 `TLS_CIPHERS = True`（全局或单请求 `meta`）时，`curl_cffi` 后端随机模拟浏览器 TLS 指纹（chrome99 … safari15_5，`aiofox/core/downloader/handlers/curl_cffi.py`）；aiohttp / httpx / requests 后端只做随机 cipher 套件。v0.3.x 起可以用 `CURL_IMPERSONATE` 或单请求 `meta["impersonate"]` 指定模仿的浏览器。UA 与 TLS 指纹不联动 | UA 与 TLS 指纹联动 |
+| 进阶：TLS 指纹 / JA3 | ✅ `TLS_CIPHERS = True`（全局或单请求 `meta`）时，`curl_cffi` 后端随机模拟浏览器 TLS 指纹（chrome99 … safari15_5，`aiofox/core/downloader/handlers/curl_cffi.py`）；aiohttp / httpx / requests 后端只做随机 cipher 套件。v0.3.x 起可以用 `CURL_IMPERSONATE` 或单请求 `meta["impersonate"]` 指定模仿的浏览器。UA 与 TLS 指纹联动（`v1.0.x`，未发版）：模仿浏览器的请求带该浏览器自己的 `User-Agent` 和 `sec-ch-ua*`，请求自带的这几个请求头不发（`CURL_IMPERSONATE_USER_AGENT`，默认开启），见[代理池与反爬检测 §3.1](./anti-block.md#31-ua-与-tls-指纹联动) | — |
 | 浏览器指纹 | 🟡 部分实现（v0.2.x，见第 2 节）：上下文级 UA / viewport / locale / 时区可配；v0.3.x 新增初始化脚本 `PLAYWRIGHT_INIT_SCRIPTS` | WebGL / Canvas 指纹、stealth 集成 |
 | Cloudflare / 人机验证识别 | ✅ 检测与分流已实现（v0.3.x）：`BanDetectionMiddleware`（`BAN_DETECTION_ENABLED`，权重 810）按状态码（`BAN_STATUS_CODES`）、正文正则（`BAN_PATTERNS`）、CSS 选择器（`BAN_SELECTORS`）与爬虫钩子 `is_banned` 判断，响应带 `ban_reason` 与 `banned` 标志；`BAN_ACTION` 为 `retry` / `proxy` / `browser` 时换一种方式重新请求，钩子 `handle_ban` 可自定义。不内置验证码破解。文档 [代理池与反爬检测](./anti-block.md)。基线 `a367b42`：❌ 无 | 验证码破解（不做） |
 | 错误分类：封禁、验证码、网络波动、页面结构变更 | 🟡 封禁 / 验证码页面由反爬检测标记（`response.ban_reason`，v0.3.x）；网络波动为 `TimeoutError` / `ConnectionError`（内置重试）；页面结构变更没有分类 | 页面结构变更分类 |
@@ -146,7 +146,7 @@ Scrapy 的 Item / ItemLoader、校验、清洗、多条 Pipeline 链（入库、
 | 日志分级 | ✅ loguru 分级、级别图标、文件轮转（`LOG_FILE`） | — |
 | 请求 / 响应快照、错误栈 | ✅ 已实现（v0.2.x）：`SnapshotMiddleware`（`SNAPSHOT_DIR`，每个响应连同请求存一个 pickle，`meta["dont_snapshot"]` 排除），`aiofox shell --snapshot` 离线回放，`load_snapshot()` 可在代码里打开。文档 [调试工具](./debugging.md)。基线 `a367b42`：🟡 异常有 traceback 日志；没有请求 / 响应快照 | — |
 | 监控 | 🟢 Prometheus 指标已实现（v0.3.x，`PROMETHEUS_ENABLED`，文本格式自带渲染、无运行时依赖）；`LogStats` 周期日志带失败数与已用时间；Web UI 已实现（`aiofox web`：在浏览器里启动、观察、停止爬虫，带实时日志、item 与进度，别处启动的抓取设置 `WEB_REPORT_DIR` 后同样出现在里面，见 [Web UI](./webui.md)） | — |
-| 测试与 CI | ✅ 45 个测试模块共 898 个用例（`python -W default -m tests.run_tests`，含本地 HTTP 服务端到端、真实浏览器（抓取与 Web UI 的冒烟测试）、fakeredis 上的 Redis、连接复用 / 代理池 / 反爬检测与类型注解 / mypy 测试；依赖缺失时相应用例自动跳过）；GitHub Actions（`.github/workflows/ci.yml`）：`lint`（`ruff check` + `compileall` + `mypy`）、`test`（Ubuntu 上 Python 3.12 / 3.13 各跑一遍全量，装好 chromium）、`build`（`python -m build` + `twine check` + 确认 wheel 带着全部界面文件和模板文件）、`web`（重新构建界面并与提交的文件逐字节比对），失败的用例在运行页面上有注解与汇总，失败时保留测试日志 | — |
+| 测试与 CI | ✅ 45 个测试模块共 911 个用例（`python -W default -m tests.run_tests`，含本地 HTTP 服务端到端、真实浏览器（抓取与 Web UI 的冒烟测试）、fakeredis 上的 Redis、连接复用 / 代理池 / 反爬检测与类型注解 / mypy 测试；依赖缺失时相应用例自动跳过）；GitHub Actions（`.github/workflows/ci.yml`）：`lint`（`ruff check` + `compileall` + `mypy`）、`test`（Ubuntu 上 Python 3.12 / 3.13 各跑一遍全量，装好 chromium）、`build`（`python -m build` + `twine check` + 确认 wheel 带着全部界面文件和模板文件）、`web`（重新构建界面并与提交的文件逐字节比对），失败的用例在运行页面上有注解与汇总，失败时保留测试日志 | — |
 
 ---
 
@@ -181,7 +181,7 @@ Scrapy 的 Item / ItemLoader、校验、清洗、多条 Pipeline 链（入库、
 | P3 | 标准中间件、重试、限速 | 内置 RetryMiddleware（错误分类、最大次数、指数退避、`Retry-After`）；DefaultHeaders / UA / Cookies / Redirect 中间件；按域名 slot；修复自适应并发 | 1.2、4 | 已完成（`v0.2.x`）：DefaultHeaders / UA / Cookies / Redirect / HttpCache 中间件（重试、按域名 Slot、自适应并发修复为 `v0.1.x`） |
 | P4 | Item 与 Pipeline 导出 | Item / 校验；Feed Exporter（打通已声明的 `-o` / `-O` / `-t`）；文件 / 图片 Pipeline | 3 | `Item` / 校验、Feed Exporter 已完成（`-o` / `-O` / `-t` 已打通）；文件 / 图片 Pipeline 已完成（`v0.2.x`）；MongoDB / MySQL 管道已完成（`v1.0.x`，未发版） |
 | P5 | 文档、示例、CLI、调试 shell | `aiofox shell` / `list`；分场景示例；CI；issue / PR 模板 | 6、7 | 已完成：`aiofox new` / `run`、`doc/playwright.md` 与混合示例（`v0.1.x`），`shell` / `list`、调试与专题文档、自动路由示例（`v0.2.x`），CI、issue / PR 模板、登录 / JSON 接口 / 代理池 / Redis 多进程示例（`v0.3.x`） |
-| P6 | 代理健康、指纹、监控指标 | 代理池 + 健康检测 + 轮换策略；UA / TLS 指纹联动；Prometheus 指标 | 5 | 已完成（`v0.3.x`）：代理池 + 健康检测、Prometheus 指标、反爬检测标记与分流、`CURL_IMPERSONATE` 与初始化脚本；UA / TLS 指纹联动未做 |
+| P6 | 代理健康、指纹、监控指标 | 代理池 + 健康检测 + 轮换策略；UA / TLS 指纹联动；Prometheus 指标 | 5 | 已完成：代理池 + 健康检测、Prometheus 指标、反爬检测标记与分流、`CURL_IMPERSONATE` 与初始化脚本（`v0.3.x`）；UA / TLS 指纹联动（`v1.0.x`，未发版） |
 
 ### 9.1 进度跟踪
 
@@ -190,23 +190,18 @@ Scrapy 的 Item / ItemLoader、校验、清洗、多条 Pipeline 链（入库、
 - [x] **P3** 标准中间件、重试、限速 — 已完成（重试、按域名 Slot、自适应并发修复为 `v0.1.x`；DefaultHeaders / UA / Cookies / Redirect / HttpCache 为 `v0.2.x`）
 - [x] **P4** Item 与 Pipeline 导出 — 已完成（Item / 校验 / Feed Exporter 为 `v0.1.x`；文件 / 图片 Pipeline 为 `v0.2.x`）
 - [x] **P5** 文档、示例、CLI、调试 shell — 已完成（`shell` / `list`、调试与专题文档、自动路由示例为 `v0.2.x`；CI、issue / PR 模板、登录 / JSON 接口 / 代理池 / Redis 多进程示例为 `v0.3.x`）
-- [ ] **P6** 代理健康、指纹、监控指标 — 代理池（含健康检测）、运行指标与 Prometheus 导出、反爬检测标记与分流、`CURL_IMPERSONATE` / `PLAYWRIGHT_INIT_SCRIPTS` 已完成（`v0.3.x`）；UA / TLS 指纹联动未做
+- [x] **P6** 代理健康、指纹、监控指标 — 代理池（含健康检测）、运行指标与 Prometheus 导出、反爬检测标记与分流、`CURL_IMPERSONATE` / `PLAYWRIGHT_INIT_SCRIPTS` 已完成（`v0.3.x`）；UA / TLS 指纹联动已完成（`v1.0.x`，未发版）
 
 ### 9.2 `v1.0.x` 这一轮留下的待核验事项与已知问题
 
-截至 2026-12-10。`v1.0.x` 的五项功能（AutoThrottle、可插拔的缓存存储、MongoDB / MySQL 管道、插件、分片与节点状态）和英文贡献指南都已实现，在分支 `feat/v1.0.x` 上，尚未发布。本地能做的核验都做了：Windows 和三个 Linux 容器（带浏览器的镜像、`python:3.12-slim`、`python:3.13-slim`）上全套 898 个用例各通过一遍；Linux 上的 mypy、ruff 和字节码编译检查没有报告；从 LF 克隆构建的 wheel 和源码包通过 `twine check`，wheel 带着全部界面文件和模板文件；装进全新环境后界面、登录、从页面发起的抓取、别处启动的抓取、从命令行启动并导出 JSON Lines 的抓取和 `aiofox newplugin` / `plugins` / `nodes` 都正常；MongoDB / MySQL 管道对着一次性的容器真写真读通过；Redis 上的两组用例、分片示例与 compose 文件对着一次性的 Redis 各跑过一遍（见本节末尾）；`Dockerfile` 的 `http` target 在这一轮的提交上重建并通过了镜像检查。持续集成（GitHub Actions）在分支推送之后运行，结果看仓库的 Actions 页。
+截至 2026-12-10。`v1.0.x` 的五项功能（AutoThrottle、可插拔的缓存存储、MongoDB / MySQL 管道、插件、分片与节点状态）、UA / TLS 指纹联动和英文贡献指南都已实现并合并进 `main`，尚未发布。本地能做的核验都做了：Windows 和三个 Linux 容器（带浏览器的镜像、`python:3.12-slim`、`python:3.13-slim`）上全套 911 个用例各通过一遍；Linux 上的 mypy、ruff 和字节码编译检查没有报告；从 LF 克隆构建的 wheel 和源码包通过 `twine check`，wheel 带着全部界面文件和模板文件；装进全新环境后界面、登录、从页面发起的抓取、别处启动的抓取、从命令行启动并导出 JSON Lines 的抓取和 `aiofox newplugin` / `plugins` / `nodes` 都正常；MongoDB / MySQL 管道对着一次性的容器真写真读通过；Redis 上的两组用例、分片示例与 compose 文件对着一次性的 Redis 各跑过一遍（见下面）；`Dockerfile` 的 `http` 和 `browser` 两个 target 都重建过并确认能启动。持续集成（GitHub Actions）在推送之后运行，结果看仓库的 Actions 页。
 
-下面几件还没有做。做完了请把对应的行改掉：
+这一轮留下的核验事项都做完了。已经处理、不再列入待办的几件：
 
-| 事项 | 现状 | 怎么完成 |
-|---|---|---|
-| Docker 镜像的 `browser` target | `http` target 的镜像检查通过了（页面与仓库逐字节一致，`aiofox web` 在容器里启动、从页面发起一次抓取、收到 SIGTERM 后以退出码 0 结束）。`browser` target 没有重建：`Dockerfile` 在这一轮没有改动，它与 `http` 只差 Playwright 和 Chromium，而那一步在开发机的网络上要构建半小时以上 | 发布前 `docker build -t aiofox .` 重建一次，确认能启动 |
-| UA / TLS 指纹联动 | 见 9.1 的 P6，`v0.3.x` 之后一直没有做 | 见第 5 节的差距一栏 |
-
-这一轮里已经处理、不再列入上表的几件：
-
+- **Docker 镜像的 `browser` target**（2026-12-10）：`docker build` 的默认 target（HTTP 处理器 + Playwright + Chromium；构建参数与机器上原有的镜像相同：`PLAYWRIGHT_VERSION=1.57`，`PLAYWRIGHT_DOWNLOAD_HOST` 指向 npmmirror）从 `f9e7b85` 的 LF 克隆重建成功——第一次构建时 Debian 的源对个别包返回 502，重试一次后通过。在镜像里确认能启动：`aiofox version` 正常；用镜像里装好的包（不另装任何东西）跑一次抓取，一页走 HTTP、一页经 Playwright 渲染，两页都抓到；测试集里依赖真实浏览器的 6 个用例在这个镜像里通过。
 - **对真实 Redis 的用例、分片示例与 compose 文件**（2026-12-10，对着只绑定 `127.0.0.1` 的一次性 Redis）：`tests/test_integration_services.py` 的 `TestTheCacheOnAServer` 与 `TestACrawlInShardsOnAServer` 通过；`example/redis_shards/` 的三个节点（同时启动、相隔几秒启动各一遍）把 quotes 站点抓完，`aiofox nodes` 在运行中和结束后都看得到它们；`deploy/docker-compose.shards.yml` 从构建到 `down` 走了一遍，三个节点各自结束。
 - **晚启动的 worker 把起始页再抓一遍**：上一件找出来的问题。起始请求带着 `dont_filter`，去重过滤器不管它们，每个晚启动的 worker 都把自己的一份再推进队列——60 页的站点抓成 61 页、150 条 Item 抓成 160 条，`RedisScheduler` 的几个 worker 和分片的几个节点都是这样，而文档里写的是「去重过滤器只放第一个节点的那份通过」。已修：Redis 里记下这一轮已入队的起始请求（`<QUEUE_KEY>:starts`），第一个取到它的 worker 入队，其余的跳过；修后同样的一遍是 60 页 / 150 条。说明见[断点续爬与 Redis](./persistence.md)第 3 节，测试是 `tests/test_redis_scheduler.py` 的 `TestTheStartRequestsOfACrawl`、`tests/test_sharded_scheduler.py` 里晚启动的节点那一条，以及 `TestACrawlInShardsOnAServer` 里对真实 Redis 的一条。
+- **UA / TLS 指纹联动**：9.1 的 P6 里最后没做的一项。curl_cffi 模仿浏览器时，请求现在带该浏览器自己的 `User-Agent` 和 `sec-ch-ua*`（`CURL_IMPERSONATE_USER_AGENT`，默认开启，单请求 `meta["impersonate_user_agent"]` 可改），见第 5 节和[代理池与反爬检测 §3.1](./anti-block.md#31-ua-与-tls-指纹联动)；测试在 `tests/test_fingerprints.py`。
 - **抓取进程里的 `json` 被 ujson 替换**：`CrawlerProcess.start()` 曾把 `json.loads` / `json.dumps` 换成 ujson 的（从 aioscpy 继承来的做法），同一进程里跑过一次抓取之后 `json.load()` 报 `TypeError`，解析失败抛的 `ujson.JSONDecodeError` 也接不住。现在不再替换，`ujson` 不再是依赖，抓取写出去的 JSON 文本仍是紧凑格式（见 `CHANGELOG.md`）；测试是 `tests/test_json_text.py`。
 
 ---
