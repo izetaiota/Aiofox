@@ -200,7 +200,7 @@ pnpm lint:stylelint     # 样式
 pnpm build              # vue-tsc 类型检查，然后构建到 aiofox/libs/webui/static/
 ```
 
-- 构建产物提交进仓库并随 wheel 发布，所以**改了 `web/` 里的任何文件都要重新 `pnpm build`，并把产物一起提交**。同样的源码在哪个平台上构建结果都逐字节相同（`web/**` 的换行符固定为 LF，构建产物不做换行转换），CI 会重新构建并与提交的文件比对，不一致就失败。
+- 构建产物提交进仓库并随 wheel 发布，所以**改了 `web/` 里的任何文件都要重新 `pnpm build`，并把产物一起提交**。同样的源码在哪个平台上构建结果都逐字节相同（`web/**` 的换行符固定为 LF，构建产物不做换行转换），CI 会重新构建并与提交的文件比对，不一致就失败。构建会读取 `aiofox/VERSION`（`web/vite.config.ts`），所以**改版本号也算**。
 - `web/src/types/import/` 下的声明和 `web/.auto-import.json` 由插件在每次构建时生成，但也在仓库里：全新克隆靠它们通过类型检查和 lint。
 - 开发时 `pnpm dev` 起开发服务器（`http://localhost:3006`），接口代理到本机正在运行的 `aiofox web`（8090）。开发服务器不带 CSP，改动请在 `aiofox web` 提供的构建后页面上再走一遍。
 - `tests/test_webui_browser.py` 用 Playwright 打开构建好的界面走一遍（启动一个抓取，看着它结束），需要 chromium。
@@ -253,7 +253,7 @@ twine check dist/*
 python .github/scripts/check_wheel.py dist/*.whl   # wheel 里带着与仓库一致的全部界面文件和模板文件
 ```
 
-更新版本号只需修改 `aiofox/VERSION`（例如改为 `0.1.1`），重新构建即可，构建过程不会自动篡改版本号。
+更新版本号只需修改 `aiofox/VERSION`（例如改为 `0.1.1`），重新构建即可，构建过程不会自动篡改版本号。界面构建时也读这个文件（`web/vite.config.ts` 把版本号编进页面），所以改了版本号还要在 `web/` 里重新 `pnpm build`，并把 `aiofox/libs/webui/static/` 里的产物一起提交。
 
 ### 4.1 容器镜像（Docker）
 
@@ -297,4 +297,4 @@ docker build \
    - 不使用 Python 2 遗留语法（`class X(object):`、`super(Cls, self)`、`from __future__ import division`）；`from __future__ import annotations` 不在其列——`aiofox/` 下的模块都以它开头，`tests/` 下的模块不用
    - 若新增非 `.py` 包内静态文件，请同步更新 `MANIFEST.in` 与 `pyproject.toml` 中的 `[tool.setuptools.package-data]`（界面文件和 `aiofox/templates/` 下的模板由 `.github/scripts/check_wheel.py` 核对确实进了 wheel）
 6. **开源协议合规**：本项目采用 MIT 协议并 fork 自 `ihandmine/aioscpy`，修改与分发时请保留 `LICENSE` 中上游原作者与本项目的版权声明。
-7. **改了界面**：`web/` 里的任何改动都要重新构建（`pnpm build`）并把 `aiofox/libs/webui/static/` 里的产物一起提交，否则 CI 的比对会失败；第三方许可声明 `NOTICE.txt` 由构建生成，不用手改（见 [2.6 节](#26-界面web)）。
+7. **改了界面**：`web/` 里的任何改动（包括 `aiofox/VERSION`，界面构建时读取它）都要重新构建（`pnpm build`）并把 `aiofox/libs/webui/static/` 里的产物一起提交，否则 CI 的比对会失败；第三方许可声明 `NOTICE.txt` 由构建生成，不用手改（见 [2.6 节](#26-界面web)）。

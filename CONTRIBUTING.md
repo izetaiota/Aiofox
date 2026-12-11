@@ -45,7 +45,7 @@ A test that needs what is not installed skips itself: the real browser (Playwrig
 7. Python 3.12 style: `datetime.now(timezone.utc)`, `inspect.iscoroutinefunction`, no Python 2 leftovers (`class X(object):`, `super(Cls, self)`, `from __future__ import division`).
 8. The standard library's `json` module is used as it is: nothing replaces or wraps its functions. JSON text that leaves a crawl as it is written — an exported line, the body of a request, the payload a fingerprint is made of — goes through `dumps_compact()` in `aiofox/utils/tools.py`, so that it stays compact whatever the defaults of `json` (`tests/test_json_text.py` holds on to both).
 9. A new file inside the package that is not a `.py` file goes into `MANIFEST.in` and into `[tool.setuptools.package-data]` of `pyproject.toml`.
-10. Anything changed under `web/` is rebuilt there (`pnpm build`), and the result under `aiofox/libs/webui/static/` is committed with it.
+10. Anything changed under `web/` is rebuilt there (`pnpm build`), and the result under `aiofox/libs/webui/static/` is committed with it. The build reads `aiofox/VERSION` (`web/vite.config.ts`), so a new version number counts as a change under `web/`.
 11. Keep the licence notices in `LICENSE`: the MIT licence, this project's copyright and the one of `aioscpy`, the project Aiofox forked from.
 
 ## Writing documentation
