@@ -478,7 +478,7 @@ The full documentation lives in [`doc/`](https://github.com/izetaiota/Aiofox/tre
 python -W default -m tests.run_tests
 ```
 
-The suite runs 913 tests (about thirteen minutes); the end-to-end crawls dominate the runtime because each waits for the engine's 5-second idle heartbeat. The browser tests skip themselves unless the optional extra and a browser binary are installed (`pip install "aiofox[playwright]" && python -m playwright install chromium`), as do the Redis tests without `fakeredis` and the image-pipeline tests without Pillow (`pip install "aiofox[dev]"` installs both).
+The suite runs 917 tests (about thirteen minutes); the end-to-end crawls dominate the runtime because each waits for the engine's 5-second idle heartbeat. The browser tests skip themselves unless the optional extra and a browser binary are installed (`pip install "aiofox[playwright]" && python -m playwright install chromium`), as do the Redis tests without `fakeredis` and the image-pipeline tests without Pillow (`pip install "aiofox[dev]"` installs both).
 
 Type check the package with (configuration in `pyproject.toml` under `[tool.mypy]`):
 

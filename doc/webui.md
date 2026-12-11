@@ -161,7 +161,7 @@ curl -s -b cookies.txt -X POST http://127.0.0.1:8090/api/jobs \
 
 ## 8. 开发与构建界面
 
-界面的源码在仓库的 `web/` 目录，构建产物提交在 `aiofox/libs/webui/static/` 并随 wheel 发布。重复构建的结果逐字节相同，CI 会重新构建并与提交的文件比对，所以**改了 `web/` 里的任何文件都要重新构建并一起提交**。界面构建时读取 `aiofox/VERSION`，所以改了版本号也要重新构建。
+界面的源码在仓库的 `web/` 目录，构建产物提交在 `aiofox/libs/webui/static/` 并随 wheel 发布。重复构建的结果逐字节相同，CI 会重新构建并与提交的文件比对，所以**改了 `web/` 里的任何文件都要重新构建并一起提交**。界面构建时读取 `aiofox/VERSION`，所以改了版本号也要重新构建；忘了的话，CI 的 `build` 作业（`.github/scripts/check_wheel.py`）和测试套件都会报出页面是为哪个版本号构建的。
 
 需要 Node.js 20.19 或更高版本和 pnpm：
 

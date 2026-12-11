@@ -1,4 +1,5 @@
-"""The script that says whether a wheel carries the files of the repository it has to."""
+"""The script that says whether a wheel carries the files of the repository it has to, built for
+the wheel's version."""
 import contextlib
 import importlib.util
 import io
@@ -20,7 +21,10 @@ PAGE = 'aiofox/libs/webui/static/index.html'
 SCRIPT_FILE = 'aiofox/libs/webui/static/assets/index-9f2a.js'
 TEMPLATE = 'aiofox/templates/plugin/pyproject.toml.tmpl'
 PROJECT_TEMPLATE = 'aiofox/templates/project/settings.py.tmpl'
-CARRIED = (0, 'the wheel carries all 2 files of the built front end and all 2 template files\n')
+# the shape the front end's build gives the version it reads from aiofox/VERSION
+BUILT_FOR = b'const wb = {}; d(wb, "CURRENT_VERSION", "0.0.0");\nexport default 1\n'
+CARRIED = (0, 'the wheel carries all 2 files of the built front end, built for version 0.0.0, '
+             'and all 2 template files\n')
 
 
 class TestCheckWheel(unittest.TestCase):
@@ -33,16 +37,18 @@ class TestCheckWheel(unittest.TestCase):
         self.templates = self.root / 'templates'
         (self.built / 'assets').mkdir(parents=True)
         (self.built / 'index.html').write_bytes(b'<html>the app</html>')
-        (self.built / 'assets' / 'index-9f2a.js').write_bytes(b'export default 1\n')
+        (self.built / 'assets' / 'index-9f2a.js').write_bytes(BUILT_FOR)
         (self.templates / 'plugin').mkdir(parents=True)
         (self.templates / 'project').mkdir()
         (self.templates / 'plugin' / 'pyproject.toml.tmpl').write_bytes(b'[project]\nname = "aiofox-$name"\n')
         (self.templates / 'project' / 'settings.py.tmpl').write_bytes(b'PLUGINS = {}\n')
 
-    def wheel(self, *members: tuple[str, bytes]) -> Path:
+    def wheel(self, *members: tuple[str, bytes], version: str | None = '0.0.0') -> Path:
         path = self.root / 'aiofox-0.0.0-py3-none-any.whl'
         with zipfile.ZipFile(path, 'w') as archive:
             archive.writestr('aiofox/__init__.py', '')
+            if version is not None:
+                archive.writestr('aiofox/VERSION', version + '\n')
             for name, content in members:
                 archive.writestr(name, content)
         return path
@@ -58,7 +64,7 @@ class TestCheckWheel(unittest.TestCase):
         return check_wheel.differing(wheel, self.templates, check_wheel.TEMPLATE_PREFIX)
 
     def test_a_wheel_with_the_files_as_they_are_carries_them(self):
-        wheel = self.wheel((PAGE, b'<html>the app</html>'), (SCRIPT_FILE, b'export default 1\n'),
+        wheel = self.wheel((PAGE, b'<html>the app</html>'), (SCRIPT_FILE, BUILT_FOR),
                            (TEMPLATE, b'[project]\nname = "aiofox-$name"\n'), (PROJECT_TEMPLATE, b'PLUGINS = {}\n'))
         self.assertEqual(check_wheel.differing(wheel, self.built), [])
         self.assertEqual(self.templates_differing(wheel), [])
@@ -76,8 +82,47 @@ class TestCheckWheel(unittest.TestCase):
             f'::error::{SCRIPT_FILE} is not in the wheel',
             f'::error::{PAGE} is not what the repository has',
             f'::error::{PROJECT_TEMPLATE} is not in the wheel',
-            f'3 problem(s) with the files of the repository in {wheel}, see above',
+            '::error::no script of the built front end names the version it was built with: it is not the '
+            'built front end, or its build no longer writes CURRENT_VERSION into the scripts',
+            f'4 problem(s) with the files of the repository in {wheel}, see above',
         ])
+
+    def test_pages_built_for_another_version_are_said(self):
+        # a release that changes aiofox/VERSION without `pnpm build` in web/: the files are all there,
+        # and nothing but this (and CI's web job, which rebuilds) sees that they are out of date
+        wheel = self.wheel((PAGE, b'<html>the app</html>'), (SCRIPT_FILE, BUILT_FOR),
+                           (TEMPLATE, b'[project]\nname = "aiofox-$name"\n'), (PROJECT_TEMPLATE, b'PLUGINS = {}\n'),
+                           version='1.0.0')
+        self.assertEqual(check_wheel.differing(wheel, self.built), [])
+        code, said = self.check(wheel)
+        self.assertEqual(code, 1)
+        self.assertEqual(said.splitlines()[:2], [
+            '::error::the built front end was built for version 0.0.0 (assets/index-9f2a.js), the package is '
+            '1.0.0: run pnpm build in web/ and commit aiofox/libs/webui/static',
+            f'1 problem(s) with the files of the repository in {wheel}, see above',
+        ])
+
+    def test_a_script_that_names_no_version_is_not_vouched_for(self):
+        # the shape of the build changed, or it is not the built front end: not a pass
+        wheel = self.wheel((PAGE, b'<html>the app</html>'), (SCRIPT_FILE, b'export default 1\n'),
+                           (TEMPLATE, b'[project]\nname = "aiofox-$name"\n'), (PROJECT_TEMPLATE, b'PLUGINS = {}\n'))
+        (self.built / 'assets' / 'index-9f2a.js').write_bytes(b'export default 1\n')
+        self.assertEqual(check_wheel.differing(wheel, self.built), [])
+        code, said = self.check(wheel)
+        self.assertEqual(code, 1)
+        self.assertEqual(said.splitlines()[:2], [
+            '::error::no script of the built front end names the version it was built with: it is not the '
+            'built front end, or its build no longer writes CURRENT_VERSION into the scripts',
+            f'1 problem(s) with the files of the repository in {wheel}, see above',
+        ])
+
+    def test_a_wheel_without_its_version_file_is_said(self):
+        wheel = self.wheel((PAGE, b'<html>the app</html>'), (SCRIPT_FILE, BUILT_FOR),
+                           (TEMPLATE, b'[project]\nname = "aiofox-$name"\n'), (PROJECT_TEMPLATE, b'PLUGINS = {}\n'),
+                           version=None)
+        code, said = self.check(wheel)
+        self.assertEqual(code, 1)
+        self.assertIn('::error::aiofox/VERSION is not in the wheel', said)
 
     def test_nothing_vouches_for_a_wheel_when_nothing_is_there(self):
         empty = self.root / 'empty'
@@ -94,7 +139,7 @@ class TestCheckWheel(unittest.TestCase):
         cache = self.templates / 'project' / '__pycache__'
         cache.mkdir()
         (cache / 'settings.cpython-312.pyc').write_bytes(b'cache')
-        wheel = self.wheel((PAGE, b'<html>the app</html>'), (SCRIPT_FILE, b'export default 1\n'),
+        wheel = self.wheel((PAGE, b'<html>the app</html>'), (SCRIPT_FILE, BUILT_FOR),
                            (TEMPLATE, b'[project]\nname = "aiofox-$name"\n'), (PROJECT_TEMPLATE, b'PLUGINS = {}\n'))
         self.assertEqual(self.templates_differing(wheel), [])
         self.assertEqual(self.check(wheel), CARRIED)
@@ -110,7 +155,7 @@ class TestCheckWheel(unittest.TestCase):
 
 class TestTheBuiltFrontEndOfTheRepository(unittest.TestCase):
     """What the script looks at in this checkout: the pages and the templates have to be there for
-    it to vouch for them."""
+    it to vouch for them, and the pages have to be built for the version of the package."""
 
     def names(self, built: Path, prefix: str) -> list[str]:
         return [prefix + path.relative_to(built).as_posix() for path in check_wheel.files_of(built)]
@@ -125,6 +170,22 @@ class TestTheBuiltFrontEndOfTheRepository(unittest.TestCase):
         self.assertIn('aiofox/templates/spiders/basic.tmpl', templates)
         self.assertIn('aiofox/templates/plugin/pyproject.toml.tmpl', templates)
         self.assertIn('aiofox/templates/plugin/.gitignore', templates)
+
+    def test_the_pages_are_built_for_the_version_of_the_package(self):
+        # a new version number makes the committed pages out of date: they are built with it.
+        # So this fails on a release that changes aiofox/VERSION without `pnpm build` in web/
+        # (done once, on the first commit of the 1.0.0 release)
+        version = (ROOT / 'aiofox' / 'VERSION').read_text(encoding='utf-8').strip()
+        named = {}
+        for path in check_wheel.files_of(check_wheel.BUILT):
+            if path.suffix == '.js':
+                match = check_wheel.VERSION_IN_SCRIPT.search(path.read_text(encoding='utf-8'))
+                if match:
+                    named[path.relative_to(check_wheel.BUILT).as_posix()] = match.group(1)
+        self.assertTrue(named, 'no script of the committed pages names the version it was built with')
+        self.assertEqual(set(named.values()), {version},
+                         'the committed pages were not built for the version of aiofox/VERSION')
+        self.assertEqual(check_wheel.stale(version, named), [])
 
 
 if __name__ == '__main__':

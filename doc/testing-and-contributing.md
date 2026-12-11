@@ -75,7 +75,7 @@ aiofox version     # AIOFOX 1.0.0
 | `tests/test_webui_server.py` | `aiofox web` 的接口与页面：登录（默认账号 aiofox / aiofox、免密、密码、令牌与 Cookie、失败延时）、请求来源的限制、从界面启动抓取并读回（参数、状态、停止、重跑、删除、清理）、列表分页与汇总、事件流（Server-Sent Events）、静态文件与单页应用的回退、未构建界面时的说明、`aiofox web` 在独立进程里运行 |
 | `tests/test_webui_external.py` | 别处启动的抓取：任务目录的扫描（只认写完整的文件、启动中的不被抢占）、上报目录与任务目录是否同一个、真实的 `aiofox run` 进程被界面接管、读回、停止、被强杀记为失败、界面启动前就跑完的抓取作为历史出现 |
 | `tests/test_webui_browser.py` | 用 Playwright 打开构建好的界面：从爬虫页启动一个抓取，在它的任务页看到结束，在任务列表里看到它已完成（没有 chromium 或没有构建产物时自动跳过） |
-| `tests/test_check_wheel.py` | `.github/scripts/check_wheel.py`：wheel 里是否带着与仓库一致的全部界面文件和全部模板文件（`aiofox startproject` / `aiofox newplugin` 复制的那一批） |
+| `tests/test_check_wheel.py` | `.github/scripts/check_wheel.py`：wheel 里是否带着与仓库一致的全部界面文件和全部模板文件（`aiofox startproject` / `aiofox newplugin` 复制的那一批），界面是否是为 wheel 自己的版本号构建的；仓库里提交的页面也要与 `aiofox/VERSION` 的版本号对得上 |
 
 运行全部测试（建议开启 `-W default` 检查弃用警告）：
 
@@ -181,7 +181,7 @@ python -m mypy
 |---|---|
 | `lint` | Python 3.12：`ruff check .`、`compileall`（告警视为错误）、`python -m mypy` |
 | `test` | Python 3.12 与 3.13 各一遍：安装 `.[dev,playwright]` 与 chromium 后运行 `python -W default -m tests.run_tests`；每个失败的用例以注解的形式标在运行页面上（测试名、抛出位置、异常），页面顶部有汇总；失败时保留测试日志产物 |
-| `build` | `python -m build`、`twine check dist/*`，确认 wheel 里带着与仓库一致的全部界面文件和全部模板文件（`.github/scripts/check_wheel.py`），并上传构建出的分发包 |
+| `build` | `python -m build`、`twine check dist/*`，确认 wheel 里带着与仓库一致的全部界面文件和全部模板文件、界面是为 wheel 自己的版本号构建的（`.github/scripts/check_wheel.py`），并上传构建出的分发包 |
 | `web` | Node.js 22 与 pnpm：安装前端的依赖，ESLint、样式检查、类型检查与构建，然后把构建结果与仓库里提交的界面文件逐字节比对（见 [2.6 节](#26-界面web)） |
 
 Pull Request 模板（`.github/pull_request_template.md`）里的清单就是这几项：测试全绿、`ruff` 与 `mypy` 无报告、文档与实际行为一致。Issue 模板在 `.github/ISSUE_TEMPLATE/`。
@@ -250,10 +250,10 @@ python -m pstats crawl.prof
 pip install build twine
 python -m build
 twine check dist/*
-python .github/scripts/check_wheel.py dist/*.whl   # wheel 里带着与仓库一致的全部界面文件和模板文件
+python .github/scripts/check_wheel.py dist/*.whl   # wheel 里带着与仓库一致的全部界面文件和模板文件，界面是为这个版本号构建的
 ```
 
-更新版本号只需修改 `aiofox/VERSION`（例如改为 `0.1.1`），重新构建即可，构建过程不会自动篡改版本号。界面构建时也读这个文件（`web/vite.config.ts` 把版本号编进页面），所以改了版本号还要在 `web/` 里重新 `pnpm build`，并把 `aiofox/libs/webui/static/` 里的产物一起提交。
+更新版本号只需修改 `aiofox/VERSION`（例如改为 `0.1.1`），重新构建即可，构建过程不会自动篡改版本号。界面构建时也读这个文件（`web/vite.config.ts` 把版本号编进页面），所以改了版本号还要在 `web/` 里重新 `pnpm build`，并把 `aiofox/libs/webui/static/` 里的产物一起提交；忘了的话，`check_wheel.py` 和测试套件（`tests/test_check_wheel.py`）会报出页面是为哪个版本号构建的。
 
 ### 4.1 容器镜像（Docker）
 
