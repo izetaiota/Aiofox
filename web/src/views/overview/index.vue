@@ -113,7 +113,9 @@
   const loading = ref(true)
   const now = useNow({ interval: 1000 })
 
-  fetchSystemInfo().then((data) => (info.value = data))
+  fetchSystemInfo()
+    .then((data) => (info.value = data))
+    .catch(() => undefined)
 
   const refresh = async () => {
     const [counts, page] = await Promise.all([

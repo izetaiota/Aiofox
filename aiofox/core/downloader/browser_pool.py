@@ -130,8 +130,11 @@ class BrowserPool:
         self._cond = asyncio.Condition()
         self._free: deque[_ContextRecord] = deque()     # idle pooled contexts, most recently used last
         self._records: dict[Any, _ContextRecord] = {}       # BrowserContext -> _ContextRecord, anonymous contexts
+        self._pending = 0                                   # anonymous contexts currently being created
         self._sessions: dict[str, Any] = {}      # session_id -> BrowserContext
         self._session_options: dict[str, dict[str, Any]] = {}   # session_id -> the context arguments a session was created with
+        self._session_locks: dict[str, asyncio.Lock] = {}
+        self._wakeup_tasks: set[asyncio.Task[None]] = set()
         self._reaper: asyncio.Task[None] | None = None
         self._closed = False
 
@@ -208,7 +211,9 @@ class BrowserPool:
             loop = asyncio.get_running_loop()
         except RuntimeError:
             return
-        loop.create_task(self._wakeup())
+        task = loop.create_task(self._wakeup())
+        self._wakeup_tasks.add(task)
+        task.add_done_callback(self._wakeup_tasks.discard)
 
     async def _wakeup(self) -> None:
         async with self._cond:
@@ -270,35 +275,75 @@ class BrowserPool:
         if session_id is not None:
             context = self._sessions.get(session_id)
             if context is None:
-                context = await self._new_context(context_kwargs)
-                self._sessions[session_id] = context
-                self._session_options[session_id] = dict(context_kwargs or {})
+                lock = self._session_locks.setdefault(session_id, asyncio.Lock())
+                async with lock:
+                    if self._closed:
+                        raise RuntimeError('BrowserPool is closed')
+                    context = self._sessions.get(session_id)
+                    if context is None:
+                        context = await self._new_context(context_kwargs)
+                        self._sessions[session_id] = context
+                        self._session_options[session_id] = dict(context_kwargs or {})
             return context
 
-        async with self._cond:
-            while True:
-                if self._closed:
-                    raise RuntimeError('BrowserPool is closed')
-                if not one_off:
-                    while self._free:
-                        record = self._free.pop()
-                        if record.uses < self.context_max_uses:
-                            record.in_use = True
-                            return record.context
-                        # worn out: replace it instead of reusing it
+        while True:
+            to_close: list[Any] = []
+            reused: Any = None
+            reserved = False
+            async with self._cond:
+                while True:
+                    if self._closed:
+                        raise RuntimeError('BrowserPool is closed')
+                    if not one_off:
+                        while self._free:
+                            record = self._free.pop()
+                            if record.uses < self.context_max_uses:
+                                record.in_use = True
+                                reused = record.context
+                                break
+                            # worn out: replace it instead of reusing it
+                            self._records.pop(record.context, None)
+                            to_close.append(record.context)
+                        if reused is not None:
+                            break
+                    elif self._free and len(self._records) + self._pending >= self.max_contexts:
+                        # a context of its own needs room: an idle pooled one gives
+                        # way, it is only kept around to be reused
+                        record = self._free.popleft()
                         self._records.pop(record.context, None)
-                        await _close_quietly(record.context)
-                elif self._free and len(self._records) >= self.max_contexts:
-                    # a context of its own needs room: an idle pooled one gives
-                    # way, it is only kept around to be reused
-                    record = self._free.popleft()
-                    self._records.pop(record.context, None)
-                    await _close_quietly(record.context)
-                if len(self._records) < self.max_contexts:
-                    context = await self._new_context(context_kwargs)
+                        to_close.append(record.context)
+                    if len(self._records) + self._pending < self.max_contexts:
+                        self._pending += 1
+                        reserved = True
+                        break
+                    if to_close:
+                        break
+                    await self._cond.wait()
+            for dead in to_close:
+                await _close_quietly(dead)
+            if reused is not None:
+                return reused
+            if not reserved:
+                continue
+            try:
+                context = await self._new_context(context_kwargs)
+            except BaseException:
+                async with self._cond:
+                    self._pending -= 1
+                    self._cond.notify()
+                raise
+            async with self._cond:
+                self._pending -= 1
+                if self._closed:
+                    self._cond.notify_all()
+                    close_later = True
+                else:
                     self._records[context] = _ContextRecord(context, one_off=one_off)
-                    return context
-                await self._cond.wait()
+                    close_later = False
+            if close_later:
+                await _close_quietly(context)
+                raise RuntimeError('BrowserPool is closed')
+            return context
 
     def context_options(self, session_id: str) -> dict[str, Any] | None:
         """The ``context_kwargs`` a session context was created with, or ``None``."""
@@ -314,17 +359,35 @@ class BrowserPool:
                 return
             record.uses += 1
             record.last_used = time.monotonic()
-            record.in_use = False
-            if record.one_off or record.uses >= self.context_max_uses:
+            worn_out = record.one_off or record.uses >= self.context_max_uses
+            if worn_out:
                 # worn out, or a context of its own that nobody else may reuse
                 del self._records[context]
-                worn_out = True
-            else:
-                self._free.append(record)
-                worn_out = False
-            self._cond.notify()
+                self._cond.notify()
         if worn_out:
             await _close_quietly(context)
+            return
+
+        clear_cookies = getattr(context, 'clear_cookies', None)
+        if callable(clear_cookies):
+            try:
+                result = clear_cookies()
+                if inspect.isawaitable(result):
+                    await result
+            except asyncio.CancelledError:
+                await self.discard(context, session_id)
+                raise
+            except Exception:
+                await self.discard(context, session_id)
+                return
+
+        async with self._cond:
+            record = self._records.get(context)
+            if record is None or self._closed:
+                return
+            record.in_use = False
+            self._free.append(record)
+            self._cond.notify()
 
     async def discard(self, context: Any, session_id: str | None = None) -> None:
         """Close *context* and stop handing it out (used after a page failure)."""
@@ -334,6 +397,7 @@ class BrowserPool:
                 self._free.remove(record)
             if session_id is not None and self._sessions.get(session_id) is context:
                 del self._sessions[session_id]
+                self._session_options.pop(session_id, None)
             self._cond.notify()
         await _close_quietly(context)
 
@@ -359,14 +423,18 @@ class BrowserPool:
     async def _new_context(self, context_kwargs: dict[str, Any] | None = None) -> Any:
         browser = await self.start()
         context = await browser.new_context(**{**self.context_kwargs, **(context_kwargs or {})})
-        add_init_script = getattr(context, 'add_init_script', None)
-        if self.init_scripts:
-            if not callable(add_init_script):
-                raise NotConfigured(
-                    'PLAYWRIGHT_INIT_SCRIPTS needs a browser context with add_init_script(), '
-                    'which this Playwright does not have')
-            for script in self.init_scripts:
-                await add_init_script(script)
+        try:
+            add_init_script = getattr(context, 'add_init_script', None)
+            if self.init_scripts:
+                if not callable(add_init_script):
+                    raise NotConfigured(
+                        'PLAYWRIGHT_INIT_SCRIPTS needs a browser context with add_init_script(), '
+                        'which this Playwright does not have')
+                for script in self.init_scripts:
+                    await add_init_script(script)
+        except BaseException:
+            await _close_quietly(context)
+            raise
         return context
 
     def stats(self) -> dict[str, bool | int]:

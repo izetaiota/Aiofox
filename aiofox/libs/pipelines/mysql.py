@@ -21,7 +21,8 @@ INSTALL_HINT = "PyMySQL is not installed. Install it with 'pip install aiofox[my
 TIMEOUT = 5
 # a table is named the way a spider is: letters, digits and underscores; short enough for
 # the name of its unique index to fit too
-_TABLE_NAME = re.compile(r'\w{1,59}')
+_TABLE_NAME = re.compile(r'[A-Za-z0-9_]{1,59}')
+_CHARSET = re.compile(r'[A-Za-z0-9_]{1,32}')
 # what PyMySQL says when the server closed the connection: the batch is tried
 # again on a new one, see MySQLStore.write
 _GONE = frozenset({2006, 2013, 2055})
@@ -72,6 +73,8 @@ class MySQLStore:
         if not _TABLE_NAME.fullmatch(table):
             raise ValueError(f'{table!r} cannot be the name of a MySQL table (letters, digits and underscores, '
                              '59 at the most): pick another with MYSQL_TABLE')
+        if not _CHARSET.fullmatch(charset):
+            raise ValueError(f'{charset!r} cannot be a MySQL charset: letters, digits and underscores only')
         self.table = table
         self.charset = charset
         self.unique_key = unique_key

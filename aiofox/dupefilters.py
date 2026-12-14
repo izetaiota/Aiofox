@@ -151,6 +151,20 @@ class MemoryDupeFilter(BaseDupeFilter, _DuplicateLogger):
         self.fingerprints.clear()
 
 
+_REQUEST_SEEN_WITH_TIMEOUT_SCRIPT = """
+local added = redis.call('ZADD', KEYS[1], 'NX', ARGV[2], ARGV[1])
+if added == 1 then
+    return 1
+end
+local first = redis.call('ZSCORE', KEYS[1], ARGV[1])
+if not first or (tonumber(ARGV[2]) - tonumber(first)) > tonumber(ARGV[3]) then
+    redis.call('ZADD', KEYS[1], ARGV[2], ARGV[1])
+    return 1
+end
+return 0
+"""
+
+
 class RedisDupeFilter(BaseDupeFilter, _DuplicateLogger):
     """Dupefilter that keeps the request fingerprints in a Redis sorted set.
 
@@ -173,6 +187,7 @@ class RedisDupeFilter(BaseDupeFilter, _DuplicateLogger):
         self.timeout = timeout
         self.logged = 0
         self._added = 0
+        self._seen_script = server.register_script(_REQUEST_SEEN_WITH_TIMEOUT_SCRIPT) if timeout else None
 
     @classmethod
     def from_crawler(cls, crawler: Crawler) -> Self:
@@ -193,18 +208,16 @@ class RedisDupeFilter(BaseDupeFilter, _DuplicateLogger):
     async def request_seen(self, request: Request) -> bool:
         now = time.time()
         fp = request_fingerprint(request)
-        added = await self.server.zadd(self.key, {fp: now}, nx=True)
+        if not self.timeout:
+            added = await self.server.zadd(self.key, {fp: now}, nx=True)
+            return not bool(added)
+        if self._seen_script is None:
+            self._seen_script = self.server.register_script(_REQUEST_SEEN_WITH_TIMEOUT_SCRIPT)
+        added = await self._seen_script(keys=[self.key], args=[fp, now, self.timeout])
         if added:
             self._added += 1
-            if self.timeout and self._added % self.EXPIRE_EVERY == 0:
+            if self._added % self.EXPIRE_EVERY == 0:
                 await self.expire()
-            return False
-        if not self.timeout:
-            return True
-        # known fingerprint, but possibly for longer than the timeout
-        first_seen = await self.server.zscore(self.key, fp)
-        if first_seen is None or now - first_seen > self.timeout:
-            await self.server.zadd(self.key, {fp: now})
             return False
         return True
 

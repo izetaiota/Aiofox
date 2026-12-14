@@ -137,8 +137,8 @@ class ExecutionEngine:
             if isinstance(result, self.di.get('response')):
                 result.request = request
                 logkws = self.logformatter.crawled(request, result, spider)
-                level, message, kwargs = self.di.get("log").logformatter_adapter(logkws)
                 if logkws is not None:
+                    level, message, kwargs = self.di.get("log").logformatter_adapter(logkws)
                     self.logger.log(level, message, **kwargs)
                 await self.signals.send_catch_log(signals.response_received,
                                                   response=result, request=request, spider=spider)

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 from typing import Any, Callable
 
 from w3lib.url import safe_url_string
@@ -37,8 +38,13 @@ class Request:
         self.callback = callback
         self.errback = errback
 
-        self.cookies = cookies or {}
-        self.headers = headers or {}
+        self.cookies = dict(cookies) if cookies else {}
+        if headers is None:
+            self.headers = {}
+        elif type(headers) is dict:
+            self.headers = dict(headers)
+        else:
+            self.headers = copy.copy(headers)
         self.dont_filter = dont_filter
 
         self._meta = dict(meta) if meta else None
@@ -80,7 +86,7 @@ class Request:
         return self._body
 
     def _set_body(self, body: Any) -> None:
-        self._body = body or None
+        self._body = body
 
     body = property(_get_body, _set_body)
 
@@ -88,7 +94,7 @@ class Request:
         return self._json
     
     def _set_json(self, json: Any) -> None:
-        self._json = json or None
+        self._json = json
 
     json = property(_get_json, _set_json)
 
@@ -109,7 +115,7 @@ class Request:
         """Create a new Request with the same attributes except for those
         given new values.
         """
-        for x in ['url', 'method', 'headers', 'body', 'cookies', 'meta', 'flags',
+        for x in ['url', 'method', 'headers', 'body', 'json', 'cookies', 'meta', 'flags',
                   'encoding', 'priority', 'dont_filter', 'callback', 'errback', 'cb_kwargs']:
             kwargs.setdefault(x, getattr(self, x))
         cls = kwargs.pop('cls', self.__class__)

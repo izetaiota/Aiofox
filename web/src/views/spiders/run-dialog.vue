@@ -127,9 +127,10 @@
 
   /** 名称写得不合法的行：和命令行一样只认字母、数字、下划线开头 */
   const badRows = computed(() =>
-    [...args.value, ...settings.value].filter(
-      (row) => row.name && !/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(row.name)
-    )
+    [...args.value, ...settings.value].filter((row) => {
+      const name = row.name.trim()
+      return Boolean(name) && !/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(name)
+    })
   )
 
   const toPairs = (rows: PairRow[]) =>

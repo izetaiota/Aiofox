@@ -169,6 +169,8 @@
   onMounted(async () => {
     try {
       info.value = await fetchSystemInfo()
+    } catch {
+      // ignore; fallback info stays rendered
     } finally {
       loading.value = false
     }

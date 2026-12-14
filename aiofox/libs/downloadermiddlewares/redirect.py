@@ -30,6 +30,13 @@ _BODY_HEADERS = ('Content-Type', 'Content-Length', 'Transfer-Encoding')
 _CREDENTIAL_HEADERS = ('Cookie', 'Authorization', 'Proxy-Authorization')
 
 
+def _origin_key(parsed: Any) -> tuple[str, str | None, int | None]:
+    port = parsed.port
+    if port is None:
+        port = 443 if parsed.scheme == 'https' else (80 if parsed.scheme == 'http' else None)
+    return (parsed.scheme, parsed.hostname, port)
+
+
 class RedirectMiddleware:
     """Follow redirects in the engine, up to ``REDIRECT_MAX_TIMES`` times.
 
@@ -108,7 +115,7 @@ class RedirectMiddleware:
             headers=headers_of(request).copy(),
         )
         dropped: tuple[str, ...] = _BODY_HEADERS if becomes_get else ()
-        if urlparse(request.url).hostname != urlparse(url).hostname:
+        if _origin_key(urlparse(request.url)) != _origin_key(urlparse(url)):
             dropped += _CREDENTIAL_HEADERS
         for name in dropped:
             delete_header(redirected.headers, name)

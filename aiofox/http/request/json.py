@@ -10,12 +10,12 @@ class JsonRequest(Request):
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         jsondata = kwargs.pop('jsondata', None)
-        if jsondata and kwargs.get('method') is None:
+        if jsondata is not None and kwargs.get('method') is None:
             kwargs['method'] = 'POST'
 
         super().__init__(*args, **kwargs)
 
-        if jsondata:
+        if jsondata is not None:
             if self.method == 'POST':
                 self.headers.setdefault(
                     b'Content-Type', [b'application/json'])

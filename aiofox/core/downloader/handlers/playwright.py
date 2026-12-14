@@ -178,6 +178,10 @@ class PlaywrightDownloadHandler:
                 if cookies:
                     await context.add_cookies(cookies)
                 response = await self._render(context, request, blocked)
+            except asyncio.CancelledError:
+                if session_id is None:
+                    await self.pool.discard(context, session_id)
+                raise
             except Exception as exc:
                 # let a pending disconnect notification arrive before testing the connection
                 await asyncio.sleep(0)

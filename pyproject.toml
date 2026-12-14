@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68.0"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -24,7 +24,7 @@ keywords = [
     "python3",
 ]
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 5 - Production/Stable",
     "Framework :: AsyncIO",
     "Operating System :: Unix",
     "Operating System :: Microsoft :: Windows",
@@ -52,8 +52,16 @@ dependencies = [
 all = [
     "cryptography",
     "httpx[http2]>=0.23.0",
+    "httpx[socks]",
+    "requests[socks]",
+    "aiohttp-socks",
     "curl_cffi",
+    "pyhttpx",
     "pika",
+    "playwright",
+    "Pillow>=10",
+    "pymongo>=4.6",
+    "pymysql>=1.1",
 ]
 aiohttp = ["aiohttp", "cryptography"]
 httpx = ["httpx[http2]>=0.23.0"]

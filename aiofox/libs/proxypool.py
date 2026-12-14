@@ -200,13 +200,12 @@ class ProxyPool:
     def replace_all(self, urls: Iterable[str]) -> tuple[list[Proxy], list[Proxy]]:
         """Make the pool hold *urls* and nothing else. The proxies that stay keep their record.
         Returns (added, removed)."""
-        keep = set()
-        for url in urls:
-            keep.add(normalize(url, self.scheme))
+        items = [u for u in urls if u and u.strip()]
+        keep = {normalize(url, self.scheme) for url in items}
         removed = [proxy for url, proxy in list(self._proxies.items()) if url not in keep]
         for proxy in removed:
             del self._proxies[proxy.url]
-        return self.add_all(urls), removed
+        return self.add_all(items), removed
 
     def take(self, exclude: Iterable[str] = ()) -> Proxy | None:
         """The proxy for the next request, or ``None`` when there is none to use:

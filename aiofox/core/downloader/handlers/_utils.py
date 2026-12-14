@@ -5,9 +5,30 @@ import random
 import ssl
 
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 from anti_header import Headers
 from anti_useragent.utils.cipers import generate_cipher
+
+
+def redact_proxy(proxy: Any) -> str:
+    """Return a log-safe string representation of *proxy* with credentials masked."""
+    if isinstance(proxy, dict):
+        return str({scheme: redact_proxy(url) for scheme, url in proxy.items()})
+    text = str(proxy or '')
+    if not text:
+        return ''
+    try:
+        parts = urlsplit(text)
+    except ValueError:
+        return '***'
+    if parts.username is None and parts.password is None:
+        return text
+    host = parts.hostname or ''
+    if ':' in host and not host.startswith('['):
+        host = f'[{host}]'
+    port = f':{parts.port}' if parts.port is not None else ''
+    return urlunsplit((parts.scheme, f'***@{host}{port}', parts.path, parts.query, parts.fragment))
 
 
 def request_headers(request: Any) -> Any:
@@ -18,7 +39,7 @@ def request_headers(request: Any) -> Any:
     return headers
 
 
-def cipher_context(logger: Any) -> ssl.SSLContext | None:
+def cipher_context(logger: Any, verify: bool = True) -> ssl.SSLContext | None:
     """A default TLS context with one of the random cipher suites of anti_useragent.
 
     ``None`` (the library's own default) when the suite cannot be installed;
@@ -26,6 +47,9 @@ def cipher_context(logger: Any) -> ssl.SSLContext | None:
     """
     try:
         context = ssl.create_default_context()
+        if not verify:
+            context.check_hostname = False
+            context.verify_mode = ssl.CERT_NONE
         context.set_ciphers(generate_cipher())
         return context
     except Exception as exc:

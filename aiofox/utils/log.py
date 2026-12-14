@@ -83,6 +83,13 @@ def _log_file_path(settings: Settings) -> str | None:
     return settings.get("LOG_FILENAME", f"{settings.get('BOT_NAME', 'aiofox')}.log")
 
 
+def _local_host() -> str:
+    try:
+        return socket.gethostbyname(socket.gethostname())
+    except OSError:
+        return '127.0.0.1'
+
+
 def set_log_config(formatter: str, settings: Settings) -> dict[str, Any]:
     use_console_icon = _get_bool_setting(settings, "LOG_ICON", True) and _supports_unicode_icons(sys.stdout)
     console_formatter = formatter if use_console_icon else _strip_level_icon(formatter)
@@ -97,7 +104,7 @@ def set_log_config(formatter: str, settings: Settings) -> dict[str, Any]:
                 }
             ],
             "extra": {
-                "host": socket.gethostbyname(socket.gethostname()),
+                "host": _local_host(),
                 'log_name': settings.get("BOT_NAME", 'default'),
                 'type': 'None'
             },

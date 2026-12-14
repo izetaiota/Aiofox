@@ -16,6 +16,7 @@ import os
 import socket
 import uuid
 
+from contextlib import suppress
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
@@ -213,8 +214,10 @@ class NodeStatus:
 
     async def spider_closed(self, spider: Spider, reason: str | None) -> None:
         if self.task is not None:
-            self.task.cancel()
-            self.task = None
+            task, self.task = self.task, None
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
         # kept for longer: `aiofox nodes` shows how the crawl ended
         await self.post(spider, reason or 'closed', live_for=self.ttl)
         await self.server.aclose()

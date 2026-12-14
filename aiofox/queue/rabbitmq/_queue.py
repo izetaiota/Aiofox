@@ -9,7 +9,8 @@ from aiofox.queue import BaseQueue
 
 class PriorityQueue(BaseQueue):
     def qsize(self) -> int:
-        return self.server.get_waiting_message_count()
+        declared = self.server.queue_declare(queue=self.key, passive=True)
+        return int(declared.method.message_count)
 
     def push(self, request: dict) -> None:
         data = self._encode_request(request)
@@ -57,8 +58,8 @@ class RabbitMq:
     def validator(params: dict) -> dict:
         params.setdefault('host', '127.0.0.1')
         params.setdefault('port', 5672)
-        params.setdefault('username', 'admin')
-        params.setdefault('password', 'admin')
+        params.setdefault('username', None)
+        params.setdefault('password', None)
         params.setdefault('max_priority', 100)
         params.setdefault('key', 'rabbitmq:queue')
         return params
@@ -66,16 +67,16 @@ class RabbitMq:
     @property
     def get_channel(self) -> Any:
         if not self.__mq_instance:
-            connection = pika.BlockingConnection(
-                pika.ConnectionParameters(
-                    host=self.kwargs['host'],
-                    port=self.kwargs['port'],
-                    credentials=pika.PlainCredentials(
-                        username=self.kwargs['username'],
-                        password=self.kwargs['password']
-                    )
+            conn_kwargs: dict[str, Any] = {
+                'host': self.kwargs['host'],
+                'port': self.kwargs['port'],
+            }
+            if self.kwargs.get('username') and self.kwargs.get('password'):
+                conn_kwargs['credentials'] = pika.PlainCredentials(
+                    username=self.kwargs['username'],
+                    password=self.kwargs['password'],
                 )
-            )
+            connection = pika.BlockingConnection(pika.ConnectionParameters(**conn_kwargs))
             channel = connection.channel()
             channel.queue_declare(
                 queue=self.kwargs['key'],
@@ -109,7 +110,9 @@ def priority_queue(key: str, mq: dict) -> PriorityQueue:
     run()
 
     """
-    server = RabbitMq(**mq).get_channel
+    params = dict(mq)
+    params.setdefault('key', key)
+    server = RabbitMq(**params).get_channel
     return PriorityQueue(server=server, key=key)
 
 

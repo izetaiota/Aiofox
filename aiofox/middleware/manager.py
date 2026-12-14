@@ -114,9 +114,9 @@ class MiddlewareManager:
                     input_ = await cb(input_, *a, **kw)
                 else:
                     input_ = cb(input_, *a, **kw)
-            except (Exception, BaseException):
-                if iscoroutinefunction(cb):
+            except Exception:
+                if iscoroutinefunction(eb):
                     input_ = await eb(input_, *a, **kw)
                 else:
                     input_ = eb(input_, *a, **kw)
-            return input_
+        return input_

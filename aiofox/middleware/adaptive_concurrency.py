@@ -41,7 +41,7 @@ class AdaptiveConcurrencyMiddleware:
 
         # State
         self.response_times: deque[float] = deque(maxlen=self.window_size)
-        self.last_adjustment_time = time.time()
+        self.last_adjustment_time = time.monotonic()
         self.current_concurrency = self.settings.getint('CONCURRENT_REQUESTS', 16)
         # The downloader does not exist while middlewares are being created. It
         # already read CONCURRENT_REQUESTS itself, so there is nothing to push yet.
@@ -60,7 +60,7 @@ class AdaptiveConcurrencyMiddleware:
             return None
 
         # Store request start time
-        request.meta['request_start_time'] = time.time()
+        request.meta['request_start_time'] = time.monotonic()
         return None
 
     async def process_response(self, request: Request, response: Response, spider: Any) -> Response:
@@ -68,11 +68,11 @@ class AdaptiveConcurrencyMiddleware:
             return response
 
         # Calculate response time
-        response_time = time.time() - request.meta['request_start_time']
+        response_time = time.monotonic() - request.meta['request_start_time']
         self.response_times.append(response_time)
 
         # Adjust concurrency if needed
-        current_time = time.time()
+        current_time = time.monotonic()
         if (current_time - self.last_adjustment_time) >= self.adjustment_interval and len(self.response_times) >= self.window_size:
             self._adjust_concurrency()
             self.last_adjustment_time = current_time

@@ -9,4 +9,3 @@ PyDispatcher
 redis
 anyio
 loguru
-pika

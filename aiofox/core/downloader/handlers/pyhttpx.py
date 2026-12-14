@@ -9,6 +9,7 @@ import pyhttpx
 from anti_header import Headers
 
 from aiofox.core.downloader.handlers._errors import raise_download_error
+from aiofox.core.downloader.handlers._utils import redact_proxy
 
 if TYPE_CHECKING:
     from aiofox.crawler import Crawler
@@ -50,8 +51,9 @@ class PyHttpxDownloadHandler:
         }
 
         if request.meta.get("proxy"):
-            pyhttpx_client_session['proxies'] = {'https': request.meta["proxy"]}
-            self.logger.debug(f"use {request.meta['proxy']} crawling: {request.url}")
+            proxy = request.meta["proxy"]
+            pyhttpx_client_session['proxies'] = {'http': proxy, 'https': proxy}
+            self.logger.debug(f"use {redact_proxy(proxy)} crawling: {request.url}")
         
         session_args = {'http2': True}
         try:
@@ -61,7 +63,7 @@ class PyHttpxDownloadHandler:
             raise_download_error(e, request, self.logger)
 
         return self.di.get("response")(
-            str(request.url),
+            str(getattr(response, 'url', None) or request.url),
             status=response.status_code,
             headers=response.headers,
             body=response.content,
@@ -69,4 +71,4 @@ class PyHttpxDownloadHandler:
             _response=response)
 
     async def close(self) -> None:
-        await asyncio.sleep(0.1)
+        return None

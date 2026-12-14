@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+import inspect
 from typing import TYPE_CHECKING, Any
 
 from aiofox.queue.compat import COMPAT_TYPE
@@ -64,4 +65,6 @@ class BaseQueue:
         # redis.asyncio deprecates close() in favour of aclose()
         close = getattr(self.server, "aclose", None) or getattr(self.server, "close", None)
         if close is not None:
-            await close()
+            result = close()
+            if inspect.isawaitable(result):
+                await result

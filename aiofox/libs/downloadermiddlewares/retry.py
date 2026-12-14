@@ -99,7 +99,8 @@ class RetryMiddleware:
         return None
 
     def _backoff_delay(self, retries: int, retry_after: float | None = None) -> float:
-        delay = min(self.backoff_base * (2 ** (retries - 1)), self.backoff_max)
+        exponent = min(max(retries - 1, 0), 60)
+        delay = min(self.backoff_base * (2 ** exponent), self.backoff_max)
         if retry_after is not None:
             # never longer than RETRY_MAX_AFTER: a larger value is not retried at all
             delay = max(delay, retry_after)

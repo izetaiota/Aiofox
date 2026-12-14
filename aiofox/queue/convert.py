@@ -48,9 +48,11 @@ def request_to_dict(request: Request, spider: Spider | None = None) -> dict[str,
     }
     _body = getattr(request, "body")
     _json = getattr(request, "json")
-    if _body and isinstance(_body, dict) or _json and isinstance(_json, dict):
-        base_cls = request.__class__.__bases__[0]
-        d['_class'] = base_cls.__module__ + '.' + base_cls.__name__
+    if (_body is not None and isinstance(_body, dict)) or (_json is not None and isinstance(_json, (dict, list))):
+        req_cls = request.__class__
+        if req_cls.__name__ == 'Inner' and req_cls.__module__ == 'aiofox.inject':
+            req_cls = req_cls.__bases__[0]
+        d['_class'] = req_cls.__module__ + '.' + req_cls.__name__
     return d
 
 
@@ -67,6 +69,8 @@ def request_from_dict(d: dict[str, Any], spider: Spider | None = None) -> Any:
     if eb and spider:
         eb = _get_method(spider, eb)
     request_cls = load_object(d['_class']) if '_class' in d else Request
+    if not (isinstance(request_cls, type) and issubclass(request_cls, Request)):
+        raise ValueError(f"Invalid request class {d.get('_class')!r}: must be a subclass of Request")
 
     # the payload is stored as the request held it: whatever the class, a plain
     # Request with a POST body included (a JSON queue keeps a bytes body as

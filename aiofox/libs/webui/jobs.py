@@ -443,6 +443,8 @@ class JobManager:
             taken.append(job)
             if job.state == RUNNING and self._over(job):
                 self._settle(job, None)  # over before it was ever seen: nothing more will be said of it
+        if taken:
+            self._prune()
         return taken
 
     @staticmethod
@@ -455,6 +457,7 @@ class JobManager:
 
     def tick(self) -> None:
         """One look at the running jobs: what they wrote, and whether any is over."""
+        settled = False
         for job in list(self.jobs.values()):
             if job.state != RUNNING:
                 continue
@@ -463,6 +466,9 @@ class JobManager:
                 live.wake()
             if job.id not in self.processes and self._over(job):
                 self._settle(job, None)
+                settled = True
+        if settled:
+            self._prune()
 
     def follow(self, job: Job) -> JobLive:
         """The job's lines, items and snapshot, read from its directory now if this is the first time."""
@@ -606,6 +612,7 @@ class JobManager:
         live = self.follow(job)
         live.poll(self.directory / job.id)
         self._settle(job, exit_code)
+        self._prune()
         live.wake()
 
     def _spawn(self, coroutine: Coroutine[Any, Any, None]) -> None:

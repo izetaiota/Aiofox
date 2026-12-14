@@ -22,10 +22,13 @@ def _request_byte2str(obj: dict[str, Any]) -> dict[str, Any]:
         body = dumps_compact(body)
     _headers = {}
     for k, v in (obj.get('headers') or {}).items():
-        if isinstance(k, bytes) or isinstance(v, bytes):
-            _headers.update({to_unicode(k, encoding=_encoding): to_unicode(b','.join(v), encoding=_encoding)})
+        if isinstance(k, bytes) or isinstance(v, bytes) or (
+            isinstance(v, (list, tuple)) and any(isinstance(item, bytes) for item in v)
+        ):
+            val = b','.join(v) if isinstance(v, (list, tuple)) else v
+            _headers[to_unicode(k, encoding=_encoding)] = to_unicode(val, encoding=_encoding)
         else:
-            _headers.update({k: v})
+            _headers[k] = v
     obj.update({
         'body': body,
         'headers': _headers

@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import importlib.util
 import time
+from contextlib import suppress
 
 from weakref import WeakKeyDictionary
 from typing import TYPE_CHECKING, Any
@@ -141,7 +142,7 @@ class ProxyPoolMiddleware:
         self._started[request] = time.monotonic()
         self._count('proxy/assigned', spider=spider)
 
-    def process_response(self, request: Request, response: Response, spider: Any) -> Response:
+    def process_response(self, request: Request, response: Response, spider: Any) -> Response | Request:
         if not request.meta.get('proxy_pool'):
             return response
         proxy = self.pool.get(request.meta.get('proxy'))
@@ -149,6 +150,7 @@ class ProxyPoolMiddleware:
             return response
         if response.status in self.PROXY_STATUSES:
             self._failed(proxy, spider)
+            return self._swap_proxy(request, proxy, spider) or response
         else:
             self.pool.report_success(proxy, self._elapsed(request))
             self._count(f'proxy/success/{proxy.label}', spider=spider)
@@ -160,6 +162,9 @@ class ProxyPoolMiddleware:
         proxy = self.pool.get(request.meta.get('proxy'))
         if proxy is not None:
             self._failed(proxy, spider)
+        return self._swap_proxy(request, proxy, spider)
+
+    def _swap_proxy(self, request: Request, proxy: Proxy | None, spider: Any) -> Request | None:
         failed = request.meta.setdefault('proxy_failed', [])
         if proxy is not None and proxy.url not in failed:
             failed.append(proxy.url)
@@ -193,9 +198,12 @@ class ProxyPoolMiddleware:
             self._tasks.append(asyncio.create_task(self._keep_checking()))
 
     async def spider_closed(self, spider: Any, reason: str) -> None:
-        for task in self._tasks:
+        tasks, self._tasks = self._tasks, []
+        for task in tasks:
             task.cancel()
-        self._tasks = []
+        if tasks:
+            with suppress(asyncio.CancelledError):
+                await asyncio.gather(*tasks, return_exceptions=True)
         client, self._client = self._client, None
         if client is not None:
             await client.aclose()
@@ -219,7 +227,13 @@ class ProxyPoolMiddleware:
     async def check_all(self) -> None:
         """Try every proxy of the pool that is not dead through the health check URL."""
         proxies = [proxy for proxy in self.pool if not proxy.dead]
-        answers = await asyncio.gather(*(self._check(proxy) for proxy in proxies))
+        sem = asyncio.Semaphore(32)
+
+        async def _guarded(proxy: Proxy) -> bool:
+            async with sem:
+                return await self._check(proxy)
+
+        answers = await asyncio.gather(*(_guarded(proxy) for proxy in proxies))
         for proxy, ok in zip(proxies, answers):
             if ok:
                 proxy.check_failures = 0

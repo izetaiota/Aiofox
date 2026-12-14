@@ -187,17 +187,29 @@
     }
   }
 
+  let initialLoad = true
   const reload = () => {
     current.value = 1
     loading.value = true
     refresh()
       .catch(() => undefined)
-      .finally(() => (loading.value = false))
+      .finally(() => {
+        loading.value = false
+        initialLoad = false
+      })
   }
 
-  reload()
-  // 定时刷新失败（比如网络抖动）不打扰：下一次再看
-  useVisibleInterval(() => refresh().catch(() => undefined), 2000)
+  // 定时刷新失败（比如网络抖动）不打扰：下一次再看；首次挂载由 useVisibleInterval 立即触发
+  useVisibleInterval(() => {
+    if (initialLoad) {
+      initialLoad = false
+      loading.value = true
+      return refresh()
+        .catch(() => undefined)
+        .finally(() => (loading.value = false))
+    }
+    return refresh().catch(() => undefined)
+  }, 2000)
 
   const pagination = computed(() => ({
     current: current.value,
@@ -207,7 +219,7 @@
 
   const onPageChange = (value: number) => {
     current.value = value
-    refresh()
+    refresh().catch(() => undefined)
   }
   const onSizeChange = (value: number) => {
     size.value = value
@@ -230,15 +242,23 @@
   const openJob = (job: Job) => router.push({ name: 'JobDetail', params: { id: job.id } })
 
   const stop = async (job: Job) => {
-    await fetchStopJob(job.id)
-    ElMessage.info(t('aiofox.jobs.stopAsked'))
-    await refresh()
+    try {
+      await fetchStopJob(job.id)
+      ElMessage.info(t('aiofox.jobs.stopAsked'))
+      await refresh()
+    } catch {
+      // 请求层已统一提示错误
+    }
   }
 
   const rerun = async (job: Job) => {
-    const again = await fetchRerunJob(job.id)
-    ElMessage.success(t('aiofox.jobs.started', { id: again.id }))
-    await refresh()
+    try {
+      const again = await fetchRerunJob(job.id)
+      ElMessage.success(t('aiofox.jobs.started', { id: again.id }))
+      await refresh()
+    } catch {
+      // 请求层已统一提示错误
+    }
   }
 
   const remove = async (job: Job) => {
@@ -251,8 +271,12 @@
     } catch {
       return
     }
-    await fetchDeleteJob(job.id)
-    await refresh()
+    try {
+      await fetchDeleteJob(job.id)
+      await refresh()
+    } catch {
+      // 请求层已统一提示错误
+    }
   }
 
   const clearEnded = async () => {
@@ -265,9 +289,13 @@
     } catch {
       return
     }
-    const { deleted } = await fetchClearJobs()
-    ElMessage.success(t('aiofox.jobs.cleared', { n: deleted }))
-    reload()
+    try {
+      const { deleted } = await fetchClearJobs()
+      ElMessage.success(t('aiofox.jobs.cleared', { n: deleted }))
+      reload()
+    } catch {
+      // 请求层已统一提示错误
+    }
   }
 </script>
 

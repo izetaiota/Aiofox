@@ -66,8 +66,6 @@ class Crawler:
         self.crawling = True
 
         try:
-            if not self.spider.start_urls and "memory" in self.settings['SCHEDULER']:
-                raise self.di.get("exceptions").UsageError("Crawler not found task exists in spider.start_urls.")
             await self.DI.inject_runner()
             self.engine = self._create_engine()
             start_requests = await self.di.get("tools").async_generator_wrapper(self.spider.start_requests())
@@ -77,7 +75,9 @@ class Crawler:
             self.logger.error(f"crawler: {traceback.format_exc()}")
             self.crawling = False
             if self.engine is not None:
-                await self.engine.close()
+                if getattr(self.engine, 'slot', None) is not None and getattr(self.engine, 'spider', None) is not None:
+                    await self.engine.close_spider(self.spider, reason='error')
+                await self.engine.stop()
             raise e
 
     def load(self, key: str) -> Any:
@@ -120,6 +120,7 @@ class CrawlerProcess:
         self.bootstrap_failed = False
         # what run() waits for in every batch of crawlers: the shutdown cancels them
         self._group: list[asyncio.Future[list[Any]]] = []
+        self._loop: asyncio.AbstractEventLoop | None = None
         install_shutdown_handlers(self._signal_shutdown)
         self._configure_logging(settings)
         self.di.get("log").std_log_aiofox_info(settings)
@@ -187,6 +188,7 @@ class CrawlerProcess:
         return await asyncio.gather(*[c.stop() for c in list(self.crawlers)])
 
     async def run(self) -> None:
+        self._loop = asyncio.get_running_loop()
         for crawler in self.crawlers:
             self.active_crawler(crawler)
         while self._active:
@@ -208,9 +210,10 @@ class CrawlerProcess:
             task.cancel()
         for group in self._group:
             group.cancel()
-        current_task = asyncio.all_tasks()
-        for ct in current_task:
-            ct.cancel()
+        current = asyncio.current_task()
+        for ct in asyncio.all_tasks():
+            if ct is not current:
+                ct.cancel()
         await asyncio.sleep(1)
         await self.stop()
 
@@ -244,19 +247,31 @@ class CrawlerProcess:
     async def _force_stop_reactor(self) -> None:
         asyncio.get_running_loop().stop()
 
+    def _schedule_coro(self, coro_fn: Any) -> None:
+        loop: asyncio.AbstractEventLoop | None
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            loop = self._loop
+            if loop is not None and loop.is_running():
+                target_loop = loop
+                target_loop.call_soon_threadsafe(lambda: target_loop.create_task(coro_fn()))
+            return
+        loop.create_task(coro_fn())
+
     def _signal_shutdown(self, signum: int, _: Any) -> None:
         install_shutdown_handlers(self._signal_kill)
         signame = signal_names[signum]
         self.logger.info("Received {signame}, shutting down gracefully. Send again to force ",
                     **{'signame': signame})
-        asyncio.create_task(self._graceful_stop_reactor())
+        self._schedule_coro(self._graceful_stop_reactor)
 
     def _signal_kill(self, signum: int, _: Any) -> None:
         install_shutdown_handlers(signal.SIG_IGN)
         signame = signal_names[signum]
         self.logger.info('Received {signame} twice, forcing unclean shutdown',
                     **{'signame': signame})
-        asyncio.create_task(self._force_stop_reactor())
+        self._schedule_coro(self._force_stop_reactor)
 
     def start(self) -> None:
         self.di.get("tools").install_event_loop_tips()

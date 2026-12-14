@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Generator
+from collections.abc import Generator, Mapping
 from contextlib import suppress
+from http.cookies import SimpleCookie
 from typing import Any, Callable
 
 import json
@@ -14,6 +15,7 @@ from parsel import Selector
 
 from aiofox.http import Request
 from aiofox.http.response import Response
+from aiofox.utils.headers import get_header
 from aiofox.utils.tools import to_unicode, memoizemethod_noargs, call_helper
 
 
@@ -22,7 +24,7 @@ class TextResponse(Response):
     _DEFAULT_ENCODING = 'ascii'
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
-        self._encoding = kwargs.pop('encoding', None) or "utf-8"
+        self._encoding = kwargs.pop('encoding', None)
         self._cached_benc: str | None = None
         self._cached_ubody: str | None = None
         self._cached_selector: Selector | None = None
@@ -34,9 +36,30 @@ class TextResponse(Response):
         cookies: dict[str, str] = {}
         if cookies_raw is None:
             return cookies
-        cookies_str = str(cookies_raw)
-        for cookie in re.findall(r'Set-Cookie: (.*?)=(.*?); Domain', cookies_str, re.S):
-            cookies[cookie[0]] = cookie[1]
+        if isinstance(cookies_raw, Mapping):
+            for name, value in cookies_raw.items():
+                cookies[str(name)] = str(getattr(value, 'value', value))
+            return cookies
+        items = cookies_raw if isinstance(cookies_raw, (list, tuple)) else str(cookies_raw).splitlines()
+        for entry in items:
+            line = entry.decode('utf-8', 'replace') if isinstance(entry, bytes) else str(entry)
+            stripped = line.strip()
+            if not stripped:
+                continue
+            if stripped.lower().startswith('set-cookie:'):
+                stripped = stripped[len('set-cookie:'):].strip()
+            jar: SimpleCookie = SimpleCookie()
+            try:
+                jar.load(stripped)
+            except Exception:
+                jar = SimpleCookie()
+            if jar:
+                for name, morsel in jar.items():
+                    cookies[name] = morsel.value
+            else:
+                match = re.match(r'^([^=;\s]+)=([^;]*)', stripped)
+                if match:
+                    cookies[match.group(1)] = match.group(2)
         return cookies
 
     def _set_url(self, url: str) -> None:
@@ -49,8 +72,7 @@ class TextResponse(Response):
         self._body = b''  # used by encoding detection
         if isinstance(body, str):
             if self._encoding is None:
-                raise TypeError('Cannot convert unicode body - %s has no encoding' %
-                                type(self).__name__)
+                self._encoding = 'utf-8'
             self._body = body.encode(self._encoding)
         else:
             super()._set_body(body)
@@ -98,12 +120,12 @@ class TextResponse(Response):
 
     @memoizemethod_noargs
     def _headers_encoding(self) -> str | None:
-        content_type = self.headers.get(b'Content-Type', b'')
-        return http_content_type_encoding(to_unicode(content_type))
+        content_type = get_header(self.headers, 'Content-Type', '')
+        return http_content_type_encoding(content_type)
 
     def _body_inferred_encoding(self) -> str:
         if self._cached_benc is None:
-            content_type = to_unicode(self.headers.get(b'Content-Type', b''))
+            content_type = get_header(self.headers, 'Content-Type', '')
             benc, ubody = html_to_unicode(content_type, self.body,
                                           auto_detect_fun=self._auto_detect_fun,
                                           default_encoding=self._DEFAULT_ENCODING)

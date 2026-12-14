@@ -46,7 +46,7 @@ class Spider:
             yield self.di.get('request')(url, dont_filter=True)
 
     async def _parse(self, response: Response, **kwargs: Any) -> Any:
-        return self.parse(response)
+        return self.parse(response, **kwargs)
 
     async def parse(self, response: Response) -> None:
         raise NotImplementedError(f'{self.__class__.__name__}.parse callback is not defined')

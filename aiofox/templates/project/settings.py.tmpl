@@ -59,22 +59,22 @@ NEWSPIDER_MODULE = 'spiders'
 
 # message config
 # RABBITMQ_TCP = {
-#     "host": "172.16.8.147",
+#     "host": "127.0.0.1",
 #     # "port": 5672,
-#     # "username": "admin",
-#     # "password": "admin",
+#     # "username": "guest",
+#     # "password": "",
 #     # "key": "message:queue",
 #     # "max_priority": 100
 # }
 # QUEUE_KEY = '%(spider)s:requests'
 
 # REDIS_TCP = {
-#     "host": "172.16.7.172",
+#     "host": "127.0.0.1",
 #     "port": 6379,
-#     "password": "123456",
-#     "db": 15
+#     # "password": "",
+#     "db": 0
 # }
-# REDIS_URI = "redis://:123456@172.16.7.172:6379/1"
+# REDIS_URI = "redis://127.0.0.1:6379/1"
 
 # Redis 队列可靠性参数（worker 被强杀不丢单，见 doc/persistence.md）
 # REDIS_WORKER_TTL = 30  # worker 多少秒没有心跳算作死亡，其在途请求由其它 worker 接手

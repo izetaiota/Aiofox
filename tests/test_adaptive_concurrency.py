@@ -63,7 +63,7 @@ class TestAdaptiveConcurrencyMiddleware(unittest.IsolatedAsyncioTestCase):
 
     async def test_process_response_calculates_time(self):
         """Test that process_response calculates the response time."""
-        start_time = time.time() - 0.3
+        start_time = time.monotonic() - 0.3
         self.request.meta['request_start_time'] = start_time
 
         result = await self.middleware.process_response(self.request, self.response, self.spider)
@@ -169,8 +169,8 @@ class TestAdaptiveConcurrencyWithRealDownloader(unittest.IsolatedAsyncioTestCase
         response = TextResponse(request.url, body=b'ok')
         for _ in range(5):
             await middleware.process_request(request, crawler.spider)
-            request.meta['request_start_time'] = time.time() - 0.1  # faster than the 0.5s target
-            middleware.last_adjustment_time = time.time() - 10
+            request.meta['request_start_time'] = time.monotonic() - 0.1  # faster than the 0.5s target
+            middleware.last_adjustment_time = time.monotonic() - 10
             await middleware.process_response(request, response, crawler.spider)
 
         # concurrency went up, both globally and on the per-domain slot

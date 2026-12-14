@@ -139,7 +139,7 @@ Scrapy 的 Item / ItemLoader、校验、清洗、多条 Pipeline 链（入库、
 
 | 能力 | Aiofox 现状 | 差距与待办 |
 |---|---|---|
-| CLI 基础命令 | ✅ `startproject`、`genspider`、`onespider`、`crawl`、`runspider`、`version`；`v0.1.x` 新增 `new`、`run`；`v0.2.x` 新增 `shell`、`list`；`v1.0.x` 新增 `newplugin`、`plugins`、`nodes` | — |
+| CLI 基础命令 | ✅ `startproject`、`genspider`、`onespider`、`crawl`、`runspider`、`version`；`v0.1.x` 新增 `new`、`run`；`v0.2.x` 新增 `shell`、`list`；`v1.0.x` 新增 `web`、`newplugin`、`plugins`、`nodes` | — |
 | 交互调试 | 🟡 部分实现（v0.2.x）：`aiofox shell`（`fetch` / `view` / `await_`、`--snapshot` / `-c` / 标准输入 / `--spider`，下载走真实引擎与中间件）与 `aiofox list` 已实现（`aiofox/commands/shell.py`、`aiofox/commands/list.py`，文档 [调试工具](./debugging.md)）；`parse`、`fetch`、`bench` 命令仍无 | `parse`、`fetch`、`bench` |
 | 完整文档 | ✅ `doc/` 下 24 篇（快速开始、架构、配置参考、组件、示例、FAQ、API、迁移、测试贡献、中英文索引、Playwright、续爬与 Redis、内置中间件与缓存、文件与图片管道、调试工具、差距分析、运行指标与 Prometheus、代理池与反爬检测、Web UI、本地抓包配合图片管道、数据库管道、插件、分布式分片与节点状态）+ `CHANGELOG.md` + 根目录的英文贡献指南 `CONTRIBUTING.md`；`v0.2.x` 新增 `doc/persistence.md`、`doc/middlewares.md`、`doc/pipelines.md`、`doc/debugging.md`，`v0.3.x` 新增 `doc/metrics.md`、`doc/anti-block.md`，Web UI 阶段新增 `doc/webui.md`，`v1.0.x` 新增 `doc/databases.md`、`doc/plugins.md`、`doc/distributed.md` | — |
 | 示例 | ✅ `doc/examples.md` 17 个场景（`v0.2.x` 新增自动路由、HTTP 缓存、文件 / 图片管道、断点续爬四节，`v0.3.x` 新增登录、JSON 接口、Redis 多进程三节，代理一节改为内置代理池，`v1.0.x` 新增分片一节）+ `example/` 十个示例：`v0.1.x` 的 `hybrid_quotes.py`（静态 HTTP + JS 渲染混合），`v0.2.x` 的 `auto_routing_quotes.py`（自动路由 + 截图），`v0.3.x` 的 `login_quotes.py`（CSRF 登录）、`ajax_quotes.py`（JSON 接口翻页）、`proxy_pool_quotes.py`（代理池 + 反爬检测）与 `redis_workers/`（多进程共享 Redis 队列 + 外部投递），以及 `boss_zhipin.py`（BOSS 直聘：浏览器会话、截取接口 JSON 的页面动作、反爬检测）与 `v1.0.x` 的 `redis_shards/`（分片抓取：每片一个队列、一个节点负责）。基线 `a367b42`：🟡 三个示例，缺登录态、代理池、分布式场景 | — |

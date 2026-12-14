@@ -1,22 +1,37 @@
 from __future__ import annotations
 
 import asyncio
-import warnings
+import ssl
 
 from typing import TYPE_CHECKING, Any
 
 import requests
-
-from anti_useragent.utils.cipers import generate_cipher
+from requests.adapters import HTTPAdapter
 
 from aiofox.core.downloader.handlers._errors import raise_download_error
-from aiofox.core.downloader.handlers._utils import request_headers
+from aiofox.core.downloader.handlers._utils import cipher_context, redact_proxy, request_headers
 
 if TYPE_CHECKING:
     from aiofox.crawler import Crawler
     from aiofox.http import Request, TextResponse
     from aiofox.settings import Settings
     from aiofox.spider import Spider
+
+
+class _CipherAdapter(HTTPAdapter):
+    """HTTPAdapter mounting a per-session SSLContext without mutating urllib3 globals."""
+
+    def __init__(self, ssl_context: ssl.SSLContext, **kwargs: Any) -> None:
+        self._ssl_context = ssl_context
+        super().__init__(**kwargs)
+
+    def init_poolmanager(self, connections: int, maxsize: int, block: bool = False, **pool_kwargs: Any) -> Any:
+        pool_kwargs['ssl_context'] = self._ssl_context
+        return super().init_poolmanager(connections, maxsize, block=block, **pool_kwargs)
+
+    def proxy_manager_for(self, proxy: str, **proxy_kwargs: Any) -> Any:
+        proxy_kwargs['ssl_context'] = self._ssl_context
+        return super().proxy_manager_for(proxy, **proxy_kwargs)
 
 
 class RequestsDownloadHandler:
@@ -45,6 +60,7 @@ class RequestsDownloadHandler:
         # the sessions waiting for a request, and every one made and not closed yet
         self._idle: list[requests.Session] = []
         self._sessions: list[requests.Session] = []
+        self._in_use: set[requests.Session] = set()
         self._closed = False
 
     @classmethod
@@ -55,18 +71,28 @@ class RequestsDownloadHandler:
     def from_crawler(cls, crawler: Crawler) -> RequestsDownloadHandler:
         return cls.from_settings(crawler.settings, crawler)
 
-    def _take(self) -> tuple[requests.Session, bool]:
+    def _take(self, use_ciphers: bool = False) -> tuple[requests.Session, bool]:
         """A session for a request, and whether it is kept afterwards."""
-        if not self.keep_alive:
-            return requests.Session(), False
+        if not self.keep_alive or use_ciphers:
+            session = requests.Session()
+            if use_ciphers:
+                ctx = cipher_context(self.logger, verify=self.verify)
+                if ctx is not None:
+                    session.mount('https://', _CipherAdapter(ctx))
+            self._in_use.add(session)
+            return session, False
         if self._idle:
-            return self._idle.pop(), True
+            session = self._idle.pop()
+            self._in_use.add(session)
+            return session, True
         session = requests.Session()
         self._sessions.append(session)
+        self._in_use.add(session)
         return session, True
 
     def _give_back(self, session: requests.Session, keep: bool) -> None:
         """The session of a request that is over: kept for the next ones, or closed."""
+        self._in_use.discard(session)
         if keep and not self._closed and len(self._idle) < self.IDLE_LIMIT:
             self._idle.append(session)
             return
@@ -76,14 +102,9 @@ class RequestsDownloadHandler:
 
     def _send(self, session: requests.Session, method: str, url: str,
               request_kwargs: dict[str, Any]) -> requests.Response:
-        """One request, in the worker thread; urllib3's warning about the
-        disabled verification is not repeated: the handler said it once."""
+        """One request, in the worker thread."""
         try:
-            # requests.packages.urllib3 is urllib3 itself, filed under another name
-            urllib3: Any = requests.packages.urllib3  # type: ignore[attr-defined]
-            with warnings.catch_warnings():
-                warnings.simplefilter('ignore', urllib3.exceptions.InsecureRequestWarning)
-                return session.request(method, url, **request_kwargs)
+            return session.request(method, url, **request_kwargs)
         finally:
             # cookies belong to the request and to the cookies middleware, not to the session
             session.cookies.clear()
@@ -92,6 +113,8 @@ class RequestsDownloadHandler:
         if not self.verify and not self._warned_no_verify:
             self._warned_no_verify = True
             self.logger.warning('TLS certificate verification is off (DOWNLOAD_TLS_VERIFY = False)')
+            urllib3: Any = requests.packages.urllib3  # type: ignore[attr-defined]
+            urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
         request_kwargs: dict[str, Any] = {
             'timeout': self.settings.get('DOWNLOAD_TIMEOUT'),
             'cookies': dict(request.cookies),
@@ -102,23 +125,16 @@ class RequestsDownloadHandler:
             "json": request.json,
         }
 
-        if request.meta.get('TLS_CIPHERS') or self.settings.get('TLS_CIPHERS'):
-            requests.adapters.DEFAULT_RETRIES = 10
-            # requests.packages.urllib3 is urllib3 itself, filed under another name
-            urllib3: Any = requests.packages.urllib3  # type: ignore[attr-defined]
-            urllib3.disable_warnings()
-            cipers_real = generate_cipher()
-            self.logger.debug(cipers_real)
-            urllib3.util.ssl_.DEFAULT_CIPHERS = cipers_real
+        use_ciphers = bool(request.meta.get('TLS_CIPHERS') or self.settings.get('TLS_CIPHERS'))
 
         if request.meta.get("proxy"):
             request_kwargs['proxies'] = {
                 'http': request.meta["proxy"],
                 'https': request.meta["proxy"]
             }
-            self.logger.debug(f"use {request.meta['proxy']} crawling: {request.url}")
+            self.logger.debug(f"use {redact_proxy(request.meta['proxy'])} crawling: {request.url}")
 
-        session, keep = self._take()
+        session, keep = self._take(use_ciphers=use_ciphers)
         try:
             response = await asyncio.to_thread(self._send, session, request.method, request.url, request_kwargs)
         except Exception as e:
@@ -136,7 +152,7 @@ class RequestsDownloadHandler:
 
     async def close(self) -> None:
         self._closed = True
-        sessions, self._sessions = self._sessions, []
-        self._idle.clear()
-        for session in sessions:
+        idle, self._idle = self._idle, []
+        self._sessions = [s for s in self._sessions if s in self._in_use]
+        for session in idle:
             session.close()

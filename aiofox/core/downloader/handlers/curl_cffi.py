@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, cast
 from curl_cffi.requests import AsyncSession
 
 from aiofox.core.downloader.handlers._errors import raise_download_error
-from aiofox.core.downloader.handlers._utils import request_headers
+from aiofox.core.downloader.handlers._utils import redact_proxy, request_headers
 from aiofox.utils.headers import delete_header, get_header, names
 
 if TYPE_CHECKING:
@@ -44,8 +44,10 @@ class CurlCffiDownloadHandler:
         self.keep_alive = settings.getbool('DOWNLOAD_KEEP_ALIVE')
         self.verify = settings.getbool('DOWNLOAD_TLS_VERIFY')
         self._warned_no_verify = False
-        # made on the first request, inside the running loop
+        # made on the first request, inside the running loop; explicit proxies use a
+        # session with trust_env=False so NO_PROXY does not bypass meta['proxy']
         self._session: AsyncSession | None = None
+        self._proxy_session: AsyncSession | None = None
         # the browsers CURL_IMPERSONATE names, none or one or several
         self.impersonate = self._impersonate(settings.get('CURL_IMPERSONATE'))
         # whether a request that imitates a browser goes with the browser's own User-Agent
@@ -143,22 +145,29 @@ class CurlCffiDownloadHandler:
         if browser:
             session_kwargs['impersonate'] = browser
 
-        if request.meta.get("proxy"):
+        explicit_proxy = bool(request.meta.get("proxy"))
+        if explicit_proxy:
             session_kwargs['proxies'] = {
                 'http': request.meta["proxy"],
                 'https': request.meta["proxy"]
             }
-            self.logger.debug(f"use {request.meta['proxy']} crawling: {request.url}")
+            self.logger.debug(f"use {redact_proxy(request.meta['proxy'])} crawling: {request.url}")
 
         try:
             # curl_cffi types the method as a literal: a request may carry any method name
             method = cast(Any, request.method)
             if self.keep_alive:
-                if self._session is None:
-                    self._session = AsyncSession()
-                response = await self._session.request(method, request.url, **session_kwargs)
+                if explicit_proxy:
+                    if self._proxy_session is None:
+                        self._proxy_session = AsyncSession(trust_env=False)
+                    session = self._proxy_session
+                else:
+                    if self._session is None:
+                        self._session = AsyncSession()
+                    session = self._session
+                response = await session.request(method, request.url, **session_kwargs)
             else:
-                async with AsyncSession() as session:
+                async with AsyncSession(trust_env=not explicit_proxy) as session:
                     response = await session.request(method, request.url, **session_kwargs)
             content = response.content
         except Exception as e:
@@ -174,5 +183,7 @@ class CurlCffiDownloadHandler:
 
     async def close(self) -> None:
         session, self._session = self._session, None
-        if session is not None:
-            await session.close()
+        proxy_session, self._proxy_session = self._proxy_session, None
+        for client in (session, proxy_session):
+            if client is not None:
+                await client.close()

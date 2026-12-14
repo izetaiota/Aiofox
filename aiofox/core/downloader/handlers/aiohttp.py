@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import asyncio
 import ssl
+from collections import OrderedDict
 import aiohttp
 
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit, urlunsplit
 
 from aiofox.core.downloader.handlers._errors import raise_download_error
-from aiofox.core.downloader.handlers._utils import cipher_context, cipher_index, request_headers
+from aiofox.core.downloader.handlers._utils import cipher_context, cipher_index, redact_proxy, request_headers
 from aiofox.exceptions import NotConfigured
 from aiofox.utils.tools import dumps_compact
 
@@ -43,6 +44,8 @@ class AioHttpDownloadHandler:
     di: Any
 
     SOCKS_SCHEMES = ('socks4', 'socks4a', 'socks5', 'socks5h')
+    # kinds of sessions kept at most (each SOCKS proxy gets its own connector)
+    CLIENT_LIMIT = 64
     # sessions kept per kind for the requests to come; a busier moment makes more, closed once over
     IDLE_LIMIT = 4
     CIPHER_SESSIONS = 4
@@ -55,7 +58,7 @@ class AioHttpDownloadHandler:
         self._warned_no_verify = False
         # the sessions waiting for a request, by (cipher suite, SOCKS proxy): -1 is the suite "none",
         # '' the proxy "none or taken with the request"
-        self._idle: dict[tuple[int, str], list[aiohttp.ClientSession]] = {}
+        self._idle: OrderedDict[tuple[int, str], list[aiohttp.ClientSession]] = OrderedDict()
 
     def _build_timeout(self, timeout_val: Any = None) -> aiohttp.ClientTimeout:
         if isinstance(timeout_val, aiohttp.ClientTimeout):
@@ -76,7 +79,7 @@ class AioHttpDownloadHandler:
         ssl_arg: ssl.SSLContext | bool = True if self.verify else False
         cipher, socks = key
         if cipher >= 0:
-            context = cipher_context(self.logger)
+            context = cipher_context(self.logger, verify=self.verify)
             if context is not None:
                 ssl_arg = context
         if socks:
@@ -101,7 +104,7 @@ class AioHttpDownloadHandler:
         except ImportError as exc:
             raise NotConfigured(
                 f'A SOCKS proxy needs the aiohttp-socks package with the aiohttp handler: '
-                f'pip install "aiofox[socks]" (proxy {proxy})') from exc
+                f'pip install "aiofox[socks]" (proxy {redact_proxy(proxy)})') from exc
         # aiohttp-socks knows no socks5h: it has the proxy resolve the name when told to
         parts = urlsplit(proxy)
         remote = parts.scheme == 'socks5h'
@@ -113,9 +116,17 @@ class AioHttpDownloadHandler:
         """A session of a kind for a request, and whether it is kept afterwards."""
         if not self.keep_alive:
             return self._new_session(key), False
-        sessions = self._idle.setdefault(key, [])
-        if sessions:
-            return sessions.pop(), True
+        if key in self._idle:
+            self._idle.move_to_end(key)
+            sessions = self._idle[key]
+            if sessions:
+                return sessions.pop(), True
+        else:
+            if len(self._idle) >= self.CLIENT_LIMIT:
+                for session in self._idle.popitem(last=False)[1]:
+                    if not session.closed:
+                        await session.close()
+            self._idle[key] = []
         return self._new_session(key), True
 
     async def _give_back(self, key: tuple[int, str], session: aiohttp.ClientSession, keep: bool) -> None:
@@ -156,7 +167,7 @@ class AioHttpDownloadHandler:
         if proxy:
             if not socks:
                 session_kwargs['proxy'] = proxy
-            self.logger.debug(f"use {proxy} crawling: {request.url}")
+            self.logger.debug(f"use {redact_proxy(proxy)} crawling: {request.url}")
 
         ciphers = bool(request.meta.get('TLS_CIPHERS') or self.settings.get('TLS_CIPHERS'))
         key = (cipher_index(ciphers, self.CIPHER_SESSIONS), socks)
@@ -181,7 +192,7 @@ class AioHttpDownloadHandler:
             _response=response)
 
     async def close(self) -> None:
-        idle, self._idle = list(self._idle.values()), {}
+        idle, self._idle = list(self._idle.values()), OrderedDict()
         closed = False
         for sessions in idle:
             for session in sessions:

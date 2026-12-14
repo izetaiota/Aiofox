@@ -5,7 +5,7 @@ import random
 import time
 
 from datetime import datetime
-from collections import deque
+from collections import OrderedDict, deque
 from typing import TYPE_CHECKING, Any
 
 from aiofox import signals
@@ -85,6 +85,7 @@ class Downloader:
     # ...and never shorter: a slot whose delay runs out earlier wakes the pump
     # up, so that a delay is kept to about this precision
     MIN_POLL_INTERVAL = 0.005
+    MAX_SLOT_DELAYS = 4096
 
     di: Any
 
@@ -113,12 +114,14 @@ class Downloader:
         # idle, and the slot made anew for the key's next request continues with this delay
         # instead of the setting: a pause the AutoThrottle middleware or the spider set is not
         # forgotten while the key has no slot (between a refused response and its retry, say)
-        self.slot_delays: dict[str, float] = {}
+        self.slot_delays: OrderedDict[str, float] = OrderedDict()
         # browser pages in flight across every browser slot
         self.browser_max_pages = self.settings.getint('PLAYWRIGHT_MAX_PAGES', 4)
         self.browser_active: set[Request] = set()
         self.middleware = call_grace_instance(self.di.get('downloader_middleware'), only_instance=True).from_crawler(crawler)
         self.process_queue_task: asyncio.Task[None] | None = None
+        self._tasks: set[asyncio.Task[None]] = set()
+        self._closed = False
         self.engine: Any = None
 
         crawler.signals.connect(self.close, signals.engine_stopped)
@@ -231,6 +234,9 @@ class Downloader:
                 if slot.is_idle(now):
                     # dropped, but what its delay was stays with its key (see _get_slot)
                     self.slot_delays[key] = slot.delay
+                    self.slot_delays.move_to_end(key)
+                    while len(self.slot_delays) > self.MAX_SLOT_DELAYS:
+                        self.slot_delays.popitem(last=False)
                     del self.slots[key]
 
     def _process_slot(self, slot: Slot, spider: Spider, now: float) -> None:
@@ -248,7 +254,9 @@ class Downloader:
             slot.transferring.add(request)
             if self._is_browser_request(request):
                 self.browser_active.add(request)
-            asyncio.create_task(self._download(slot, request, spider))
+            task = asyncio.create_task(self._download(slot, request, spider))
+            self._tasks.add(task)
+            task.add_done_callback(self._tasks.discard)
             delay = slot.download_delay()
             if delay:
                 slot.next_start_time = now + delay
@@ -276,13 +284,16 @@ class Downloader:
             await self.crawler.signals.send_catch_log_coroutine(
                 signal=signals.request_reached_downloader, request=request, spider=spider)
             response = await self.middleware.process_request(spider, request)
-            process_request_method = getattr(spider, "process_request", None)
-            if process_request_method:
-                response = await self.call_helper(process_request_method, request)
+            if response is None:
+                process_request_method = getattr(spider, "process_request", None)
+                if process_request_method:
+                    response = await self.call_helper(process_request_method, request)
             if response is None or isinstance(response, self.di.get('request')):
                 request = response or request
                 response = await self._download_request(request, spider)
-        except (Exception, BaseException, asyncio.TimeoutError) as exc:
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
             response = await self.middleware.process_exception(spider, request, exc)
             if not isinstance(response, (self.di.get('request'), self.di.get('response'))):
                 # no middleware turned the failure into a retry or a response
@@ -301,7 +312,9 @@ class Downloader:
                     process_response_method = getattr(spider, "process_response", None)
                     if process_response_method:
                         response = await self.call_helper(process_response_method, request, response)
-            except (Exception, BaseException) as exc:
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
                 response = exc
         finally:
             slot.transferring.discard(queued_request)
@@ -313,21 +326,30 @@ class Downloader:
                 await self.crawler.signals.send_catch_log_coroutine(
                     signal=signals.response_downloaded, response=response, request=request,
                     spider=spider)
-            await self.engine._handle_downloader_output(response, request, spider, queued_request)
+            if not (self._closed and response is None):
+                await self.engine._handle_downloader_output(response, request, spider, queued_request)
 
     async def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
         for slot in self.slots.values():
             slot.close()
         self.slots.clear()
         if self.process_queue_task:
             self.process_queue_task.cancel()
+        tasks = list(self._tasks)
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
         for component in (self.handlers, self.browser_handler):
             if component is None:
                 continue
             try:
                 await component.close()
-            except (asyncio.CancelledError, Exception, BaseException):
+            except Exception:
                 pass
 
     def needs_backout(self) -> bool:
-        return len(self.active) >= self.total_concurrency
+        return len(self.active) + self.transferring_count() >= self.total_concurrency

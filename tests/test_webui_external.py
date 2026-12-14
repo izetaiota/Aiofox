@@ -150,7 +150,7 @@ class TestWhereCrawlsReport(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.project = make_project(Path(tmp.name) / 'demo')
+        self.project = make_project(Path(tmp.name).resolve() / 'demo')
 
     def info(self, **settings):
         return create_app(Settings({'BOT_NAME': 'demo', **settings}), self.project)[INFO]

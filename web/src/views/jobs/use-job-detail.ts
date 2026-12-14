@@ -64,6 +64,9 @@ export function useJobDetail(id: Ref<string>) {
 
   let stream: EventSource | null = null
 
+  const MAX_SAMPLES = 300
+  let maxLines = MAX_LINES
+
   /** 接上新的日志行；接不上（页面没盯着时服务端留着的那段过去了）就只看结尾 */
   const takeLines = (first: number, texts: string[], total: number) => {
     logTotal.value = total
@@ -80,7 +83,7 @@ export function useJobDetail(id: Ref<string>) {
       return
     }
     lines.value.push(...texts.map((text, index) => parseLogLine(text, first + index)))
-    if (lines.value.length > MAX_LINES) lines.value = lines.value.slice(-MAX_LINES)
+    if (lines.value.length > maxLines) lines.value = lines.value.slice(-maxLines)
   }
 
   const takeItems = (data: StreamData<Record<string, unknown>[]>) => {
@@ -96,6 +99,7 @@ export function useJobDetail(id: Ref<string>) {
     const previous = samples.value[samples.value.length - 1]
     if (previous && pages === previous.pages && items === previous.items) return
     samples.value.push({ elapsed: elapsed ?? previous?.elapsed ?? 0, pages, items })
+    if (samples.value.length > MAX_SAMPLES) samples.value.shift()
   }
 
   const takeSnapshot = (snapshot: Snapshot) => {
@@ -198,6 +202,7 @@ export function useJobDetail(id: Ref<string>) {
           ...page.lines.map((text, index) => parseLogLine(text, page.first + index)),
           ...lines.value
         ]
+        maxLines = Math.min(10000, Math.max(maxLines, lines.value.length))
         logTotal.value = page.total
       }
     } catch {

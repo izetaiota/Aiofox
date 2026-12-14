@@ -76,10 +76,11 @@ class ImagesPipeline(FilesPipeline):
             raise ImageException('not an image')
         if Image is None or not (self.min_width or self.min_height):
             return content
+        bomb_error = getattr(Image, 'DecompressionBombError', OSError)
         try:
             with Image.open(io.BytesIO(content)) as image:
                 width, height = image.size
-        except OSError as exc:  # Pillow cannot make anything of it
+        except (OSError, bomb_error) as exc:  # Pillow cannot make anything of it
             raise ImageException(f'cannot be read as an image: {exc}') from exc
         if width < self.min_width or height < self.min_height:
             raise ImageException(

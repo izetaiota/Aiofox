@@ -88,11 +88,30 @@
 
   /** 一次最多画这么多行，再多页面就卡了 */
   const MAX_RENDERED = 1000
+  const MAX_OLDER_BONUS = 5000
 
   const scroller = ref<HTMLElement>()
   const levels = ref<string[]>([...DEFAULT_SHOWN_LEVELS])
   const keyword = ref('')
   const autoScroll = ref(true)
+  const olderBonus = ref(0)
+
+  watch(
+    () => props.lines[0]?.no,
+    (nextNo, prevNo) => {
+      if (nextNo == null || prevNo == null) {
+        olderBonus.value = 0
+        return
+      }
+      if (nextNo < prevNo) {
+        olderBonus.value = Math.min(MAX_OLDER_BONUS, olderBonus.value + (prevNo - nextNo))
+      }
+    }
+  )
+
+  watch(autoScroll, (enabled) => {
+    if (enabled) olderBonus.value = 0
+  })
 
   const shown = computed(() => {
     const needle = keyword.value.trim().toLowerCase()
@@ -100,7 +119,8 @@
       (line) =>
         levels.value.includes(line.level) && (!needle || line.text.toLowerCase().includes(needle))
     )
-    return matching.length > MAX_RENDERED ? matching.slice(-MAX_RENDERED) : matching
+    const limit = MAX_RENDERED + olderBonus.value
+    return matching.length > limit ? matching.slice(-limit) : matching
   })
 
   const isAtBottom = () => {

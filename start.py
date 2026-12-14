@@ -2,6 +2,7 @@ from aiofox.crawler import call_grace_instance
 from aiofox.utils.tools import get_project_settings
 
 """start spider method one:
+from aiofox.crawler import CrawlerProcess
 from cegex.baidu import BaiduSpider
 from cegex.httpbin import HttpBinSpider
 
@@ -20,7 +21,8 @@ def load_file_to_execute():
 
 def load_name_to_execute():
     process = call_grace_instance("crawler_process", get_project_settings())
-    process.crawl('ja3', path="./cegex")
+    spider_cls = process.load_spider(path="./cegex", spider_key='ja3')
+    process.crawl(spider_cls)
     process.start()
 
 

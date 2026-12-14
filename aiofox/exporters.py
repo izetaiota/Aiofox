@@ -51,7 +51,7 @@ class JsonLinesItemExporter(BaseItemExporter):
             self.json_kwargs['sort_keys'] = True
 
     def export_item(self, item: dict[str, Any]) -> None:
-        itemdict = {name: item[name] for name in self._get_fields_to_export(item)}
+        itemdict = {name: item.get(name) for name in self._get_fields_to_export(item)}
         data = dumps_compact(itemdict, default=str, **self.json_kwargs) + '\n'
         self.file.write(to_bytes(data, self.encoding))
 

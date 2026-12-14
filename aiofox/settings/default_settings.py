@@ -132,10 +132,10 @@ DI_CREATE_CLS = {
 
 # message config
 # RABBITMQ_TCP = {
-#     "host": "172.16.8.147",
+#     "host": "127.0.0.1",
 #     # "port": 5672,
-#     # "username": "admin",
-#     # "password": "admin",
+#     # "username": "guest",
+#     # "password": "",
 #     # "key": "message:queue",
 #     # "max_priority": 100
 # }
@@ -161,12 +161,12 @@ JOBDIR_SAVE_INTERVAL = 30  # seconds between two state snapshots
 SHUTDOWN_TIMEOUT = 10  # seconds open spiders get to close on SIGINT / SIGTERM before they are cancelled
 
 # REDIS_TCP = {
-#     "host": "172.16.7.172",
+#     "host": "127.0.0.1",
 #     "port": 6379,
-#     "password": "123456",
-#     "db": 15
+#     # "password": "",
+#     "db": 0
 # }
-# REDIS_URI = "redis://:123456@172.16.7.172:6379/1"
+# REDIS_URI = "redis://127.0.0.1:6379/1"
 
 
 # What a crawl reports of itself for the Web UI (aiofox.libs.webui.reporter, see doc/webui.md):
@@ -202,7 +202,7 @@ DOWNLOADER_MIDDLEWARES_BASE = {
     'aiofox.middleware.adaptive_concurrency.AdaptiveConcurrencyMiddleware': 500,
     'aiofox.libs.downloadermiddlewares.httperror.HttpErrorMiddleware': 50,
     'aiofox.libs.downloadermiddlewares.useragent.UserAgentMiddleware': 400,
-    'aiofox.libs.downloadermiddlewares.defaultheaders.DefaultHeadersMiddleware': 550,
+    'aiofox.libs.downloadermiddlewares.defaultheaders.DefaultHeadersMiddleware': 520,
     'aiofox.libs.downloadermiddlewares.retry.RetryMiddleware': 550,
     'aiofox.libs.downloadermiddlewares.redirect.RedirectMiddleware': 600,
     'aiofox.libs.downloadermiddlewares.cookies.CookiesMiddleware': 700,

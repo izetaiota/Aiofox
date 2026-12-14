@@ -62,7 +62,7 @@ class _UiCase(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.project = make_project(Path(self.tmp.name) / 'demo')
+        self.project = make_project(Path(self.tmp.name).resolve() / 'demo')
         self.server = _Server(('127.0.0.1', 0), _Handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)

@@ -43,6 +43,7 @@ class HttpCacheMiddleware:
         self.policy = load_object(settings['HTTPCACHE_POLICY'])(settings)
         self.stats = stats
         self.logger = getattr(self, 'logger', None) or _module_logger
+        self._io_lock = asyncio.Lock()
 
     @classmethod
     def from_crawler(cls, crawler: Crawler) -> Self:
@@ -80,10 +81,11 @@ class HttpCacheMiddleware:
             self._count('httpcache/uncacheable')
             return response
         key = self._cache_key(request)
-        errors = getattr(self.storage, 'errors', 0)
-        await asyncio.to_thread(self.storage.store_response, spider, key, response)
-        self._count_failures(errors)
-        if getattr(self.storage, 'errors', 0) == errors:
+        async with self._io_lock:
+            errors = getattr(self.storage, 'errors', 0)
+            await asyncio.to_thread(self.storage.store_response, spider, key, response)
+            failed = self._count_failures(errors)
+        if not failed:
             self._count('httpcache/store')
         return response
 
@@ -95,15 +97,17 @@ class HttpCacheMiddleware:
 
     async def _stored_of(self, spider: Any, key: str) -> Response | None:
         """What the storage has for *key*; a storage that cannot be reached has nothing."""
-        errors = getattr(self.storage, 'errors', 0)
-        cached = await asyncio.to_thread(self.storage.retrieve_response, spider, key)
-        self._count_failures(errors)
+        async with self._io_lock:
+            errors = getattr(self.storage, 'errors', 0)
+            cached = await asyncio.to_thread(self.storage.retrieve_response, spider, key)
+            self._count_failures(errors)
         return cached
 
-    def _count_failures(self, errors_before: int) -> None:
-        failed = getattr(self.storage, 'errors', 0) - errors_before
+    def _count_failures(self, errors_before: int) -> int:
+        failed = max(0, getattr(self.storage, 'errors', 0) - errors_before)
         if failed:
             self._count('httpcache/error', failed)
+        return failed
 
     def _count(self, key: str, count: int = 1) -> None:
         if self.stats:

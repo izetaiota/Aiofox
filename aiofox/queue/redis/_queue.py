@@ -40,15 +40,16 @@ class Redis:
         params.setdefault('host', '127.0.0.1')
         params.setdefault('port', 6379)
         params.setdefault('db', 1)
-        params.setdefault('password', 'admin')
+        params.setdefault('password', None)
         return params
 
     @property
     def format_url(self) -> str:
-        """REDIS_URL = 'redis://:123456@172.16.8.147:6379/1'"""
-        _format_url = f"redis://:{self.kwargs['password']}@{self.kwargs['host']}:{self.kwargs['port']}/{self.kwargs['db']}"\
-            if not self.kwargs.get('redis_url') else self.kwargs['redis_url']
-        return _format_url
+        """REDIS_URL = 'redis://127.0.0.1:6379/1'"""
+        if self.kwargs.get('redis_url'):
+            return self.kwargs['redis_url']
+        auth = f":{self.kwargs['password']}@" if self.kwargs.get('password') else ''
+        return f"redis://{auth}{self.kwargs['host']}:{self.kwargs['port']}/{self.kwargs['db']}"
 
     @property
     def get_redis_pool(self) -> StrictRedis:

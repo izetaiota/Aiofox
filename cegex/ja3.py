@@ -1,8 +1,5 @@
-import asyncio
-
 from aiofox.spider import Spider
 from anti_header import Header
-from pprint import pprint, pformat
 
 
 class Ja3Spider(Spider):
@@ -22,7 +19,7 @@ class Ja3Spider(Spider):
         return response
 
     async def process_exception(self, request, exc):
-        raise exc
+        return None
 
     async def parse(self, response):
         _ja = await response.json

@@ -204,12 +204,17 @@ async def auth_status(request: web.Request) -> web.StreamResponse:
 
 async def login(request: web.Request) -> web.StreamResponse:
     body = await _body(request)
-    token = await request.app[AUTH].login(str(body.get('userName', '')), str(body.get('password', '')))
+    token = await request.app[AUTH].login(
+        str(body.get('userName', '')),
+        str(body.get('password', '')),
+        client=request.remote or '',
+    )
     if token is None:
         raise ApiError(400, 'wrong username or password')
     response = ok({'token': token, 'refreshToken': token})
     # for the event stream of a page, which cannot carry the header
-    response.set_cookie(COOKIE, token, httponly=True, samesite='Strict', secure=False)
+    response.set_cookie(COOKIE, token, httponly=True, samesite='Strict',
+                        secure=(request.scheme == 'https'))
     return response
 
 
@@ -441,6 +446,9 @@ def create_app(settings: Settings, project: Path, host: str | None = None) -> we
     host = str(host or settings.get('WEB_HOST') or '127.0.0.1')
     auth = Auth(str(settings.get('WEB_USERNAME') or DEFAULT_USERNAME),
                 str(settings.get('WEB_PASSWORD') or ''))
+    if not is_loopback(host) and (not auth.required or auth.is_default):
+        raise ValueError("WEB_PASSWORD must be set, and not be the default, to listen on an address "
+                         "other machines can reach")
     directory = Path(str(settings.get('WEB_JOBS_DIR') or '.aiofox/jobs'))
     if not directory.is_absolute():
         directory = project / directory

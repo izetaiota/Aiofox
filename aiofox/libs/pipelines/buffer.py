@@ -97,11 +97,12 @@ class BufferedPipeline:
     logger: Any
 
     def __init__(self, store: Any, stats: Any = None, batch_size: int = 100,
-                 flush_interval: float = 5.0) -> None:
+                 flush_interval: float = 5.0, max_buffer_size: int = 0) -> None:
         self.store = store
         self.stats = stats
         self.batch_size = max(1, int(batch_size))
         self.flush_interval = max(0.0, float(flush_interval))
+        self.max_buffer_size = max(0, int(max_buffer_size)) or max(self.batch_size * 100, 10000)
         self.logger = getattr(self, 'logger', None) or _module_logger
         self.buffer: list[dict[str, Any]] = []
         # one flush at a time: the batch is taken out of the buffer under it
@@ -114,6 +115,15 @@ class BufferedPipeline:
         self.buffer.append(document_of(item))
         if len(self.buffer) >= self.batch_size:
             await self.flush(spider)
+        if len(self.buffer) > self.max_buffer_size:
+            overflow = len(self.buffer) - self.max_buffer_size
+            del self.buffer[:overflow]
+            self._count(f'{self.name}_error_count', overflow)
+            self.logger.error(
+                "Buffer full ({limit}) in {name}; dropped {dropped} oldest item(s)",
+                **{'limit': self.max_buffer_size, 'name': self.name, 'dropped': overflow},
+                extra={'spider': spider},
+            )
         return item
 
     async def open_spider(self, spider: Spider) -> None:

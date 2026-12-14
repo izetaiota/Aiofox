@@ -263,7 +263,8 @@ class PriorityQueue(BaseQueue):
             return 0
         async with self.server.pipeline() as pipe:
             for worker in workers:
-                pipe.zcard(self.inflight_key_of(worker.decode()))
+                worker_id = worker.decode() if isinstance(worker, bytes) else str(worker)
+                pipe.zcard(self.inflight_key_of(worker_id))
             return int(sum(await pipe.execute()))
 
     async def others_inflight_size(self) -> int:
@@ -274,12 +275,16 @@ class PriorityQueue(BaseQueue):
         """
         live_since = time.time() - self.worker_ttl
         workers = await self.server.zrangebyscore(self.workers_key, live_since, '+inf')
-        others = [worker for worker in workers if worker != self.worker_id.encode()]
+        others = [
+            worker.decode() if isinstance(worker, bytes) else str(worker)
+            for worker in workers
+        ]
+        others = [worker_id for worker_id in others if worker_id != self.worker_id]
         if not others:
             return 0
         async with self.server.pipeline() as pipe:
-            for worker in others:
-                pipe.zcard(self.inflight_key_of(worker.decode()))
+            for worker_id in others:
+                pipe.zcard(self.inflight_key_of(worker_id))
             return int(sum(await pipe.execute()))
 
     async def recover(self, timeout: float) -> int:
@@ -295,7 +300,10 @@ class PriorityQueue(BaseQueue):
         return int(moved or 0)
 
     async def clear(self) -> None:
-        workers = [worker.decode() for worker in await self.server.zrange(self.workers_key, 0, -1)]
+        workers = [
+            worker.decode() if isinstance(worker, bytes) else str(worker)
+            for worker in await self.server.zrange(self.workers_key, 0, -1)
+        ]
         async with self.server.pipeline() as pipe:
             pipe.delete(self.key)
             pipe.delete(self.workers_key)
@@ -317,7 +325,7 @@ class AsyncRedis:
         params.setdefault('host', '127.0.0.1')
         params.setdefault('port', 6379)
         params.setdefault('db', 1)
-        params.setdefault('password', 'admin')
+        params.setdefault('password', None)
         return params
 
     @property
@@ -336,9 +344,8 @@ async def aio_priority_queue(key: str, redis_tcp: str | dict[str, Any], spider: 
     # unit test example
     async def run():
         REDIS_TCP = {
-                    "host": "172.16.7.172",
+                    "host": "127.0.0.1",
                     "port": 6379,
-                    "password": "123456",
                     "db": 15
                 }
         queue = await aio_priority_queue('message:queue', REDIS_TCP)

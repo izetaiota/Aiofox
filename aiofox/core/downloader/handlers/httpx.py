@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 import httpx
 
 from aiofox.core.downloader.handlers._errors import raise_download_error
-from aiofox.core.downloader.handlers._utils import cipher_context, cipher_index, request_headers
+from aiofox.core.downloader.handlers._utils import cipher_context, cipher_index, redact_proxy, request_headers
 
 if TYPE_CHECKING:
     from aiofox.crawler import Crawler
@@ -76,7 +76,7 @@ class HttpxDownloadHandler:
             else:
                 request_kwargs['content'] = request.body
         if proxy:
-            self.logger.debug(f"use {proxy} crawling: {request.url}")
+            self.logger.debug(f"use {redact_proxy(proxy)} crawling: {request.url}")
 
         try:
             # the jar of the client is this request's for now: its cookies go in, and those its redirects set
@@ -133,13 +133,14 @@ class HttpxDownloadHandler:
         """A new client: what does not change from request to request goes here."""
         client_kwargs: dict[str, Any] = {'verify': self.verify}
         if cipher >= 0:
-            context = cipher_context(self.logger)
+            context = cipher_context(self.logger, verify=self.verify)
             if context is not None:
                 client_kwargs['verify'] = context
         if isinstance(proxy, dict):
             # a proxy per URL scheme: one transport each
             client_kwargs['mounts'] = {
-                scheme: httpx.AsyncHTTPTransport(proxy=url) if isinstance(url, str) else url
+                scheme: httpx.AsyncHTTPTransport(proxy=url, verify=client_kwargs['verify'])
+                if isinstance(url, str) else url
                 for scheme, url in proxy.items()
             }
         elif proxy:

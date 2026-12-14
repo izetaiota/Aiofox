@@ -48,7 +48,7 @@ export function fetchJobSummary() {
  */
 export function fetchJob(id: string) {
   return request.get<Api.Aiofox.JobDetail>({
-    url: `${JOBS_API}/${id}`
+    url: `${JOBS_API}/${encodeURIComponent(id)}`
   })
 }
 
@@ -70,7 +70,7 @@ export function fetchStartJob(data: Api.Aiofox.StartJob) {
  */
 export function fetchStopJob(id: string) {
   return request.post<Api.Aiofox.Job>({
-    url: `${JOBS_API}/${id}/stop`
+    url: `${JOBS_API}/${encodeURIComponent(id)}/stop`
   })
 }
 
@@ -81,7 +81,7 @@ export function fetchStopJob(id: string) {
  */
 export function fetchRerunJob(id: string) {
   return request.post<Api.Aiofox.Job>({
-    url: `${JOBS_API}/${id}/rerun`
+    url: `${JOBS_API}/${encodeURIComponent(id)}/rerun`
   })
 }
 
@@ -91,7 +91,7 @@ export function fetchRerunJob(id: string) {
  */
 export function fetchDeleteJob(id: string) {
   return request.del<{ deleted: string }>({
-    url: `${JOBS_API}/${id}`
+    url: `${JOBS_API}/${encodeURIComponent(id)}`
   })
 }
 
@@ -112,7 +112,7 @@ export function fetchClearJobs() {
  */
 export function fetchJobLog(id: string, params: { limit?: number; before?: number }) {
   return request.get<Api.Aiofox.LogPage>({
-    url: `${JOBS_API}/${id}/log`,
+    url: `${JOBS_API}/${encodeURIComponent(id)}/log`,
     params
   })
 }
@@ -122,7 +122,7 @@ export function fetchJobLog(id: string, params: { limit?: number; before?: numbe
  * @param id 任务 ID
  */
 export function jobLogUrl(id: string) {
-  return `${JOBS_API}/${id}/log/download`
+  return `${JOBS_API}/${encodeURIComponent(id)}/log/download`
 }
 
 /**
@@ -130,5 +130,5 @@ export function jobLogUrl(id: string) {
  * @param id 任务 ID
  */
 export function jobItemsUrl(id: string) {
-  return `${JOBS_API}/${id}/items/download`
+  return `${JOBS_API}/${encodeURIComponent(id)}/items/download`
 }

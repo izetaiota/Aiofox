@@ -27,22 +27,22 @@ NEWSPIDER_MODULE = 'spiders'
 
 # message config
 # RABBITMQ_TCP = {
-#     "host": "172.16.8.147",
+#     "host": "127.0.0.1",
 #     # "port": 5672,
-#     # "username": "admin",
-#     # "password": "admin",
+#     # "username": "guest",
+#     # "password": "",
 #     # "key": "message:queue",
 #     # "max_priority": 100
 # }
 # QUEUE_KEY = '%(spider)s:requests'
 
 # REDIS_TCP = {
-#     "host": "172.16.7.172",
+#     "host": "127.0.0.1",
 #     "port": 6379,
-#     "password": "123456",
-#     "db": 15
+#     # "password": "",
+#     "db": 0
 # }
-# REDIS_URI = "redis://:123456@172.16.7.172:6379/1"
+# REDIS_URI = "redis://127.0.0.1:6379/1"
 
 
 # DOWNLOADER_STATS = True
@@ -52,12 +52,12 @@ NEWSPIDER_MODULE = 'spiders'
 # STATS_DUMP = True
 
 # DOWNLOADER_MIDDLEWARES = {
-#     'project_quotes.middlewares.ProjectQuotesDownloaderMiddleware': 543,
+#     'middlewares.ProjectQuotesDownloaderMiddleware': 543,
 # }
 
 # EXTENSIONS = {
 # }
 
 # ITEM_PIPELINES = {
-#     'project_quotes.pipelines.ProjectQuotesPipeline': 300,
+#     'pipelines.ProjectQuotesPipeline': 300,
 # }

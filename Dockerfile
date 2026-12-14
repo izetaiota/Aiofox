@@ -38,8 +38,11 @@ ARG PLAYWRIGHT_DOWNLOAD_HOST=""
 USER root
 # a system directory: the browsers must be reachable by the aiofox user
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
-RUN pip install --no-cache-dir ".[playwright]" \
-    && if [ -n "$PLAYWRIGHT_VERSION" ]; then pip install --no-cache-dir "playwright==$PLAYWRIGHT_VERSION"; fi \
+RUN if [ -n "$PLAYWRIGHT_VERSION" ]; then \
+        pip install --no-cache-dir ".[playwright]" "playwright==$PLAYWRIGHT_VERSION"; \
+    else \
+        pip install --no-cache-dir ".[playwright]"; \
+    fi \
     && PLAYWRIGHT_DOWNLOAD_HOST="$PLAYWRIGHT_DOWNLOAD_HOST" python -m playwright install --with-deps chromium \
     && rm -rf /var/lib/apt/lists/* \
     && chown -R aiofox:aiofox /ms-playwright

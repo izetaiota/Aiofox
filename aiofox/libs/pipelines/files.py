@@ -23,9 +23,11 @@ import functools
 import hashlib
 import mimetypes
 import os
+import re
 import tempfile
 import threading
 import time
+from collections import OrderedDict
 from contextlib import suppress
 from pathlib import Path
 from urllib.parse import unquote, urlparse
@@ -44,6 +46,8 @@ if TYPE_CHECKING:
 # content types that say nothing about the file: the URL knows better
 _GENERIC_TYPES = {'application/octet-stream', 'binary/octet-stream', 'text/plain'}
 _WRITE_ATTEMPTS = 6
+_SAFE_EXTENSION = re.compile(r'\.[a-z0-9]{1,10}')
+_MAX_STORED = 10000
 
 
 class FileException(Exception):
@@ -55,8 +59,11 @@ def file_extension(response: Response) -> str:
     content_type = get_header(response.headers, 'Content-Type', '').split(';')[0].strip().lower()
     guessed = mimetypes.guess_extension(content_type) if content_type else None
     if guessed and content_type not in _GENERIC_TYPES:
-        return guessed
-    return Path(unquote(urlparse(response.url).path)).suffix.lower() or guessed or ''
+        return guessed if _SAFE_EXTENSION.fullmatch(guessed) else ''
+    ext = Path(unquote(urlparse(response.url).path)).suffix.lower()
+    if ext and _SAFE_EXTENSION.fullmatch(ext):
+        return ext
+    return guessed if (guessed and _SAFE_EXTENSION.fullmatch(guessed)) else ''
 
 
 def _replace(tmp_path: str, target: Path) -> None:
@@ -112,7 +119,7 @@ class FilesPipeline:
         self.logger = getattr(self, 'logger', None) or _module_logger
         self._limit = asyncio.Semaphore(max(1, settings.getint('CONCURRENT_MEDIA_REQUESTS', 16)))
         self._tasks: dict[str, asyncio.Task[dict[str, Any]]] = {}   # url -> the download in flight, shared by every item asking for it
-        self._stored: dict[str, dict[str, Any]] = {}  # url -> the record of the download that succeeded in this crawl
+        self._stored: OrderedDict[str, dict[str, Any]] = OrderedDict()  # url -> the record of the download that succeeded in this crawl
         self._write_lock = threading.Lock()  # one file written at a time, by this pipeline
 
     @classmethod
@@ -125,7 +132,8 @@ class FilesPipeline:
     # -- the pipeline --------------------------------------------------------
 
     async def process_item(self, item: Any, spider: Any) -> Any:
-        listed = item.get(self.urls_field) or ()
+        raw_listed = item.get(self.urls_field) or ()
+        listed = (raw_listed,) if isinstance(raw_listed, (str, bytes)) else raw_listed
         self._count(f'{self.media_name}_dupe_count', len(listed) - len(set(listed)), spider)
         requests = self.get_media_requests(item, spider) or []
         results = await asyncio.gather(*(self._result(request, item, spider) for request in requests))
@@ -135,14 +143,19 @@ class FilesPipeline:
         return self.item_completed(list(results), item, spider)
 
     async def close_spider(self, spider: Any) -> None:
-        for task in list(self._tasks.values()):
+        tasks = list(self._tasks.values())
+        for task in tasks:
             task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
 
     # -- hooks ---------------------------------------------------------------
 
     def get_media_requests(self, item: Any, spider: Any) -> list[Request]:
         """The requests for the files of *item*: one per distinct URL, in order."""
-        return [Request(url) for url in dict.fromkeys(item.get(self.urls_field) or ())]
+        raw_listed = item.get(self.urls_field) or ()
+        listed = (raw_listed,) if isinstance(raw_listed, (str, bytes)) else raw_listed
+        return [Request(url) for url in dict.fromkeys(listed)]
 
     def media_content(self, request: Request, response: Response, item: Any = None) -> bytes:
         """The bytes to store for *response*; raise :class:`FileException` to refuse it."""
@@ -193,9 +206,11 @@ class FilesPipeline:
         """The record for the file of *request*, downloaded once for every item wanting it."""
         url = request.url
         done = self._stored.get(url)
-        if done is not None and (self.store / done['path']).exists():
-            self._count(f'{self.media_name}_uptodate_count', 1, spider)
-            return {**done, 'status': 'uptodate'}
+        if done is not None:
+            self._stored.move_to_end(url)
+            if (self.store / done['path']).exists():
+                self._count(f'{self.media_name}_uptodate_count', 1, spider)
+                return {**done, 'status': 'uptodate'}
         task = self._tasks.get(url)
         if task is None:
             task = asyncio.create_task(self._download(request, item, spider))
@@ -213,6 +228,9 @@ class FilesPipeline:
             response = await download(request, spider)
         record = await asyncio.to_thread(self._store, request, response, item)
         self._stored[request.url] = record
+        self._stored.move_to_end(request.url)
+        if len(self._stored) > _MAX_STORED:
+            self._stored.popitem(last=False)
         self._count(f'{self.media_name}_{record["status"]}_count', 1, spider)
         self.logger.debug("{Media} ({status}): {path} from {request}",
                           **{'Media': self.media_name.capitalize(), 'status': record['status'],

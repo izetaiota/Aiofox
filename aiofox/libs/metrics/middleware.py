@@ -100,8 +100,11 @@ class MetricsMiddleware:
         label = self._domains.get(host)
         if label is None:
             # a label of its own for the first domains, one for all the others
-            label = host if len(self._domains) < self.max_domains else OTHER
-            self._domains[host] = label
+            if len(self._domains) < self.max_domains:
+                label = host
+                self._domains[host] = label
+            else:
+                label = OTHER
         return spider.name, label
 
     def _totals_of(self, key: tuple[str, str]) -> list[float]:

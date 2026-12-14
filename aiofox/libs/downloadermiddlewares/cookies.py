@@ -12,6 +12,7 @@ import urllib.request
 from http.cookiejar import Cookie, CookieJar, DefaultCookiePolicy
 from typing import TYPE_CHECKING, Any, Self, cast
 
+from aiofox import signals
 from aiofox.exceptions import NotConfigured
 from aiofox.libs.downloadermiddlewares._utils import headers_of
 from aiofox.utils.headers import get_all, get_header, has_header, set_header
@@ -195,13 +196,21 @@ class CookiesMiddleware:
     def from_crawler(cls, crawler: Crawler) -> Self:
         if not crawler.settings.getbool('COOKIES_ENABLED'):
             raise NotConfigured
-        return cls(debug=crawler.settings.getbool('COOKIES_DEBUG'))
+        o = cls(debug=crawler.settings.getbool('COOKIES_DEBUG'))
+        crawler.signals.connect(o.spider_closed, signal=signals.spider_closed)
+        return o
+
+    def spider_closed(self, spider: Any, reason: str = '') -> None:
+        for key in [k for k in self.jars if k[0] == spider]:
+            del self.jars[key]
 
     def _jar(self, spider: Any, cookiejar: Any = None) -> CookieJar:
         key = (spider, cookiejar)
         jar = self.jars.get(key)
         if jar is None:
             jar = self.jars[key] = CookieJar(policy=self.policy)
+        else:
+            jar.clear_expired_cookies()
         return jar
 
     async def process_request(self, request: Request, spider: Any) -> None:

@@ -76,6 +76,7 @@ class Scraper:
         self.call_helper = self.di.get("tools").call_helper
         self.concurrent_items_semaphore = asyncio.Semaphore(crawler.settings.getint('CONCURRENT_ITEMS', 100))
         self.task_scrape_next: asyncio.Task[None] | None = None
+        self._tasks: set[asyncio.Task[Any]] = set()
 
     async def open_spider(self, spider: Spider) -> None:
         self.slot = call_grace_instance(Slot, self.crawler.settings.getint('SCRAPER_SLOT_MAX_ACTIVE_SIZE', 500000))
@@ -87,6 +88,11 @@ class Scraper:
         await self.itemproc.close_spider(spider)
         if self.task_scrape_next is not None:
             self.task_scrape_next.cancel()
+        tasks = list(self._tasks)
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
         self._check_if_closing(spider, slot)
 
     def is_idle(self) -> bool:
@@ -102,7 +108,8 @@ class Scraper:
         if slot is None:
             return []
         pending = [original for _, _, original in slot.queue]
-        pending += [request for request in slot.active if request not in set(pending)]
+        seen = set(pending)
+        pending += [request for request in slot.active if request not in seen]
         return pending
 
     def _check_if_closing(self, spider: Spider, slot: Slot) -> None:
@@ -120,7 +127,9 @@ class Scraper:
         while True:
             while slot.queue:
                 response, request, original = slot.next_response_request_deferred()
-                asyncio.create_task(self._scrape(response, request, spider, original))
+                task = asyncio.create_task(self._scrape(response, request, spider, original))
+                self._tasks.add(task)
+                task.add_done_callback(self._tasks.discard)
             slot.wakeup.clear()
             if not slot.queue:
                 await slot.wakeup.wait()
@@ -250,8 +259,9 @@ class Scraper:
             else:
                 typename = type(output).__name__
                 self.logger.error(
-                    'Spider must return request, item, or None, got %(typename)r in %(request)s',
-                    {'request': request, 'typename': typename},
+                    'Spider must return request, item, or None, got {typename!r} in {request}',
+                    request=request,
+                    typename=typename,
                     extra={'spider': spider},
                 )
 
@@ -292,10 +302,10 @@ class Scraper:
                     signal=signals.item_error, item=output, response=response,
                     spider=spider, failure=item)
         else:
-            logkws = self.logformatter.scraped(output, response, spider)
+            logkws = self.logformatter.scraped(item, response, spider)
             if logkws is not None:
                 level, message, kwargs = self.di.get("log").logformatter_adapter(logkws)
                 self.logger.log(level, message, **kwargs)
             await self.signals.send_catch_log_coroutine(
-                signal=signals.item_scraped, item=output, response=response,
+                signal=signals.item_scraped, item=item, response=response,
                 spider=spider)

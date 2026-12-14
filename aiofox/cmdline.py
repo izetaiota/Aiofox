@@ -49,7 +49,9 @@ def _get_commands_from_entry_points(inproject: bool, group: str = 'aiofox.comman
     for entry_point in entry_points(group=group):
         obj = entry_point.load()
         if inspect.isclass(obj):
-            cmds[entry_point.name] = cast(AiofoxCommand, obj())
+            cmd = cast(AiofoxCommand, obj())
+            if inproject or not getattr(cmd, 'requires_project', False):
+                cmds[entry_point.name] = cmd
         else:
             raise Exception(f"Invalid entry point {entry_point.name}")
     return cmds
@@ -65,7 +67,7 @@ def _get_commands_dict(settings: Settings, inproject: bool) -> dict[str, AiofoxC
 
 
 def _pop_command_name(argv: list[str]) -> str | None:
-    i = 0
+    i = 1
     for arg in argv[1:]:
         if not arg.startswith('-'):
             del argv[i]
